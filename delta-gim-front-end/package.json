@@ -1,0 +1,10 @@
+{
+  "name": "delta-gim-front-end",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "delta-gim frontend (React + Vite + MUI). App shell is added in a later slice.",
+  "scripts": {
+    "lint": "eslint . --no-error-on-unmatched-pattern"
+  }
+}

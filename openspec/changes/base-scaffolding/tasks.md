@@ -36,15 +36,15 @@ Pins (2026-10-15): `@mui/material` 9.x, `react-router` 8.x (not `react-router-do
 
 ## Phase 2: Backend Runtime (PR2)
 
-- [ ] 2.1 Deps `express@5 mongoose@9 zod cors dotenv pino`; dev `vitest@5 supertest mongodb-memory-server tsx typescript`.
-- [ ] 2.2 `tsconfig.json`, `vitest.config.ts`, `.env.example` (`MONGODB_URI PORT NODE_ENV CORS_ORIGIN`).
-- [ ] 2.3 `src/config/env.ts`: dotenv + zod fail-fast; exit non-zero naming the offending key.
-- [ ] 2.4 `src/lib/logger.ts` (pino, redact `MONGODB_URI`/`authorization`); `src/lib/db.ts` (connect before serving, close on shutdown).
-- [ ] 2.5 `src/errors/app-error.ts`: `AppError(status, code, message, details?)`.
-- [ ] 2.6 `middleware/error-handler.ts` (envelope `{error:{code,message,details?}}`, opaque 500), `not-found.ts` (JSON 404), `validate.ts` (zod → 400).
-- [ ] 2.7 Extension points: `request-context.ts` (`x-tenant-id` → `req.context`); `require-role.ts` (passthrough, `Role=member|reception|coach|admin`); `auth/google-token-verifier.ts` + `ActorClaims`. No enforcement.
-- [ ] 2.8 `request-logger.ts`; `app.ts` factory; `server.ts` bootstrap + graceful shutdown; `modules/health/*` `GET /health`.
-- [ ] 2.9 Tests: env valid/invalid, `AppError`→status, `/health` shape, 404 envelope, opaque 500, 400 invalid (Supertest + `mongodb-memory-server`).
+- [x] 2.1 Deps `express@5 mongoose@9 zod cors dotenv pino`; dev `vitest@5 supertest mongodb-memory-server tsx typescript`.
+- [x] 2.2 `tsconfig.json`, `vitest.config.ts`, `.env.example` (`MONGODB_URI PORT NODE_ENV CORS_ORIGIN`).
+- [x] 2.3 `src/config/env.ts`: dotenv + zod fail-fast; exit non-zero naming the offending key.
+- [x] 2.4 `src/lib/logger.ts` (pino, redact `MONGODB_URI`/`authorization`); `src/lib/db.ts` (connect before serving, close on shutdown).
+- [x] 2.5 `src/errors/app-error.ts`: `AppError(status, code, message, details?)`.
+- [x] 2.6 `middleware/error-handler.ts` (envelope `{error:{code,message,details?}}`, opaque 500), `not-found.ts` (JSON 404), `validate.ts` (zod → 400).
+- [x] 2.7 Extension points: `request-context.ts` (`x-tenant-id` → `req.context`); `require-role.ts` (passthrough, `Role=member|reception|coach|admin`); `auth/google-token-verifier.ts` + `ActorClaims`. No enforcement.
+- [x] 2.8 `request-logger.ts`; `app.ts` factory; `server.ts` bootstrap + graceful shutdown; `modules/health/*` `GET /health`.
+- [x] 2.9 Tests: env valid/invalid, `AppError`→status, `/health` shape, 404 envelope, opaque 500, 400 invalid (Supertest + `mongodb-memory-server`).
 
 ## Phase 3: Frontend Shell (PR3)
 

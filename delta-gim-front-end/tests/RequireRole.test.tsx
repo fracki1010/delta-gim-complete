@@ -1,0 +1,53 @@
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import { RequireRole } from '../src/components/auth/RequireRole';
+import { AuthProvider } from '../src/features/auth/context';
+import type { AuthUser, Role } from '../src/features/auth/types';
+
+function renderWithRole(role: Role | null, allow: readonly Role[]) {
+  const user: AuthUser | null = role
+    ? { id: 'user-1', displayName: 'Test User', roles: [role] }
+    : null;
+
+  return render(
+    <AuthProvider initialUser={user}>
+      <MemoryRouter initialEntries={['/protected']}>
+        <Routes>
+          <Route path="/" element={<div>home-fallback</div>} />
+          <Route
+            path="/protected"
+            element={
+              <RequireRole allow={allow}>
+                <div>protected-content</div>
+              </RequireRole>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+}
+
+describe('RequireRole', () => {
+  it('renders protected content when the session holds an allowed role', () => {
+    renderWithRole('admin', ['admin']);
+
+    expect(screen.getByText('protected-content')).toBeInTheDocument();
+    expect(screen.queryByText('home-fallback')).toBeNull();
+  });
+
+  it('redirects to the fallback route when the role is not allowed', () => {
+    renderWithRole('member', ['admin']);
+
+    expect(screen.queryByText('protected-content')).toBeNull();
+    expect(screen.getByText('home-fallback')).toBeInTheDocument();
+  });
+
+  it('redirects when there is no authenticated session', () => {
+    renderWithRole(null, ['member']);
+
+    expect(screen.queryByText('protected-content')).toBeNull();
+    expect(screen.getByText('home-fallback')).toBeInTheDocument();
+  });
+});

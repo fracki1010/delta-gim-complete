@@ -36,7 +36,9 @@ describe('parseEnv', () => {
   });
 
   it('throws when a key is mistyped', () => {
-    expect(() => parseEnv({ ...validSource, PORT: 'not-a-number' })).toThrowError(EnvValidationError);
+    expect(() => parseEnv({ ...validSource, PORT: 'not-a-number' })).toThrowError(
+      EnvValidationError,
+    );
   });
 });
 

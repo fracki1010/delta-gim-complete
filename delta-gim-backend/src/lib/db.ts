@@ -13,7 +13,9 @@ const READY_STATES: Record<number, string> = {
 // Registered once per process so repeated connects do not stack listeners.
 mongoose.connection.on('connected', () => logger.info('MongoDB connection established'));
 mongoose.connection.on('disconnected', () => logger.warn('MongoDB connection closed'));
-mongoose.connection.on('error', (error) => logger.error({ err: error }, 'MongoDB connection error'));
+mongoose.connection.on('error', (error) =>
+  logger.error({ err: error }, 'MongoDB connection error'),
+);
 
 /**
  * Establish the MongoDB connection before the server starts serving.

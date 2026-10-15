@@ -20,7 +20,9 @@ export const routes: RouteObject[] = [
         children: [
           {
             index: true,
-            element: <PlaceholderPage title="delta-gim" description="Public landing placeholder." />,
+            element: (
+              <PlaceholderPage title="delta-gim" description="Public landing placeholder." />
+            ),
           },
           { path: 'login', element: <LoginPage /> },
           { path: 'health', element: <HealthPage /> },
@@ -36,9 +38,7 @@ export const routes: RouteObject[] = [
         children: [
           {
             index: true,
-            element: (
-              <PlaceholderPage title="Member area" description="Member routes land here." />
-            ),
+            element: <PlaceholderPage title="Member area" description="Member routes land here." />,
           },
         ],
       },

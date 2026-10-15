@@ -15,11 +15,7 @@ export function RootLayout() {
           borderColor: 'divider',
         }}
       >
-        <Typography
-          variant="h6"
-          component="p"
-          sx={{ fontFamily: brandTokens.font.headline, m: 0 }}
-        >
+        <Typography variant="h6" component="p" sx={{ fontFamily: brandTokens.font.headline, m: 0 }}>
           delta-gim
         </Typography>
       </Box>

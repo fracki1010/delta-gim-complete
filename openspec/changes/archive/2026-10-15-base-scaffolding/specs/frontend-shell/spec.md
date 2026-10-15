@@ -64,7 +64,7 @@ The frontend SHALL centralize query keys in a single factory rather than inline 
 
 ### Requirement: Role-Gated Routing Skeleton
 
-The frontend SHALL define its routing table with React Router v7 and layouts that gate routes by access level, including public and role-restricted groups.
+The frontend SHALL define its routing table with React Router 8 and layouts that gate routes by access level, including public and role-restricted groups.
 
 #### Scenario: Routes render within their layout
 

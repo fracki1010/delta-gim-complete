@@ -2,7 +2,7 @@
 
 ## Technical Approach
 
-Greenfield scaffold delivered as three force-chained PR slices (root tooling → backend runtime → frontend shell). Backend is a feature-module Express 5 app with zod-validated env, Mongoose lifecycle, one error middleware, and extension-point contracts for tenant/RBAC/Google OAuth (declared, not enforced). Frontend is a Vite React/TS app whose MUI theme (`createTheme` + `colorSchemes` + `cssVariables`) is the single token source, mounted with TanStack Query and React Router v7 in `app/providers.tsx`. Maps to specs `workspace-tooling`, `backend-runtime`, `frontend-shell`.
+Greenfield scaffold delivered as three force-chained PR slices (root tooling → backend runtime → frontend shell). Backend is a feature-module Express 5 app with zod-validated env, Mongoose lifecycle, one error middleware, and extension-point contracts for tenant/RBAC/Google OAuth (declared, not enforced). Frontend is a Vite React/TS app whose MUI theme (`createTheme` + `colorSchemes` + `cssVariables`) is the single token source, mounted with TanStack Query and React Router 8 in `app/providers.tsx`. Maps to specs `workspace-tooling`, `backend-runtime`, `frontend-shell`.
 
 ## Architecture Decisions
 
@@ -11,7 +11,7 @@ Greenfield scaffold delivered as three force-chained PR slices (root tooling →
 | Repo layout | npm workspaces / two folders / Turborepo | workspaces = 1 install + root scripts + future `packages/shared`; Turbo overkill at 2 apps | **npm workspaces**, keep existing dir names |
 | Theme API | `palette.mode` only vs `colorSchemes` + `cssVariables` | cssVars = `theme.vars`, less flicker, SSD-safe; larger HTML | **`cssVariables: true` + `colorSchemes`** (dark default) |
 | Styling layer | `sx` / `styled` / theme.components / global CSS | narrowest-first avoids scattered globals | `sx` for one-offs, `styled()` for reusable, `theme.components` for MUI defaults, `CssBaseline`/`GlobalStyles` for HTML baseline |
-| Router | React Router v7 | ratified | `createBrowserRouter` from `react-router` |
+| Router | React Router 8 | ratified | `createBrowserRouter` from `react-router` |
 | Backend flow | `routes→controller→service→model` per module | mirrors exploration; async errors free on Express 5 | feature modules + no async wrapper |
 | Validation | zod at route boundary | typed, shareable later | `validate()` middleware per route |
 | ODM | Mongoose vs driver | Mongoose refs/populate fit bookings | **Mongoose** |
@@ -140,6 +140,6 @@ No migration required (greenfield, no consumers, no production data). Rollback =
 
 ## Open Questions
 
-- [ ] Pin exact MUI major: proposal says v6/v7, the theming skill targets v9. Used APIs (`cssVariables`, `colorSchemes`, `theme.vars`) are stable v6–v9 — confirm pin at tasks.
+- [x] MUI major resolved to `@mui/material` 9.x (ratified in `tasks.md`). Used APIs (`cssVariables`, `colorSchemes`, `theme.vars`) are stable v6–v9 and confirmed against v9 at apply (`theme.vars` typing requires the `CssThemeVariables` augmentation).
 - [ ] `delivery_strategy`: this design assumes **auto-chain** (force-chained). Orchestrator must confirm before `sdd-tasks`.
-- [ ] React Router v7 package: use `react-router` (v7 unified) not `react-router-dom`.
+- [x] React Router package: use unified `react-router` 8.x, not `react-router-dom`.

@@ -27,12 +27,12 @@ Pins (2026-10-15): `@mui/material` 9.x, `react-router` 8.x (not `react-router-do
 
 ## Phase 1: Root Tooling (PR1)
 
-- [ ] 1.1 Root `package.json`: private, workspaces `[delta-gim-backend, delta-gim-front-end]`; scripts `dev/lint/test/format/build` via `npm -ws`.
-- [ ] 1.2 `tsconfig.base.json` (`strict`); packages extend it.
-- [ ] 1.3 `eslint.config.js` (flat), `.prettierrc`, `.editorconfig`.
-- [ ] 1.4 `.gitignore`: `node_modules/`, `dist/`, `.env`; keep `.env.example`.
-- [ ] 1.5 Stub `package.json`+`tsconfig.json` per package for root install.
-- [ ] 1.6 `openspec/config.yaml`: set `apply.test_command`/`verify.*_command`; keep `tdd: false`.
+- [x] 1.1 Root `package.json`: private, workspaces `[delta-gim-backend, delta-gim-front-end]`; scripts `dev/lint/test/format/build` via `npm -ws`.
+- [x] 1.2 `tsconfig.base.json` (`strict`); packages extend it.
+- [x] 1.3 `eslint.config.js` (flat), `.prettierrc`, `.editorconfig`.
+- [x] 1.4 `.gitignore`: `node_modules/`, `dist/`, `.env`; keep `.env.example`. (Already satisfied by the pre-existing root `.gitignore`; no change required.)
+- [x] 1.5 Stub `package.json`+`tsconfig.json` per package for root install.
+- [x] 1.6 `openspec/config.yaml`: set `apply.test_command`/`verify.*_command`; keep `tdd: false`.
 
 ## Phase 2: Backend Runtime (PR2)
 

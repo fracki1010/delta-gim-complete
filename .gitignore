@@ -27,3 +27,5 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+# Local AI runtime state
+.atl/

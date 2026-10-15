@@ -1,0 +1,33 @@
+/**
+ * Raw brand design tokens — the single source of truth for the MUI theme.
+ * Values mirror the reference dark surface + orange accent design.
+ */
+export const brandTokens = {
+  color: {
+    // Dark surface hierarchy (Material-3 style roles).
+    surface: '#111316',
+    surfaceContainerLowest: '#0c0e11',
+    surfaceContainerLow: '#1a1c1f',
+    surfaceContainer: '#1e2023',
+    surfaceContainerHigh: '#282a2d',
+    surfaceContainerHighest: '#333538',
+    // Content colors.
+    onSurface: '#e2e2e6',
+    onSurfaceVariant: '#c4c9ac',
+    outline: '#8e9379',
+    outlineVariant: '#444933',
+    // Accents.
+    primaryContainer: '#FF6B00',
+    onPrimary: '#0C0E11',
+    secondaryContainer: '#ff5708',
+    tertiaryContainer: '#66ff8e',
+    error: '#ffb4ab',
+  },
+  font: {
+    headline: '"Space Grotesk", system-ui, -apple-system, sans-serif',
+    body: '"Lexend", system-ui, -apple-system, sans-serif',
+    icon: '"Material Symbols Outlined"',
+  },
+} as const;
+
+export type BrandTokens = typeof brandTokens;

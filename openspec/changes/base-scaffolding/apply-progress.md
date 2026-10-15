@@ -1,6 +1,6 @@
 # Apply Progress: Base Scaffolding + Infrastructure
 
-> Cumulative record for change `base-scaffolding`. PR1 is preserved below; PR2 is appended after it.
+> Cumulative record for change `base-scaffolding`. PR1, PR2, and PR3 are preserved below in order.
 
 ## Delivery Summary
 
@@ -144,9 +144,95 @@ Baseline (pre-existing, on `main`): `1191f27 chore: bootstrap openspec planning 
 - `mongodb-memory-server` downloads a MongoDB binary on first run (network dependency for cold CI). Mitigate with a cache/prebuilt binary in CI.
 - Two open `.gitignore`/`.atl` working-tree changes from `sdd-init` remain uncommitted and are **not** part of PR2; PR2 neither touched nor overwrote the root `.gitignore`.
 
+## PR3 — Frontend Shell (Phase 3 + Phase 4 closeout)
+
+- **Slice**: PR3 — Frontend shell (`delta-gim-front-end/**` only) + Phase 4 cross-cutting closeout.
+- **Branch**: `feat/scaffold-frontend-shell` (branched from `feat/scaffold-backend-runtime`).
+- **Chain position**: child of PR2; final slice in the chain `PR1 → PR2 → PR3`.
+- **Remote**: **NONE configured** — all PR3 commits are **local only**. No push, no PR was created.
+
+### Commits (conventional, no AI/Co-Authored-By attribution)
+
+| Commit | Message | Work unit |
+|--------|---------|-----------|
+| `3b20de6` | `chore(frontend): bootstrap Vite 8 + React 19 toolchain and test harness` | Manifest/deps, Vite + Vitest config (`/api` proxy), split strict tsconfigs, `index.html` env template groundwork, test setup, lockfile |
+| `294e300` | `feat(frontend): add dark MUI 9 theme with brand tokens` | `theme/tokens.ts`, `theme/theme.ts`, `styles/global.css`, theme tests |
+| `1b8ea5d` | `feat(frontend): add API client, query client, and query-key factory` | `lib/api-client.ts`, `lib/query-client.ts`, `lib/query-keys.ts`, client tests |
+| `f62af89` | `feat(frontend): add role-gated app shell, routing, and providers` | `main.tsx`, `app/{App,providers,router}`, layouts, `RequireRole`, health/auth features, shell + role tests |
+
+### Completed Tasks (Phase 3 + Phase 4)
+
+- [x] 3.1 Pinned deps: `react@19.3.1 react-dom@19.3.1 @mui/material@9.5.0 @emotion/react@11.14 @emotion/styled@11.14 react-router@8.4.0 @tanstack/react-query@5.104.3`; dev `vite@8.3.4 vitest@5.0.5 jsdom@30 @testing-library/* @vitejs/plugin-react@6.1.2 @types/node@26 typescript@5.9.3`.
+- [x] 3.2 `vite.config.ts` (`/api` dev proxy → `http://localhost:4000` with `/api` prefix rewrite), `vitest.config.ts` (jsdom + setup), `tsconfig.json` + `tsconfig.node.json`, `index.html` (Space Grotesk + Lexend + Material Symbols via Google Fonts), `.env.example` (`VITE_API_URL`, `VITE_PROXY_TARGET`).
+- [x] 3.3 `theme/tokens.ts` (all brand tokens incl. surface container hierarchy and tertiary), `theme/theme.ts` (`createTheme({ cssVariables: true, defaultColorScheme: 'dark', colorSchemes: { dark }, typography, components })`), `styles/global.css`.
+- [x] 3.4 `lib/query-client.ts` (explicit defaults), `lib/query-keys.ts` (factory), `lib/api-client.ts` (`VITE_API_URL` + `/api` fallback, JSON, normalizes backend envelope into thrown `ApiError`).
+- [x] 3.5 `app/providers.tsx` (ThemeProvider + CssBaseline + QueryClientProvider + AuthProvider + RouterProvider), `app/router.tsx` (`createBrowserRouter` over an exported `routes` table), `app/App.tsx`, `main.tsx`.
+- [x] 3.6 `layouts/{RootLayout,PublicLayout,MemberLayout,StaffLayout}.tsx`, `components/auth/RequireRole.tsx`, `components/ui/PlaceholderPage.tsx`, `features/{health,auth}/{api,hooks,types,pages}`.
+- [x] 3.7 Tests: theme resolves `#FF6B00`/fonts/`theme.vars`, `api-client` success + error normalization + base URL, `RequireRole` blocks/redirects, full app-shell render + not-found.
+- [x] 4.1 Root `npm test`/`npm lint`/`npm run build` pass across both workspaces; root install resolves both packages; no secret leaks in frontend source; `.env` ignored, `.env.example` tracked.
+- [x] 4.2 `tdd: false` unchanged in `openspec/config.yaml`; tenant/RBAC/OAuth remain extension points (no enforcement).
+
+### Files Changed
+
+| File | Action | What Was Done |
+|------|--------|---------------|
+| `delta-gim-front-end/package.json` | Modified | Real deps + `dev/build/preview/test/typecheck/lint` scripts |
+| `delta-gim-front-end/vite.config.ts` | Created | React plugin + `/api` proxy (rewrite to backend root) |
+| `delta-gim-front-end/vitest.config.ts` | Created | jsdom, globals, `tests/**` include, setup file |
+| `delta-gim-front-end/tsconfig.json` | Modified | App libs + `react-jsx`, vite/vitest types, includes `src` + `tests` |
+| `delta-gim-front-end/tsconfig.node.json` | Created | Strict config for build tooling |
+| `delta-gim-front-end/index.html` | Created | Root HTML entry with Google Fonts (Space Grotesk, Lexend, Material Symbols) |
+| `delta-gim-front-end/.env.example` | Created | `VITE_API_URL`, `VITE_PROXY_TARGET` (no secrets) |
+| `delta-gim-front-end/src/vite-env.d.ts` | Created | Vite client types + typed `ImportMetaEnv` |
+| `delta-gim-front-end/src/theme/tokens.ts` | Created | Single source of brand design tokens |
+| `delta-gim-front-end/src/theme/theme.ts` | Created | `createTheme` + `colorSchemes` + `cssVariables`; `CssThemeVariables` augmentation types `theme.vars` |
+| `delta-gim-front-end/src/styles/global.css` | Created | Dark `color-scheme`, base background, Material Symbols baseline |
+| `delta-gim-front-end/src/lib/api-client.ts` | Created | JSON client + `ApiError` normalization + base URL resolver |
+| `delta-gim-front-end/src/lib/query-client.ts` | Created | Explicit TanStack Query defaults |
+| `delta-gim-front-end/src/lib/query-keys.ts` | Created | Centralized query-key factory |
+| `delta-gim-front-end/src/app/{App,providers,router}.tsx` | Created | Root composition + exported route table |
+| `delta-gim-front-end/src/layouts/*.tsx` | Created | Root/Public/Member/Staff layouts |
+| `delta-gim-front-end/src/components/**` | Created | `RequireRole` gate + `PlaceholderPage` UI |
+| `delta-gim-front-end/src/features/**` | Created | health + auth feature modules (api/hooks/types/pages) |
+| `delta-gim-front-end/src/main.tsx` | Created | React 19 root bootstrap |
+| `delta-gim-front-end/tests/**` | Created | setup + theme/api-client/RequireRole/app-shell suites (16 tests) |
+| `package-lock.json` | Modified | Generated lockfile for frontend deps |
+
+### Verification (PR3 acceptance)
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Typecheck (app + node) | `npm run typecheck -w delta-gim-front-end` | exit 0 |
+| Tests | `npm test -w delta-gim-front-end` | 4 files, **16/16 pass** |
+| Build + typecheck gate | `npm run build -w delta-gim-front-end` | exit 0; emits `dist/index.html` + hashed JS/CSS |
+| Dev server serves the shell | `npm run dev` + `curl localhost:5173` | `200`; `index.html` with font links; `/src/main.tsx` `200` |
+| MUI v9 API confirmed | `tests/theme.test.ts` | `theme.colorSchemes.dark.palette.primary.main === '#FF6B00'`; `theme.vars` present |
+| Root lint (both packages) | `npm run lint` | exit 0 |
+| Root build (both packages) | `npm run build` | exit 0 |
+| Root test (both packages) | `npm test` | backend **12/12** + frontend **16/16** = **28/28** |
+| No secret leaks | grep frontend source | none; `.env` ignored, `.env.example` tracked |
+
+### Workload / PR Boundary (PR3)
+
+- **Changed lines (human-reviewable, excluding generated lockfile)**: 916 additions + 2 deletions ≈ **918**.
+- **Changed lines (total incl. generated lockfile)**: ~2,700.
+- **Boundary**: starts from PR2's branch (backend package builds, root install works) and ends with a frontend that typechecks, lints, tests green, and produces a production build. Rollback = delete `delta-gim-front-end/src`, `tests`, config files, and revert its `package.json`/lockfile.
+- **Budget note**: the human-authored slice exceeds the ~450-line target; scope was the orchestrator-assigned PR3 work unit (frontend shell incl. tests 3.7). The generated lockfile dominates raw diff size.
+
+### Deviations / Notes (PR3)
+
+- **MUI v9 theming API (verified, not assumed)**: `@mui/material@9` only types `theme.colorSchemes` / `theme.vars` when the exported `CssThemeVariables` interface is augmented with `{ enabled: true }`; without it, `tsc` rejects `theme.vars`. The augmentation lives in `theme/theme.ts`. The `theming` skill's prose ("stable v6–v9") understates this v9 typing change; the runtime accepts `colorSchemes` either way.
+- **Spec text vs pins**: `specs/frontend-shell/spec.md` and `design.md` say "React Router v7", but the approved pins (tasks.md, this brief) require **react-router 8.x** (unified package). Implemented v8; the navigation API used (`createBrowserRouter`, `RouterProvider`, `Outlet`, `Navigate`, `useLocation`) is unchanged.
+- **`/api` proxy rewrite**: the backend mounts `GET /health` at the root, so the proxy strips the `/api` prefix (`/api/health` → backend `/health`). Without the rewrite the health feature would 404. Documented in `vite.config.ts`.
+- **Health page error narrowing**: destructuring `useQuery` loses its discriminated union, so `error?.message` is used under the `isError` branch.
+- **jsdom engine warning**: `jsdom@30` declares `node ^22.22.2 || ^24.15.0 || >=26`; the environment runs `24.11.1`. Tests run fine, but the root `engines: node >=20` floor is narrower than jsdom 30 supports — consider pinning jsdom to a node-20-compatible major in a later change.
+- `AuthProvider` is a placeholder session (`initialUser` injectable for tests); no real OAuth flow.
+- Tertiary `#66ff8e` has no first-class MUI palette slot; it is exposed via `theme.tokens` alongside every other raw token.
+
 ## Remaining (later slices)
 
-- **PR3 — Frontend shell** (Phase 3 + closeout, tasks 3.1–3.7, 4.1–4.2), branches from `feat/scaffold-backend-runtime`.
+- **None** — PR3 (frontend shell) plus the Phase 4 closeout completes the `base-scaffolding` chain; Phases 1–4 are all marked `[x]`.
+- Ready for `sdd-verify`.
 - Optional: codify shared `packages/shared` later; not in scope of this change.
 
 ## Deviations / Notes

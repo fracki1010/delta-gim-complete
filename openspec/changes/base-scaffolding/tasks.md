@@ -48,15 +48,15 @@ Pins (2026-10-15): `@mui/material` 9.x, `react-router` 8.x (not `react-router-do
 
 ## Phase 3: Frontend Shell (PR3)
 
-- [ ] 3.1 Deps `react react-dom @mui/material@9 @emotion/* react-router@8 @tanstack/react-query@5`; dev `vite@8 vitest@5 jsdom @testing-library/* typescript`.
-- [ ] 3.2 `vite.config.ts` (`/api` proxy + vitest), `tsconfig*.json`, `index.html` (Space Grotesk, Lexend, Material Symbols), `.env.example` (`VITE_API_URL`).
-- [ ] 3.3 `theme/tokens.ts` (primary `#FF6B00`); `theme/theme.ts` (`createTheme({ cssVariables: true, colorSchemes: { dark }, typography, components })`); `styles/global.css`.
-- [ ] 3.4 `lib/query-client.ts` (explicit defaults), `lib/query-keys.ts` (factory), `lib/api-client.ts` (`VITE_API_URL`, JSON, throws normalized `ApiError`).
-- [ ] 3.5 `app/providers.tsx` (ThemeProvider + CssBaseline + QueryClientProvider + RouterProvider), `app/router.tsx` (`createBrowserRouter`), `app/App.tsx`, `main.tsx`.
-- [ ] 3.6 `layouts/{RootLayout,PublicLayout,MemberLayout,StaffLayout}.tsx`, `components/auth/RequireRole.tsx`, `features/{health,auth}/{api,hooks,types,pages}`.
-- [ ] 3.7 Tests: theme resolves `#FF6B00`/fonts, `api-client` error normalization, `RequireRole` blocks (Vitest + Testing Library, jsdom).
+- [x] 3.1 Deps `react react-dom @mui/material@9 @emotion/* react-router@8 @tanstack/react-query@5`; dev `vite@8 vitest@5 jsdom @testing-library/* typescript`.
+- [x] 3.2 `vite.config.ts` (`/api` proxy + vitest), `tsconfig*.json`, `index.html` (Space Grotesk, Lexend, Material Symbols), `.env.example` (`VITE_API_URL`).
+- [x] 3.3 `theme/tokens.ts` (primary `#FF6B00`); `theme/theme.ts` (`createTheme({ cssVariables: true, colorSchemes: { dark }, typography, components })`); `styles/global.css`.
+- [x] 3.4 `lib/query-client.ts` (explicit defaults), `lib/query-keys.ts` (factory), `lib/api-client.ts` (`VITE_API_URL`, JSON, throws normalized `ApiError`).
+- [x] 3.5 `app/providers.tsx` (ThemeProvider + CssBaseline + QueryClientProvider + RouterProvider), `app/router.tsx` (`createBrowserRouter`), `app/App.tsx`, `main.tsx`.
+- [x] 3.6 `layouts/{RootLayout,PublicLayout,MemberLayout,StaffLayout}.tsx`, `components/auth/RequireRole.tsx`, `features/{health,auth}/{api,hooks,types,pages}`.
+- [x] 3.7 Tests: theme resolves `#FF6B00`/fonts, `api-client` error normalization, `RequireRole` blocks (Vitest + Testing Library, jsdom).
 
 ## Phase 4: Closeout (PR3)
 
-- [ ] 4.1 Root `npm test`/`lint`/`build` pass; verify root install, aggregate scripts, fail-fast env, `/health`, no secret leaks.
-- [ ] 4.2 Confirm `tdd: false`; tenant/RBAC/OAuth stay extension points.
+- [x] 4.1 Root `npm test`/`lint`/`build` pass; verify root install, aggregate scripts, fail-fast env, `/health`, no secret leaks.
+- [x] 4.2 Confirm `tdd: false`; tenant/RBAC/OAuth stay extension points.

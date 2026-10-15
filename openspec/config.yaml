@@ -23,10 +23,10 @@ rules:
   apply:
     - Follow existing code patterns
     tdd: false
-    test_command: ""
+    test_command: "npm test"
   verify:
-    test_command: ""
-    build_command: ""
+    test_command: "npm test"
+    build_command: "npm run build"
     coverage_threshold: 0
   archive:
     - Warn before merging destructive deltas

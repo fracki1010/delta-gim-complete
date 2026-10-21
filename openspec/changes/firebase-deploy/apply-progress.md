@@ -71,12 +71,90 @@ controller and mounted directly on the app root, as the design snippet shows.
 
 None.
 
-## Remaining Tasks (Slice 2 — not started)
+## Slice 2 — Hosting + Frontend Delivery (PR 2)
 
-- [ ] 3.1–3.5 Hosting config (`firebase.json`, `.firebaserc`, `scripts/deploy.sh`, `.gitignore`).
-- [ ] 4.1–4.7 Frontend delivery (lazy routes, Rolldown chunk groups, size check, frontend env and configuration error).
-- [ ] 5.1–5.2 Deployment runbook and full verification.
+- **Branch**: `feat/firebase-deploy-2-hosting-frontend` (stacked on `feat/firebase-deploy-1-api-container`)
+- **Mode**: Standard (Strict TDD `false`; tests additive per `openspec/config.yaml`)
+- **Boundary**: starts from slice 1 (prefixed API + runnable image); ends with a
+  deployable Hosting config, lazy route chunks, and a bundle-size gate. No deploy
+  was executed (project ID and credentials deliberately absent).
+- **Review budget**: ~490 changed lines including config, script, tests, and runbook.
+
+### Completed Tasks
+
+#### Phase 3: Hosting config
+
+- [x] 3.1 `firebase.json`: public `delta-gim-front-end/dist`; `/api/**` run rewrite (region `southamerica-east1`, service `delta-gim-api`) before `**`→`/index.html`; `/assets/**` immutable then `**` no-cache.
+- [x] 3.2 `.firebaserc`: `REPLACE_WITH_FIREBASE_PROJECT_ID` only; binding documented via `firebase use --add`.
+- [x] 3.3 `scripts/deploy.sh`: Artifact Registry build/push; `gcloud run deploy` with `--min-instances 0 --max-instances 3 --set-secrets`; frontend build with the client ID; `firebase deploy --only hosting --project "$FIREBASE_PROJECT_ID"`.
+- [x] 3.4 `.gitignore`: added `.firebase/` and `firebase-debug.log*`.
+- [x] 3.5 Validated `firebase.json` JSON plus rewrite/header order and run target; no deploy executed.
+
+#### Phase 4: Frontend delivery
+
+- [x] 4.1 `src/app/router.tsx`: lazy `LoginPage`, `HealthPage`, `MemberLayout`, `StaffLayout` inside a `<DeferredRoute>` Suspense boundary with `<AuthLoading/>`; guards remain eager.
+- [x] 4.2 `vite.config.ts`: Vite 8 Rolldown `build.rolldownOptions.output.codeSplitting.groups` (react 30, mui 20, gis/query 10); no `manualChunks`.
+- [x] 4.3 `scripts/check-bundle-size.mjs`: fails on any raw JS chunk above 500 kB, prints every chunk.
+- [x] 4.4 `delta-gim-front-end/package.json`: `build` runs `check:bundle-size` after `vite build`.
+- [x] 4.5 `tests/lazy-routes.test.tsx`: pending-lazy `role="status"` fallback, `findBy*` login/health/member loads, no redirect while auth bootstraps.
+- [x] 4.6 `.env.example`: same-origin `/api` default; `VITE_GOOGLE_CLIENT_ID` documented as required at build.
+- [x] 4.7 `LoginPage.tsx`: missing client ID renders an explicit configuration error; `providers.tsx` documents that the empty ID is handled at the login page.
+
+#### Phase 5: Runbook
+
+- [x] 5.1 `docs/deployment.md`: Atlas allowlist posture, Secret Manager keys, budget alerts, deploy order, rollback.
+- [x] 5.2 Verified: both workspace test suites, typecheck, lint, build, and the 500 kB gate.
+
+## Files Changed (Slice 2)
+
+| File | Action | What Was Done |
+|------|--------|---------------|
+| `firebase.json` | Created | SPA fallback, `/api/**` run rewrite, immutable assets, no-cache documents. |
+| `.firebaserc` | Created | Non-resolving placeholder project binding. |
+| `scripts/deploy.sh` | Created | Build/push image, Cloud Run deploy (`max-instances 3`), frontend build, Hosting deploy. |
+| `.gitignore` | Modified | Added `.firebase/` and `firebase-debug.log*`. |
+| `delta-gim-front-end/src/app/router.tsx` | Modified | Route-level `React.lazy` + Suspense boundary; guards stay eager. |
+| `delta-gim-front-end/vite.config.ts` | Modified | Rolldown `codeSplitting.groups` vendor chunks; `manualChunks` avoided. |
+| `delta-gim-front-end/scripts/check-bundle-size.mjs` | Created | Raw JS chunk budget gate (500 kB). |
+| `delta-gim-front-end/package.json` | Modified | `check:bundle-size` wired after the build. |
+| `delta-gim-front-end/tests/lazy-routes.test.tsx` | Created | Fallback, async route loading, and no-redirect-during-bootstrap coverage. |
+| `delta-gim-front-end/.env.example` | Modified | Same-origin API default; build-time client ID requirement. |
+| `delta-gim-front-end/src/features/auth/pages/LoginPage.tsx` | Modified | Explicit configuration error when the client ID is missing. |
+| `delta-gim-front-end/src/app/providers.tsx` | Modified | Documents the empty-ID handoff to the login page. |
+| `eslint.config.js` | Modified | Node globals and `no-console` off for `scripts/**` build tooling. |
+| `docs/deployment.md` | Created | Deployment, secret, Atlas, budget, and rollback runbook. |
+
+## Verification Evidence (Slice 2)
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Frontend tests | `npm test -w delta-gim-front-end` | 10 files / 47 tests passed |
+| Backend regression | `npm test -w delta-gim-backend` | 11 files / 93 tests passed |
+| Typecheck (both) | `npm run typecheck` | Clean |
+| Lint (both) | `npm run lint` | Clean |
+| Full build (both) | `npm run build` | Backend tsc + frontend build + size check succeeded |
+| Chunk budget | `node scripts/check-bundle-size.mjs` | Largest chunks: `vendor-react` 311.56 kB, `vendor-mui` 203.34 kB, `vendor-gis-query` 33.56 kB; all ≤ 500 kB |
+| Route chunks | `vite build` output | `LoginPage` 1.26 kB, `HealthPage` 0.90 kB, `MemberLayout` 0.47 kB, `StaffLayout` 0.46 kB emitted separately |
+| Config validation | JSON parse + contract assertions on `firebase.json` | Rewrite order `/api/**` → `**`; header order `/assets/**` → `**`; run region/service correct |
+| Script syntax | `bash -n scripts/deploy.sh` | Clean |
+| Format | `npx prettier --check` on changed code/docs | Clean |
+
+## Deviations from Design
+
+- `providers.tsx` keeps passing the (possibly empty) client ID to `GoogleOAuthProvider`
+  instead of adding a second error surface; `LoginPage` owns the configuration error,
+  matching the spec wording ("when the login page loads").
+- `eslint.config.js` gained a Node-globals override for `scripts/**` because the
+  repository's flat config treated the new `.mjs` build script as browser code.
+- Lazy boundaries wrap `MemberLayout`/`StaffLayout`; the shared `UserMenu` is emitted
+  as its own small chunk by Rolldown, which is consistent with the design intent.
+
+## Issues Found
+
+None. The Firebase CLI is installed but no project/credentials were used; deployment
+remains gated on the operator supplying them.
 
 ## Status
 
-12/12 slice-1 tasks complete. Ready for slice verification and slice 2.
+12/12 slice-1 tasks + 14/14 slice-2 tasks complete (26/26 overall). Ready for
+sdd-verify of the chained change.

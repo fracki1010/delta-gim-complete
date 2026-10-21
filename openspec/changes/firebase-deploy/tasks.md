@@ -42,26 +42,26 @@ Chain strategy: stacked-to-main
 
 ### Phase 3: Hosting config
 
-- [ ] 3.1 `firebase.json`: public `delta-gim-front-end/dist`; `/api/**` rewrite before `**`→`index.html`; `/assets/**` immutable then `**` no-cache.
-- [ ] 3.2 `.firebaserc`: `REPLACE_WITH_FIREBASE_PROJECT_ID` only.
-- [ ] 3.3 `scripts/deploy.sh`: image push; `gcloud run deploy --max-instances 3 --min-instances 0 --set-secrets`; Hosting via `--project "$FIREBASE_PROJECT_ID"`.
-- [ ] 3.4 `.gitignore`: add `.firebase/`, `firebase-debug.log*`.
-- [ ] 3.5 Validate `firebase.json`; do not deploy (needs ID + credentials).
+- [x] 3.1 `firebase.json`: public `delta-gim-front-end/dist`; `/api/**` rewrite before `**`→`index.html`; `/assets/**` immutable then `**` no-cache.
+- [x] 3.2 `.firebaserc`: `REPLACE_WITH_FIREBASE_PROJECT_ID` only.
+- [x] 3.3 `scripts/deploy.sh`: image push; `gcloud run deploy --max-instances 3 --min-instances 0 --set-secrets`; Hosting via `--project "$FIREBASE_PROJECT_ID"`.
+- [x] 3.4 `.gitignore`: add `.firebase/`, `firebase-debug.log*`.
+- [x] 3.5 Validate `firebase.json`; do not deploy (needs ID + credentials).
 
 ### Phase 4: Frontend delivery
 
-- [ ] 4.1 `src/app/router.tsx`: lazy `LoginPage`, `HealthPage`, member/staff trees with `<Suspense fallback={<AuthLoading/>}>`; guards eager.
-- [ ] 4.2 `vite.config.ts`: Vite 8 Rolldown `build.rolldownOptions.output.codeSplitting.groups`; no `manualChunks`.
-- [ ] 4.3 `scripts/check-bundle-size.mjs`: fail on any raw JS chunk >500 kB.
-- [ ] 4.4 `delta-gim-front-end/package.json`: size check after build.
-- [ ] 4.5 `tests/lazy-routes.test.tsx`: fallback `role="status"`, `findBy*` load, no redirect during auth load.
-- [ ] 4.6 `.env.example`: same-origin default; `VITE_GOOGLE_CLIENT_ID` required at build.
-- [ ] 4.7 `providers.tsx`/`LoginPage.tsx`: configuration error when `VITE_GOOGLE_CLIENT_ID` is empty.
+- [x] 4.1 `src/app/router.tsx`: lazy `LoginPage`, `HealthPage`, member/staff trees with `<Suspense fallback={<AuthLoading/>}>`; guards eager.
+- [x] 4.2 `vite.config.ts`: Vite 8 Rolldown `build.rolldownOptions.output.codeSplitting.groups`; no `manualChunks`.
+- [x] 4.3 `scripts/check-bundle-size.mjs`: fail on any raw JS chunk >500 kB.
+- [x] 4.4 `delta-gim-front-end/package.json`: size check after build.
+- [x] 4.5 `tests/lazy-routes.test.tsx`: fallback `role="status"`, `findBy*` load, no redirect during auth load.
+- [x] 4.6 `.env.example`: same-origin default; `VITE_GOOGLE_CLIENT_ID` required at build.
+- [x] 4.7 `providers.tsx`/`LoginPage.tsx`: configuration error when `VITE_GOOGLE_CLIENT_ID` is empty.
 
 ### Phase 5: Runbook
 
-- [ ] 5.1 `docs/deployment.md`: Atlas allowlist, Secret Manager keys, budget alerts, deploy order, rollback.
-- [ ] 5.2 Verify: build, size check, `npm test` (both workspaces).
+- [x] 5.1 `docs/deployment.md`: Atlas allowlist, Secret Manager keys, budget alerts, deploy order, rollback.
+- [x] 5.2 Verify: build, size check, `npm test` (both workspaces).
 
 ## Deployment Gate
 

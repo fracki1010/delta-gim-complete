@@ -30,6 +30,9 @@ import { createInvitationService } from './modules/invitations/invitation.servic
 import { createSessionController } from './modules/sessions/sessions.controller.js';
 import { createSessionRouter } from './modules/sessions/sessions.routes.js';
 import { createSessionService } from './modules/sessions/sessions.service.js';
+import { createUserController } from './modules/users/users.controller.js';
+import { createUserRouter } from './modules/users/users.routes.js';
+import { createUserService } from './modules/users/users.service.js';
 import { createWaitlistController } from './modules/waitlist/waitlist.controller.js';
 import { createWaitlistRouter } from './modules/waitlist/waitlist.routes.js';
 import { createWaitlistService } from './modules/waitlist/waitlist.service.js';
@@ -73,6 +76,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const bookingController = createBookingController(createBookingService());
   const waitlistController = createWaitlistController(createWaitlistService());
   const invitationController = createInvitationController(createInvitationService());
+  const userController = createUserController(createUserService());
 
   app.disable('x-powered-by');
   app.use(requestLogger);
@@ -98,6 +102,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use(createBookingRouter(bookingController, authenticate));
   api.use(createWaitlistRouter(waitlistController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
+  api.use('/users', createUserRouter(userController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.
   app.use(apiBase === '' ? '/' : apiBase, api);

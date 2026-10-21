@@ -1,0 +1,192 @@
+import { Types } from 'mongoose';
+
+import type { Role } from '../../auth/roles.js';
+import { AppError } from '../../errors/app-error.js';
+import { BookingModel } from '../../models/booking.js';
+import { ScheduledSessionModel } from '../../models/scheduled-session.js';
+import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
+import type { SessionLike } from '../sessions/sessions.schemas.js';
+import { toWaitlistEntryView, type WaitlistEntryView } from './waitlist.schemas.js';
+
+export interface WaitlistService {
+  join(
+    tenantId: string,
+    actorId: string,
+    sessionId: string,
+  ): Promise<{ waitlistEntry: WaitlistEntryView; position: number }>;
+  leave(tenantId: string, actorId: string, roles: readonly Role[], entryId: string): Promise<void>;
+  listMine(tenantId: string, actorId: string): Promise<WaitlistEntryView[]>;
+  listForSession(tenantId: string, sessionId: string): Promise<WaitlistEntryView[]>;
+}
+
+const STAFF_ROLES: ReadonlySet<Role> = new Set(['reception', 'admin', 'super_admin']);
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
+function isStaff(roles: readonly Role[]): boolean {
+  return roles.some((role) => STAFF_ROLES.has(role));
+}
+
+async function loadSession(
+  tenantId: Types.ObjectId,
+  sessionId: Types.ObjectId,
+): Promise<SessionLike> {
+  const session = await ScheduledSessionModel.findOne({
+    _id: sessionId,
+    tenantId,
+  }).lean();
+
+  if (!session) throw new AppError(404, 'SESSION_NOT_FOUND', 'Session not found');
+  return session;
+}
+
+/**
+ * Derive a joining member's FIFO position.
+ *
+ * `_id` breaks ties when two entries share a `joinedAt` timestamp. The count
+ * includes the new row itself, so position 1 means next in line.
+ */
+async function positionOf(
+  tenantId: Types.ObjectId,
+  sessionId: Types.ObjectId,
+  joinedAt: Date,
+  entryId: Types.ObjectId,
+): Promise<number> {
+  const count = await WaitlistEntryModel.countDocuments({
+    tenantId,
+    sessionId,
+    status: 'waiting',
+    $or: [{ joinedAt: { $lt: joinedAt } }, { joinedAt, _id: { $lte: entryId } }],
+  });
+
+  return Math.max(count, 1);
+}
+
+/**
+ * Tenant-scoped FIFO waitlist.
+ *
+ * Joining is only possible for a full, not-started session and never changes
+ * `bookedCount`. Leaving frees the queue slot without promoting anyone;
+ * promotion only runs through the cancellation path.
+ */
+export function createWaitlistService(): WaitlistService {
+  return {
+    async join(tenantId, actorId, sessionId) {
+      const tenant = new Types.ObjectId(tenantId);
+      const user = new Types.ObjectId(actorId);
+      const sessionObjectId = new Types.ObjectId(sessionId);
+      const now = new Date();
+
+      const session = await loadSession(tenant, sessionObjectId);
+
+      if (session.status !== 'scheduled') {
+        throw new AppError(409, 'SESSION_CANCELLED', 'Session is cancelled');
+      }
+      if (session.startAt.getTime() <= now.getTime()) {
+        throw new AppError(409, 'SESSION_STARTED', 'Session has already started');
+      }
+
+      const activeBooking = await BookingModel.exists({
+        tenantId: tenant,
+        sessionId: sessionObjectId,
+        userId: user,
+        status: { $ne: 'cancelled' },
+      });
+      if (activeBooking) {
+        throw new AppError(409, 'ALREADY_BOOKED', 'You already have a booking for this session');
+      }
+
+      const existing = await WaitlistEntryModel.exists({
+        tenantId: tenant,
+        sessionId: sessionObjectId,
+        userId: user,
+        status: 'waiting',
+      });
+      if (existing) {
+        throw new AppError(409, 'ALREADY_WAITLISTED', 'You are already on the waitlist');
+      }
+
+      if (session.bookedCount < session.capacity) {
+        throw new AppError(409, 'SESSION_AVAILABLE', 'Session still has free seats');
+      }
+
+      let entry;
+      try {
+        entry = await WaitlistEntryModel.create({
+          tenantId: tenant,
+          sessionId: sessionObjectId,
+          userId: user,
+          status: 'waiting',
+          joinedAt: now,
+        });
+      } catch (error) {
+        if (isDuplicateKeyError(error)) {
+          throw new AppError(409, 'ALREADY_WAITLISTED', 'You are already on the waitlist');
+        }
+        throw error;
+      }
+
+      const position = await positionOf(tenant, sessionObjectId, entry.joinedAt, entry._id);
+
+      return { waitlistEntry: toWaitlistEntryView(entry, position), position };
+    },
+
+    async leave(tenantId, actorId, roles, entryId) {
+      const tenant = new Types.ObjectId(tenantId);
+      const entry = await WaitlistEntryModel.findOne({
+        _id: new Types.ObjectId(entryId),
+        tenantId: tenant,
+      }).lean();
+
+      if (!entry) {
+        throw new AppError(404, 'WAITLIST_ENTRY_NOT_FOUND', 'Waitlist entry not found');
+      }
+
+      if (!isStaff(roles) && String(entry.userId) !== actorId) {
+        throw new AppError(403, 'FORBIDDEN', 'You can only leave your own waitlist entry');
+      }
+
+      const now = new Date();
+      // Already left/promoted entries are treated as a no-op; leaving never
+      // promotes anyone.
+      await WaitlistEntryModel.updateOne(
+        { _id: entry._id, tenantId: tenant, status: 'waiting' },
+        { $set: { status: 'cancelled', cancelledAt: now } },
+      );
+    },
+
+    async listMine(tenantId, actorId) {
+      const entries = await WaitlistEntryModel.find({
+        tenantId: new Types.ObjectId(tenantId),
+        userId: new Types.ObjectId(actorId),
+      })
+        .sort({ createdAt: -1, _id: -1 })
+        .lean();
+
+      return entries.map((entry) => toWaitlistEntryView(entry));
+    },
+
+    async listForSession(tenantId, sessionId) {
+      const tenant = new Types.ObjectId(tenantId);
+      const sessionObjectId = new Types.ObjectId(sessionId);
+      await loadSession(tenant, sessionObjectId);
+
+      const entries = await WaitlistEntryModel.find({
+        tenantId: tenant,
+        sessionId: sessionObjectId,
+        status: 'waiting',
+      })
+        .sort({ joinedAt: 1, _id: 1 })
+        .lean();
+
+      return entries.map((entry, index) => toWaitlistEntryView(entry, index + 1));
+    },
+  };
+}

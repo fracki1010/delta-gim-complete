@@ -30,6 +30,9 @@ import { createInvitationService } from './modules/invitations/invitation.servic
 import { createSessionController } from './modules/sessions/sessions.controller.js';
 import { createSessionRouter } from './modules/sessions/sessions.routes.js';
 import { createSessionService } from './modules/sessions/sessions.service.js';
+import { createWaitlistController } from './modules/waitlist/waitlist.controller.js';
+import { createWaitlistRouter } from './modules/waitlist/waitlist.routes.js';
+import { createWaitlistService } from './modules/waitlist/waitlist.service.js';
 
 export interface BuildAppOptions {
   /** Injected Google verifier. Tests always stub this so no request reaches Google. */
@@ -68,6 +71,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const activityController = createActivityController(createActivityService());
   const sessionController = createSessionController(createSessionService());
   const bookingController = createBookingController(createBookingService());
+  const waitlistController = createWaitlistController(createWaitlistService());
   const invitationController = createInvitationController(createInvitationService());
 
   app.disable('x-powered-by');
@@ -89,9 +93,10 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use('/auth', createAuthRouter(authController, authenticate));
   api.use('/activities', createActivityRouter(activityController, authenticate));
   api.use('/sessions', createSessionRouter(sessionController, authenticate));
-  // The booking router owns both the session-scoped and self-scoped paths, so
-  // it is mounted exactly once at the API-router root.
+  // Booking and waitlist routers own both the session-scoped and self-scoped
+  // paths, so each is mounted exactly once at the API-router root.
   api.use(createBookingRouter(bookingController, authenticate));
+  api.use(createWaitlistRouter(waitlistController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.

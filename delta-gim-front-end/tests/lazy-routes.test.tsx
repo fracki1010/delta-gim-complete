@@ -34,6 +34,26 @@ const member: AuthUser = {
   status: 'active',
 };
 
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+/** Empty agenda and catalog so the booking route can render without network. */
+function stubBookingData() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/activities')) return Promise.resolve(json({ activities: [] }));
+      if (url.includes('/sessions')) return Promise.resolve(json({ sessions: [] }));
+      return Promise.resolve(json({}));
+    }),
+  );
+}
+
 function renderAt(path: string, authProps: { readonly initialUser?: AuthUser | null } = {}) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
 
@@ -94,10 +114,25 @@ describe('lazy routes', () => {
     expect(await screen.findByText('status: ok')).toBeInTheDocument();
   });
 
-  it('loads the guarded member tree for an authenticated member', async () => {
+  it('loads the guarded member tree with the booking agenda for a member', async () => {
+    stubBookingData();
+
     renderAt('/member', { initialUser: member });
 
-    expect(await screen.findByText('Member routes land here.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Hi, Member/ })).toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next week' })).toBeInTheDocument();
+  });
+
+  it('does not render booking content for a guest', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-client-id');
+
+    renderAt('/member', { initialUser: null });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to delta-gim' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Hi, Member/ })).toBeNull();
   });
 
   it('does not redirect while the session is still bootstrapping', () => {

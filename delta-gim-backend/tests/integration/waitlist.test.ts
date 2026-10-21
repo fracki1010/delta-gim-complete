@@ -21,6 +21,7 @@ import {
   seedActivity,
   seedBooking,
   seedSession,
+  seedUser,
   seedWaitlistEntry,
   TENANT_A,
   TENANT_B,
@@ -278,6 +279,42 @@ describe('GET /api/sessions/:id/waitlist', () => {
       1, 2,
     ]);
     expect(forbidden.status).toBe(403);
+  });
+
+  it('includes member identity without changing FIFO order or positions', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 1, bookedCount: 1 });
+    await seedWaitlistEntry(TENANT_A, sessionId, memberA1.actor.userId, {
+      joinedAt: new Date(Date.now() - 120_000),
+    });
+    await seedWaitlistEntry(TENANT_A, sessionId, memberA2.actor.userId, {
+      joinedAt: new Date(Date.now() - 60_000),
+    });
+    await seedUser(memberA1.actor.userId, {
+      tenantId: TENANT_A,
+      name: 'Member One',
+      email: 'member1@tenant-a.test',
+    });
+    await seedUser(memberA2.actor.userId, {
+      tenantId: TENANT_A,
+      name: 'Member Two',
+      email: 'member2@tenant-a.test',
+    });
+
+    const roster = await request(app).get(`/api/sessions/${sessionId}/waitlist`).set(readHeaders(receptionA));
+
+    expect(roster.status).toBe(200);
+    expect(roster.body.waitlist.map((entry: { userId: string }) => entry.userId)).toEqual([
+      memberA1.actor.userId,
+      memberA2.actor.userId,
+    ]);
+    expect(roster.body.waitlist.map((entry: { position: number }) => entry.position)).toEqual([
+      1, 2,
+    ]);
+    expect(roster.body.waitlist.map((entry: { member: { name: string } }) => entry.member.name)).toEqual([
+      'Member One',
+      'Member Two',
+    ]);
   });
 });
 

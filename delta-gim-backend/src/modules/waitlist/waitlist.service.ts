@@ -6,6 +6,7 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
+import { resolveMembers } from '../users/member-lookup.js';
 import { toWaitlistEntryView, type WaitlistEntryView } from './waitlist.schemas.js';
 
 export interface WaitlistService {
@@ -186,7 +187,15 @@ export function createWaitlistService(): WaitlistService {
         .sort({ joinedAt: 1, _id: 1 })
         .lean();
 
-      return entries.map((entry, index) => toWaitlistEntryView(entry, index + 1));
+      // Resolve identities after sorting so FIFO positions stay untouched.
+      const members = await resolveMembers(
+        tenant,
+        entries.map((entry) => entry.userId),
+      );
+
+      return entries.map((entry, index) =>
+        toWaitlistEntryView(entry, index + 1, members.get(String(entry.userId)) ?? null),
+      );
     },
   };
 }

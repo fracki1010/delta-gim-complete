@@ -6,6 +6,7 @@ import {
   type BookingCancelledBy,
   type BookingStatus,
 } from '../../models/booking.js';
+import type { MemberSummary } from '../users/users.schemas.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -68,6 +69,8 @@ export interface BookingView {
   cancelledAt?: string;
   cancelledBy?: BookingCancelledBy;
   attendedAt?: string;
+  /** Resolved roster identity; `null` when missing or owned by another tenant. */
+  member: MemberSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,7 +89,10 @@ export interface BookingLike {
   updatedAt: Date;
 }
 
-export function toBookingView(booking: BookingLike): BookingView {
+export function toBookingView(
+  booking: BookingLike,
+  member: MemberSummary | null = null,
+): BookingView {
   return {
     id: String(booking._id),
     tenantId: String(booking.tenantId),
@@ -97,6 +103,7 @@ export function toBookingView(booking: BookingLike): BookingView {
     ...(booking.cancelledAt ? { cancelledAt: booking.cancelledAt.toISOString() } : {}),
     ...(booking.cancelledBy ? { cancelledBy: booking.cancelledBy } : {}),
     ...(booking.attendedAt ? { attendedAt: booking.attendedAt.toISOString() } : {}),
+    member,
     createdAt: booking.createdAt.toISOString(),
     updatedAt: booking.updatedAt.toISOString(),
   };

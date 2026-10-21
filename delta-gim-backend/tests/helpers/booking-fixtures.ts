@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 
+import type { Role, UserStatus } from '../../src/auth/roles.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
@@ -77,6 +78,29 @@ export async function seedBooking(
     bookedAt: options.bookedAt ?? new Date(),
   });
   return String(booking._id);
+}
+
+export interface SeedUserOptions {
+  tenantId: string;
+  name: string;
+  email: string;
+  roles?: Role[];
+  status?: UserStatus;
+}
+
+/** Persist a user with the id the test token already uses. */
+export async function seedUser(userId: string, options: SeedUserOptions): Promise<string> {
+  const user = await UserModel.create({
+    _id: new Types.ObjectId(userId),
+    googleId: `google-${userId}`,
+    email: options.email,
+    emailVerified: true,
+    name: options.name,
+    tenantId: new Types.ObjectId(options.tenantId),
+    roles: options.roles ?? ['member'],
+    status: options.status ?? 'active',
+  });
+  return String(user._id);
 }
 
 export interface SeedWaitlistOptions {

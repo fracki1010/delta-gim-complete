@@ -15,6 +15,7 @@ import {
   type EntitlementPort,
   type NotificationPort,
 } from './ports.js';
+import { resolveMembers } from '../users/member-lookup.js';
 import { promoteNextWaiter } from '../waitlist/promotion.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
 
@@ -276,7 +277,15 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         .sort({ createdAt: 1, _id: 1 })
         .lean();
 
-      return bookings.map((booking) => toBookingView(booking));
+      // Resolve identities after sorting so enrichment cannot reorder the roster.
+      const members = await resolveMembers(
+        tenant,
+        bookings.map((booking) => booking.userId),
+      );
+
+      return bookings.map((booking) =>
+        toBookingView(booking, members.get(String(booking.userId)) ?? null),
+      );
     },
 
     async markAttendance(tenantId, sessionId, bookingId, status) {

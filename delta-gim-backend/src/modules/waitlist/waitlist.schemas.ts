@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import type { WaitlistStatus } from '../../models/waitlist-entry.js';
+import type { MemberSummary } from '../users/users.schemas.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 
@@ -28,6 +29,8 @@ export interface WaitlistEntryView {
   cancelledAt?: string;
   expiredAt?: string;
   position?: number;
+  /** Resolved roster identity; `null` when missing or owned by another tenant. */
+  member: MemberSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -49,6 +52,7 @@ export interface WaitlistEntryLike {
 export function toWaitlistEntryView(
   entry: WaitlistEntryLike,
   position?: number,
+  member: MemberSummary | null = null,
 ): WaitlistEntryView {
   return {
     id: String(entry._id),
@@ -61,6 +65,7 @@ export function toWaitlistEntryView(
     ...(entry.cancelledAt ? { cancelledAt: entry.cancelledAt.toISOString() } : {}),
     ...(entry.expiredAt ? { expiredAt: entry.expiredAt.toISOString() } : {}),
     ...(position !== undefined ? { position } : {}),
+    member,
     createdAt: entry.createdAt.toISOString(),
     updatedAt: entry.updatedAt.toISOString(),
   };

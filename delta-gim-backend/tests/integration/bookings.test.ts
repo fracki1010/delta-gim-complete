@@ -17,6 +17,7 @@ import {
   seedActivity,
   seedBooking,
   seedSession,
+  seedUser,
   TENANT_A,
   TENANT_B,
 } from '../helpers/booking-fixtures.js';
@@ -324,6 +325,60 @@ describe('GET /api/sessions/:id/bookings', () => {
     expect(roster.status).toBe(200);
     expect(roster.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([active]);
     expect(forbidden.status).toBe(403);
+  });
+
+  it('includes member identity in roster order', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 5, bookedCount: 2 });
+    const first = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+    const second = await seedBooking(TENANT_A, sessionId, memberA2.actor.userId);
+    await seedUser(memberA1.actor.userId, {
+      tenantId: TENANT_A,
+      name: 'Member One',
+      email: 'member1@tenant-a.test',
+    });
+    await seedUser(memberA2.actor.userId, {
+      tenantId: TENANT_A,
+      name: 'Member Two',
+      email: 'member2@tenant-a.test',
+    });
+
+    const roster = await request(app)
+      .get(`/api/sessions/${sessionId}/bookings`)
+      .set(readHeaders(receptionA));
+
+    expect(roster.status).toBe(200);
+    expect(roster.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([
+      first,
+      second,
+    ]);
+    expect(roster.body.bookings.map((booking: { member: unknown }) => booking.member)).toEqual([
+      { id: memberA1.actor.userId, name: 'Member One', email: 'member1@tenant-a.test' },
+      { id: memberA2.actor.userId, name: 'Member Two', email: 'member2@tenant-a.test' },
+    ]);
+  });
+
+  it('keeps unresolved and foreign-tenant members null', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 5, bookedCount: 2 });
+    await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+    await seedBooking(TENANT_A, sessionId, memberB.actor.userId);
+    await seedUser(memberB.actor.userId, {
+      tenantId: TENANT_B,
+      name: 'Foreign Member',
+      email: 'member@tenant-b.test',
+    });
+
+    const roster = await request(app)
+      .get(`/api/sessions/${sessionId}/bookings`)
+      .set(readHeaders(receptionA));
+
+    expect(roster.status).toBe(200);
+    expect(roster.body.bookings.map((booking: { member: unknown }) => booking.member)).toEqual([
+      null,
+      null,
+    ]);
+    expect(JSON.stringify(roster.body)).not.toContain('Foreign Member');
   });
 
   it('does not enumerate another tenant session roster', async () => {

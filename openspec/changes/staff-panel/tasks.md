@@ -42,14 +42,14 @@ Guardrails: MUI `Table`/`Dialog`; `attendanceOpensAt()` owns the window; batched
 
 ## Slice S2a — Directory + enrichment + window (BE)
 
-- [ ] 2.1 Add `ATTENDANCE_WINDOW_MINUTES` to `config/env.ts` (int ≥0, default 30; error names the key).
-- [ ] 2.2 Create `modules/bookings/attendance-window.ts`: `attendanceOpensAt(startAt, minutes)`, `0` → `startAt`.
-- [ ] 2.3 Use it in `bookings.service.ts`; keep `409 SESSION_NOT_STARTED` and the role gate.
-- [ ] 2.4 Create `modules/users/{routes,controller,service,schemas}.ts`: staff-only `GET /users`, token tenant, `search`/`roles`/`limit` 20–50, identity fields only.
-- [ ] 2.5 Mount once in `app.ts` under `API_BASE_PATH`; `/users` stays 404.
-- [ ] 2.6 Enrich booking/waitlist views via batch `UserModel.find({_id:{$in}, tenantId})` after sorting; null when unresolved.
-- [ ] 2.7 Tests: `env.test.ts`, `attendance-window.test.ts` (−30/−31/−20/0), `users.test.ts` (RBAC/isolation/secrets), roster/waitlist order.
-- [ ] 2.8 Verify `npm test`.
+- [x] 2.1 Add `ATTENDANCE_WINDOW_MINUTES` to `config/env.ts` (int ≥0, default 30; error names the key).
+- [x] 2.2 Create `modules/bookings/attendance-window.ts`: `attendanceOpensAt(startAt, minutes)`, `0` → `startAt`.
+- [x] 2.3 Use it in `bookings.service.ts`; keep `409 SESSION_NOT_STARTED` and the role gate.
+- [x] 2.4 Create `modules/users/{routes,controller,service,schemas}.ts`: staff-only `GET /users`, token tenant, `search`/`roles`/`limit` 20–50, identity fields only.
+- [x] 2.5 Mount once in `app.ts` under `API_BASE_PATH`; `/users` stays 404.
+- [x] 2.6 Enrich booking/waitlist views via batch `UserModel.find({_id:{$in}, tenantId})` after sorting; null when unresolved.
+- [x] 2.7 Tests: `env.test.ts`, `attendance-window.test.ts` (−30/−31/−20/0), `users.test.ts` (RBAC/isolation/secrets), roster/waitlist order.
+- [x] 2.8 Verify `npm test`.
 
 ## Slice S2b — Coach and reception consoles (FE)
 

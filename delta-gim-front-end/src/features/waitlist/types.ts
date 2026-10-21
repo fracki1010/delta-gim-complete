@@ -1,3 +1,5 @@
+import type { MemberSummary } from '../users/types';
+
 /** Lifecycle of a FIFO waitlist slot. */
 export type WaitlistStatus = 'waiting' | 'promoted' | 'cancelled' | 'expired';
 
@@ -13,6 +15,8 @@ export interface WaitlistEntry {
   cancelledAt?: string;
   expiredAt?: string;
   position?: number;
+  /** Resolved identity on staff roster reads; `null` on join responses. */
+  member?: MemberSummary | null;
   createdAt: string;
   updatedAt: string;
 }

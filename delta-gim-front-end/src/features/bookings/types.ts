@@ -1,3 +1,5 @@
+import type { MemberSummary } from '../users/types';
+
 /** Lifecycle of a member booking row. */
 export type BookingStatus = 'booked' | 'cancelled' | 'attended' | 'no_show';
 
@@ -15,6 +17,8 @@ export interface Booking {
   cancelledAt?: string;
   cancelledBy?: BookingCancelledBy;
   attendedAt?: string;
+  /** Resolved identity on staff roster reads; `null` on booking/attendance writes. */
+  member?: MemberSummary | null;
   createdAt: string;
   updatedAt: string;
 }

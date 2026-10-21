@@ -29,3 +29,34 @@ export async function listMyBookings(): Promise<Booking[]> {
 export async function cancelBooking(bookingId: string): Promise<void> {
   await apiFetch<void>(`/bookings/${bookingId}`, { method: 'DELETE' });
 }
+
+/** Staff roster for one session, enriched with member identity. */
+export async function getSessionRoster(sessionId: string): Promise<Booking[]> {
+  const { bookings } = await apiFetch<BookingsEnvelope>(`/sessions/${sessionId}/bookings`);
+  return bookings;
+}
+
+/** Attendance outcome accepted by the staff desk and coach console. */
+export type AttendanceStatus = 'attended' | 'no_show';
+
+export interface AttendanceInput {
+  readonly sessionId: string;
+  readonly bookingId: string;
+  readonly status: AttendanceStatus;
+}
+
+/**
+ * Mark one booked member. The response carries `member: null`, so callers must
+ * treat the roster cache, not the returned row, as the source of identity.
+ */
+export async function markAttendance({
+  sessionId,
+  bookingId,
+  status,
+}: AttendanceInput): Promise<Booking> {
+  const { booking } = await apiFetch<BookingEnvelope>(
+    `/sessions/${sessionId}/bookings/${bookingId}/attendance`,
+    { method: 'PATCH', body: JSON.stringify({ status }) },
+  );
+  return booking;
+}

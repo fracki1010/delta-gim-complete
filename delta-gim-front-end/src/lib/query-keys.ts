@@ -21,15 +21,45 @@ export const queryKeys = {
     all: () => [...root, 'sessions'] as const,
     /** Prefix for invalidating every cached agenda week at once. */
     agendaAll: () => [...root, 'sessions', 'agenda'] as const,
-    agenda: (from: string, to: string) => [...root, 'sessions', 'agenda', from, to] as const,
+    agenda: (
+      from: string,
+      to: string,
+      filters: {
+        readonly coachId?: string | null;
+        readonly includeCancelled?: boolean;
+      } = {},
+    ) =>
+      [
+        ...root,
+        'sessions',
+        'agenda',
+        from,
+        to,
+        filters.coachId ?? null,
+        filters.includeCancelled ?? false,
+      ] as const,
   },
   bookings: {
     all: () => [...root, 'bookings'] as const,
     mineAll: () => [...root, 'bookings', 'me'] as const,
     mine: () => [...root, 'bookings', 'me'] as const,
+    /** Prefix for invalidating every cached staff roster at once. */
+    rosterAll: () => [...root, 'bookings', 'session'] as const,
+    roster: (sessionId: string) => [...root, 'bookings', 'session', sessionId] as const,
   },
   waitlist: {
     all: () => [...root, 'waitlist'] as const,
     mine: () => [...root, 'waitlist', 'me'] as const,
+    /** Prefix for invalidating every cached staff waitlist at once. */
+    rosterAll: () => [...root, 'waitlist', 'session'] as const,
+    roster: (sessionId: string) => [...root, 'waitlist', 'session', sessionId] as const,
+  },
+  users: {
+    all: () => [...root, 'users'] as const,
+    list: (filters: {
+      readonly search?: string;
+      readonly roles?: readonly string[];
+      readonly limit?: number;
+    }) => [...root, 'users', 'list', filters] as const,
   },
 } as const;

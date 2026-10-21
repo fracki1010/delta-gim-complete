@@ -2,7 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
 import type { Session } from '../sessions/types';
-import { bookSession, cancelBooking, listMyBookings } from './api';
+import {
+  bookSession,
+  cancelBooking,
+  getSessionRoster,
+  listMyBookings,
+  markAttendance,
+} from './api';
+import type { AttendanceInput } from './api';
 import type { Booking } from './types';
 
 /** Variables for the cancel mutation; `sessionId` lets it adjust the agenda cache. */
@@ -118,6 +125,52 @@ export function useBookSession() {
     },
     onError: (_error, _sessionId, snapshot) => restoreCaches(queryClient, snapshot),
     onSettled: () => invalidateBookings(queryClient),
+  });
+}
+
+/** Staff roster for one session; shorter stale window because attendance moves. */
+export function useSessionRoster(sessionId: string) {
+  return useQuery({
+    queryKey: queryKeys.bookings.roster(sessionId),
+    queryFn: () => getSessionRoster(sessionId),
+    staleTime: 15_000,
+  });
+}
+
+/**
+ * Attendance flips optimistically so the roster updates without a reload. A
+ * failed call restores the snapshot and leaves the booking in its prior state.
+ */
+export function useMarkAttendance() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: markAttendance,
+    onMutate: async ({ sessionId, bookingId, status }: AttendanceInput) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.bookings.rosterAll() });
+      const snapshot = queryClient.getQueriesData<Booking[]>({
+        queryKey: queryKeys.bookings.rosterAll(),
+      });
+      const attendedAt = new Date().toISOString();
+
+      queryClient.setQueryData<Booking[]>(queryKeys.bookings.roster(sessionId), (bookings) =>
+        bookings?.map((booking) =>
+          booking.id === bookingId ? { ...booking, status, attendedAt } : booking,
+        ),
+      );
+
+      return snapshot;
+    },
+    onError: (_error, _variables, snapshot) => {
+      for (const [key, data] of snapshot ?? []) {
+        queryClient.setQueryData(key, data);
+      }
+    },
+    onSettled: () => {
+      // The write response omits `member`, so refetch instead of merging it.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.rosterAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() });
+    },
   });
 }
 

@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
-import { joinWaitlist, leaveWaitlist, listMyWaitlist } from './api';
+import { getSessionWaitlist, joinWaitlist, leaveWaitlist, listMyWaitlist } from './api';
+
+/** Staff roster of one session queue; positions are server-derived. */
+export function useSessionWaitlist(sessionId: string) {
+  return useQuery({
+    queryKey: queryKeys.waitlist.roster(sessionId),
+    queryFn: () => getSessionWaitlist(sessionId),
+    staleTime: 15_000,
+  });
+}
 
 /** The member's waitlist history; drives Mis Clases. */
 export function useMyWaitlist() {

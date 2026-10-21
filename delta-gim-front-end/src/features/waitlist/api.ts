@@ -21,3 +21,9 @@ export async function listMyWaitlist(): Promise<WaitlistEntry[]> {
 export async function leaveWaitlist(entryId: string): Promise<void> {
   await apiFetch<void>(`/waitlist/${entryId}`, { method: 'DELETE' });
 }
+
+/** Staff view of a session queue, enriched and ordered by FIFO position. */
+export async function getSessionWaitlist(sessionId: string): Promise<WaitlistEntry[]> {
+  const { waitlist } = await apiFetch<WaitlistEnvelope>(`/sessions/${sessionId}/waitlist`);
+  return waitlist;
+}

@@ -7,8 +7,7 @@ import type { SessionSource, SessionStatus } from '../../models/scheduled-sessio
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-const INSTANT_PATTERN =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const objectId = z.string().regex(OBJECT_ID_PATTERN, 'must be a Mongo ObjectId');
 

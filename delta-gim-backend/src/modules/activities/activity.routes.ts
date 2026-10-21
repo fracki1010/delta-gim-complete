@@ -26,12 +26,7 @@ export function createActivityRouter(
   router.get('/', validate({ query: listActivitiesQuery }), controller.list);
   router.get('/:id', validate({ params: activityIdParams }), controller.get);
 
-  router.post(
-    '/',
-    requireRole('admin'),
-    validate({ body: createActivityBody }),
-    controller.create,
-  );
+  router.post('/', requireRole('admin'), validate({ body: createActivityBody }), controller.create);
   router.patch(
     '/:id',
     requireRole('admin'),

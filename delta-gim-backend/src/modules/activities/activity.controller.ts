@@ -2,7 +2,11 @@ import type { RequestHandler } from 'express';
 
 import type { Role } from '../../auth/roles.js';
 import { AppError } from '../../errors/app-error.js';
-import type { CreateActivityBody, ListActivitiesQuery, UpdateActivityBody } from './activity.schemas.js';
+import type {
+  CreateActivityBody,
+  ListActivitiesQuery,
+  UpdateActivityBody,
+} from './activity.schemas.js';
 import type { ActivityService } from './activity.service.js';
 
 /** Roles that may see inactive templates. `member` is deliberately absent. */

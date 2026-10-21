@@ -31,10 +31,7 @@ function tenantOf(req: Parameters<RequestHandler>[0]): string {
 export function createSessionController(service: SessionService): SessionController {
   return {
     list: async (req, res) => {
-      const sessions = await service.list(
-        tenantOf(req),
-        req.validated.query as ListSessionsQuery,
-      );
+      const sessions = await service.list(tenantOf(req), req.validated.query as ListSessionsQuery);
       res.status(200).json({ sessions });
     },
 
@@ -45,10 +42,7 @@ export function createSessionController(service: SessionService): SessionControl
     },
 
     create: async (req, res) => {
-      const session = await service.create(
-        tenantOf(req),
-        req.validated.body as CreateSessionBody,
-      );
+      const session = await service.create(tenantOf(req), req.validated.body as CreateSessionBody);
       res.status(201).json({ session });
     },
 

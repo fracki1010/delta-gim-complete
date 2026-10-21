@@ -23,11 +23,7 @@ let receptionA: TestSession;
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await connect(mongo.getUri());
-  await Promise.all([
-    ActivityModel.init(),
-    ScheduledSessionModel.init(),
-    UserModel.init(),
-  ]);
+  await Promise.all([ActivityModel.init(), ScheduledSessionModel.init(), UserModel.init()]);
 
   adminA = await createSession({
     userId: '64b7f0c2f1a2b3c4d5e6f711',
@@ -410,7 +406,10 @@ describe('GET /api/sessions agenda', () => {
       .set(readHeaders(memberA));
 
     expect(byActivity.body.sessions).toHaveLength(1);
-    expect(byActivity.body.sessions[0]).toMatchObject({ tenantId: TENANT_A, activityId: activityA });
+    expect(byActivity.body.sessions[0]).toMatchObject({
+      tenantId: TENANT_A,
+      activityId: activityA,
+    });
     expect(byCoach.body.sessions).toHaveLength(1);
     expect(byCoach.body.sessions[0].coachId).toBe(coach);
   });
@@ -419,9 +418,7 @@ describe('GET /api/sessions agenda', () => {
     const activityB = await seedActivity(TENANT_B);
     const sessionB = await seedSession(TENANT_B, activityB);
 
-    const response = await request(app)
-      .get(`/api/sessions/${sessionB}`)
-      .set(readHeaders(adminA));
+    const response = await request(app).get(`/api/sessions/${sessionB}`).set(readHeaders(adminA));
 
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('SESSION_NOT_FOUND');
@@ -486,9 +483,7 @@ describe('DELETE /api/sessions/:id', () => {
       .delete(`/api/sessions/${sessionId}`)
       .set(writeHeaders(adminA))
       .send({ cancellationReason: 'Coach unavailable' });
-    const again = await request(app)
-      .delete(`/api/sessions/${sessionId}`)
-      .set(writeHeaders(adminA));
+    const again = await request(app).delete(`/api/sessions/${sessionId}`).set(writeHeaders(adminA));
 
     expect(response.status).toBe(204);
     expect(again.status).toBe(204);

@@ -20,10 +20,7 @@ const baseActivityFields = {
   defaultCoachId: objectId.nullable().optional(),
   location: z.string().trim().max(200).optional(),
   zone: z.string().trim().max(100).optional(),
-  color: z
-    .string()
-    .regex(ACTIVITY_COLOR_PATTERN, 'must be a #RRGGBB color')
-    .optional(),
+  color: z.string().regex(ACTIVITY_COLOR_PATTERN, 'must be a #RRGGBB color').optional(),
   icon: z.string().trim().max(100).optional(),
   isActive: z.boolean().optional(),
 };

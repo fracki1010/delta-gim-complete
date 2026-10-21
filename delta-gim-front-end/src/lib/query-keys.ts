@@ -12,4 +12,22 @@ export const queryKeys = {
     all: () => [...root, 'auth'] as const,
     current: () => [...root, 'auth', 'current'] as const,
   },
+  activities: {
+    all: () => [...root, 'activities'] as const,
+  },
+  sessions: {
+    all: () => [...root, 'sessions'] as const,
+    /** Prefix for invalidating every cached agenda week at once. */
+    agendaAll: () => [...root, 'sessions', 'agenda'] as const,
+    agenda: (from: string, to: string) => [...root, 'sessions', 'agenda', from, to] as const,
+  },
+  bookings: {
+    all: () => [...root, 'bookings'] as const,
+    mineAll: () => [...root, 'bookings', 'me'] as const,
+    mine: () => [...root, 'bookings', 'me'] as const,
+  },
+  waitlist: {
+    all: () => [...root, 'waitlist'] as const,
+    mine: () => [...root, 'waitlist', 'me'] as const,
+  },
 } as const;

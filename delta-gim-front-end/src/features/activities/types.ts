@@ -1,0 +1,21 @@
+/** Activity families exposed by `GET /activities`. */
+export type ActivityCategory = 'cross' | 'cycle' | 'other';
+
+/** Tenant-scoped activity template returned by the backend catalog. */
+export interface Activity {
+  id: string;
+  tenantId: string;
+  name: string;
+  description?: string;
+  category: ActivityCategory;
+  durationMinutes: number;
+  defaultCapacity: number;
+  defaultCoachId: string | null;
+  location?: string;
+  zone?: string;
+  color?: string;
+  icon?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

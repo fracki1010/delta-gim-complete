@@ -5,12 +5,12 @@
 | Field | Value |
 |---|---|
 | Change | `staff-panel` |
-| Slice | S1 — staff shell + admin catalog (FE) · S2a — directory + enrichment + window (BE) |
+| Slice | S1 — staff shell + admin catalog (FE) · S2a — directory + enrichment + window (BE) · S2b — coach and reception consoles (FE) |
 | Artifact store | openspec |
 | Mode | Standard (Strict TDD disabled; tests additive) |
 | Delivery | force-chained · stacked-to-main · 800-line budget |
-| Branch | `feat/staff-panel-2a-users-window` (stacked on `feat/staff-panel-1-shell-catalog`, local only) |
-| Status | 17/17 S1 + S2a tasks complete — S2a ready for verify |
+| Branch | `feat/staff-panel-2b-consoles` (stacked on `feat/staff-panel-2a-users-window`, local only) |
+| Status | 24/24 tasks through S2b complete — S2b ready for verify |
 
 ## Completed Tasks
 
@@ -34,6 +34,16 @@
 - [x] 2.6 Booking/waitlist views enriched via batch `UserModel.find({_id:{$in}, tenantId})` after sorting; unresolved and foreign members are `null`.
 - [x] 2.7 Tests: `env.test.ts`, `attendance-window.test.ts` (−30/−31/−20/0), `users.test.ts` (RBAC/isolation/secrets), roster/waitlist order.
 - [x] 2.8 Verified `npm test` (20 files / 199 tests).
+
+### Slice S2b — Coach and reception consoles (frontend)
+
+- [x] 3.1 `bookings/*` roster + `useMarkAttendance` (optimistic, snapshot rollback); `waitlist/*` session roster; `sessions/*` `coachId` + `includeCancelled` filters.
+- [x] 3.2 `features/users/*` directory client; `queryKeys.users.list`, `bookings.roster(All)`, `waitlist.roster(All)`, filtered `sessions.agenda`.
+- [x] 3.3 `MySessionsPage` — own agenda, day/week navigation, cancelled opt-in, member roster and attendance.
+- [x] 3.4 `DeskPage` — today rail ordered by start, inline roster, member lookup, check-in, read-only waitlist.
+- [x] 3.5 Placeholders replaced; `RequireRole` kept; page-level `403` → `ForbiddenState`; `409 SESSION_NOT_STARTED` surfaced without mutating.
+- [x] 3.6 Tests — `tests/coach-console.test.tsx` (5) and `tests/reception-console.test.tsx` (5).
+- [x] 3.7 Verified `npm test` (19 files / 114 tests) and `npm run build` (largest chunk 320.58 kB).
 
 ## Files Changed
 
@@ -65,6 +75,18 @@
 | `delta-gim-backend/tests/integration/bookings.test.ts` | Modified | Window enforcement + roster enrichment/order. |
 | `delta-gim-backend/tests/integration/waitlist.test.ts` | Modified | FIFO order/positions + member enrichment. |
 | `delta-gim-backend/tests/helpers/booking-fixtures.ts` | Modified | `seedUser` helper with the token's user id. |
+| `src/features/bookings/{api,hooks,types}.ts` | Modified | Session roster read, attendance PATCH, optimistic attendance mutation with rollback, `member` identity. |
+| `src/features/waitlist/{api,hooks,types}.ts` | Modified | Session waitlist read and `member` identity. |
+| `src/features/sessions/{api,hooks}.ts` | Modified | `coachId` and `includeCancelled` agenda filters with stable keys. |
+| `src/features/users/{types,api,hooks}.ts` | Created | Directory types, `GET /users` client, cached lookup hook. |
+| `src/lib/query-keys.ts` | Modified | Users list, booking/waitlist roster keys, filtered agenda key. |
+| `src/features/staff/components/SessionRoster.tsx` | Created | Shared booked roster, attendance actions, FIFO waitlist. |
+| `src/features/staff/lib/agenda.ts` | Created | Local day key, day/week range math, session time formatting. |
+| `src/features/staff/pages/MySessionsPage.tsx` | Modified | Coach agenda replaces the placeholder. |
+| `src/features/staff/pages/DeskPage.tsx` | Modified | Reception rail, lookup, inline roster and check-in replace the placeholder. |
+| `tests/coach-console.test.tsx` | Created | Own sessions, cancelled opt-in, roster/waitlist, attendance, window `409`, `403`. |
+| `tests/reception-console.test.tsx` | Created | Today order, inline roster, lookup isolation, check-in, `403`. |
+| `tests/setup.ts` | Modified | Testing Library async timeout for lazy route chunks under parallel workers. |
 
 ## Verification
 
@@ -72,25 +94,29 @@
 |---|---|
 | `npm run typecheck` | Pass |
 | `npm run lint` | Pass |
-| `npm test` (frontend, S1) | 17 files / 104 tests pass |
-| `npm run build` (frontend, S1) | Pass; bundle check passes, largest chunk `vendor-mui` 312.80 kB raw |
+| `npm test` (frontend, S2b) | 19 files / 114 tests pass |
+| `npm run build` (frontend, S2b) | Pass; bundle check passes, largest chunk `vendor-mui` 320.58 kB raw |
 | `npm test` (backend, S2a) | 20 files / 199 tests pass |
 
 ## Deviations from Design
 
-- **Default coach picker deferred.** The directory client (`GET /users`) lands in S2a, so the S1 form omits `defaultCoachId`. Editing omits the field from `PATCH`, which preserves any existing value server-side; backend still validates coach ids. The picker should be added with the S2a directory client.
+- **Default coach picker deferred.** The directory client exists after S2a, but the S2b tasks do not touch the activity form, so the catalog still omits `defaultCoachId`. Editing omits the field from `PATCH`, which preserves any existing value server-side; backend still validates coach ids. The picker remains a follow-up, not part of the consoles.
 - **Placeholder pages are separate files.** `DeskPage`, `SchedulePage`, `MySessionsPage`, and `TeamPage` are individual lazy modules so S2b/S3 replace them without touching the shell.
 - **`QueryStateBoundary` folder.** Task 1.4 did not name a path; it lives beside the other shared staff components and `DataTable` renders the empty row state so empty results never look like permission failures.
 - **`member` is `null` outside enriched reads.** `BookingView` and `WaitlistEntryView` share one view type, so book/attendance/join responses carry `member: null`; only the staff roster and waitlist reads resolve identities, as the specs require.
 - **Zero-window test injects the window.** The runtime env is validated once at boot, so the `0` scenario is covered at the service boundary via `createBookingService({ attendanceWindowMinutes: 0 })` instead of re-importing `config/env.ts`.
+- **S2b exceeded the line forecast.** The slice landed at roughly 860 implementation lines (plus 600 additive test lines) versus the 360 forecast. The day/week agenda, both rosters, lookup, and optimistic attendance could not stay in 360 without dropping spec scenarios. It remains one coherent deliverable; the overrun is recorded for verify/archive.
+- **Directory lookup filters client-side for status.** `GET /users` exposes `status` but does not filter inactive accounts; the desk hides anything not `active`, and tenant isolation stays server-side.
+- **Attendance responses are never merged.** The write returns `member: null`, so the mutation refetches the roster on settle instead of trusting the response identity.
+- **Test setup raises the async timeout.** Router tests lazy-load route modules; `tests/setup.ts` now waits up to 5 s for query resolution so the parallel suite no longer fails on a cold chunk.
 
 ## Workload / PR Boundary
 
 - Mode: chained PR slice (stacked-to-main).
-- Current work unit: S2a — user directory, roster/waitlist enrichment, attendance window, backend only.
-- Boundary: starts from `feat/staff-panel-1-shell-catalog`; ends with `GET /users`, enriched staff rosters, and the configurable attendance window. No coach/reception consoles (S2b), schedule/team (S3), or `PATCH /users`.
-- Review budget: S2a adds ~330 implementation lines plus additive tests; the slice stays a single deliverable unit and no remote/PR was created.
-- Rollback: revert the four S2a commits; rosters lose `member`, `/users` disappears, and `ATTENDANCE_WINDOW_MINUTES=0` restores the legacy post-start rule without a revert.
+- Current work unit: S2b — coach and reception consoles, frontend only.
+- Boundary: starts from `feat/staff-panel-2a-users-window`; ends with `MySessionsPage`, `DeskPage`, the shared roster/attendance component, and the users/sessions/bookings clients. No weekly schedule or invitations/team (S3), no backend changes.
+- Review budget: S2b adds ~860 implementation lines plus ~600 additive test lines, above the 360 forecast and the 800 slice budget. It stays a single deliverable and no remote/PR was created; the overrun is a recorded risk for verify/archive.
+- Rollback: revert the S2b commits; the desk and my-sessions routes return to placeholders and the S1/S2a clients stay untouched.
 
 ## Commits
 
@@ -103,8 +129,9 @@
 | `8226265` | `feat(bookings): allow attendance inside the configured window` |
 | `414ebc1` | `feat(users): add staff-only tenant user directory` |
 | `7345b93` | `feat(bookings): enrich rosters and waitlist with member identity` |
+| `aaf30f4` | `feat(staff): add roster, directory, and filtered agenda clients` |
+| `c475b86` | `feat(staff-consoles): add coach agenda and reception desk check-in` |
 
 ## Remaining Tasks
 
-- [ ] S2b — coach and reception consoles (frontend).
 - [ ] S3 — weekly schedule and invitations/team (frontend).

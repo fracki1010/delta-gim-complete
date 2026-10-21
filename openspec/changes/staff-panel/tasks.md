@@ -53,13 +53,13 @@ Guardrails: MUI `Table`/`Dialog`; `attendanceOpensAt()` owns the window; batched
 
 ## Slice S2b — Coach and reception consoles (FE)
 
-- [ ] 3.1 Extend `bookings/*`: roster + `useMarkAttendance` (optimistic/rollback); `waitlist/*` roster; `sessions/*` `coachId`.
-- [ ] 3.2 Create `features/users/*`; add `queryKeys.users.list`, `bookings.roster`, `waitlist.roster`.
-- [ ] 3.3 Create `features/staff/pages/MySessionsPage.tsx`: own agenda, cancelled opt-in, roster + attendance.
-- [ ] 3.4 Create `features/staff/pages/DeskPage.tsx`: today rail, inline roster, lookup, check-in, read-only waitlist.
-- [ ] 3.5 Replace desk/my-sessions placeholders; gate with `RequireRole`; `ForbiddenState` on 403; surface 409 without mutation.
-- [ ] 3.6 Tests: `tests/coach-console.test.tsx`, `tests/reception-console.test.tsx`.
-- [ ] 3.7 Verify `npm test`, `npm run build`.
+- [x] 3.1 Extend `bookings/*`: roster + `useMarkAttendance` (optimistic/rollback); `waitlist/*` roster; `sessions/*` `coachId`.
+- [x] 3.2 Create `features/users/*`; add `queryKeys.users.list`, `bookings.roster`, `waitlist.roster`.
+- [x] 3.3 Create `features/staff/pages/MySessionsPage.tsx`: own agenda, cancelled opt-in, roster + attendance.
+- [x] 3.4 Create `features/staff/pages/DeskPage.tsx`: today rail, inline roster, lookup, check-in, read-only waitlist.
+- [x] 3.5 Replace desk/my-sessions placeholders; gate with `RequireRole`; `ForbiddenState` on 403; surface 409 without mutation.
+- [x] 3.6 Tests: `tests/coach-console.test.tsx`, `tests/reception-console.test.tsx`.
+- [x] 3.7 Verify `npm test`, `npm run build`.
 
 ## Slice S3 — Weekly schedule + invitations/team (FE)
 

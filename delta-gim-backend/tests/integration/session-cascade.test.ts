@@ -1,0 +1,124 @@
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { buildApp } from '../../src/app.js';
+import { connect, disconnect } from '../../src/lib/db.js';
+import { ActivityModel } from '../../src/models/activity.js';
+import { BookingModel } from '../../src/models/booking.js';
+import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { UserModel } from '../../src/models/user.js';
+import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
+import { createSession, writeHeaders, type TestSession } from '../helpers/session.js';
+import {
+  clearBookingData,
+  seedActivity,
+  seedBooking,
+  seedSession,
+  seedWaitlistEntry,
+  TENANT_A,
+} from '../helpers/booking-fixtures.js';
+
+const app = buildApp({ apiBasePath: '/api' });
+
+let mongo: MongoMemoryServer;
+let adminA: TestSession;
+let memberA1: TestSession;
+let memberA2: TestSession;
+let waiter: TestSession;
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  await connect(mongo.getUri());
+  await Promise.all([
+    ActivityModel.init(),
+    ScheduledSessionModel.init(),
+    BookingModel.init(),
+    WaitlistEntryModel.init(),
+    UserModel.init(),
+  ]);
+
+  adminA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f713',
+    email: 'admin@tenant-a.test',
+    name: 'Admin A',
+    tenantId: TENANT_A,
+    roles: ['admin'],
+  });
+  memberA1 = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f711',
+    email: 'member1@tenant-a.test',
+    name: 'Member One',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+  memberA2 = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f712',
+    email: 'member2@tenant-a.test',
+    name: 'Member Two',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+  waiter = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f715',
+    email: 'waiter@tenant-a.test',
+    name: 'Waiter',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+});
+
+afterAll(async () => {
+  await disconnect();
+  await mongo.stop();
+});
+
+beforeEach(async () => {
+  await clearBookingData();
+});
+
+describe('DELETE /api/sessions/:id cascade', () => {
+  it('cancels bookings, expires waiters, and zeroes the counter', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      capacity: 2,
+      bookedCount: 2,
+    });
+    const bookingOne = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+    const bookingTwo = await seedBooking(TENANT_A, sessionId, memberA2.actor.userId);
+    const entryId = await seedWaitlistEntry(TENANT_A, sessionId, waiter.actor.userId);
+
+    const response = await request(app)
+      .delete(`/api/sessions/${sessionId}`)
+      .set(writeHeaders(adminA));
+
+    expect(response.status).toBe(204);
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+
+    const bookings = await BookingModel.find({ sessionId }).lean();
+    expect(bookings).toHaveLength(2);
+    for (const booking of bookings) {
+      expect(booking.status).toBe('cancelled');
+      expect(booking.cancelledBy).toBe('session_cancelled');
+    }
+    expect(
+      [bookingOne, bookingTwo].every((id) =>
+        bookings.some((booking) => String(booking._id) === id),
+      ),
+    ).toBe(true);
+
+    expect((await WaitlistEntryModel.findById(entryId).lean())?.status).toBe('expired');
+  });
+
+  it('is idempotent when cancelling an already cancelled session', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { status: 'cancelled' });
+
+    const response = await request(app)
+      .delete(`/api/sessions/${sessionId}`)
+      .set(writeHeaders(adminA));
+
+    expect(response.status).toBe(204);
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+  });
+});

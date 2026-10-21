@@ -2,8 +2,10 @@ import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
 import { ActivityModel } from '../../models/activity.js';
+import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
+import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import { generateOccurrences } from './recurrence.js';
 import {
   toSessionView,
@@ -243,8 +245,7 @@ export function createSessionService(): SessionService {
           created = result.upsertedCount ?? 0;
         } catch (error) {
           if (!isBulkDuplicateKeyError(error)) throw error;
-          created =
-            (error as { result?: { upsertedCount?: number } }).result?.upsertedCount ?? 0;
+          created = (error as { result?: { upsertedCount?: number } }).result?.upsertedCount ?? 0;
         }
       }
 
@@ -335,24 +336,48 @@ export function createSessionService(): SessionService {
     async remove(tenantId, id, reason) {
       const tenant = new Types.ObjectId(tenantId);
       const sessionId = new Types.ObjectId(id);
+      const now = new Date();
 
       const updated = await ScheduledSessionModel.findOneAndUpdate(
         { _id: sessionId, tenantId: tenant, status: 'scheduled' },
         {
           $set: {
             status: 'cancelled',
-            cancelledAt: new Date(),
+            cancelledAt: now,
+            // The cascade owns the counter from here on: reset it first so a
+            // concurrent release/re-reserve can never resurrect capacity.
+            bookedCount: 0,
             ...(reason !== undefined ? { cancellationReason: reason } : {}),
           },
         },
         { returnDocument: 'after' },
       ).lean();
 
-      if (updated) return;
+      const exists =
+        updated ?? (await ScheduledSessionModel.exists({ _id: sessionId, tenantId: tenant }));
 
       // Cancelling twice is idempotent; a missing or foreign session is not.
-      const exists = await ScheduledSessionModel.exists({ _id: sessionId, tenantId: tenant });
       if (!exists) throw sessionNotFound();
+
+      // Cascade: active bookings are cancelled and waiting entries expire.
+      // The booking service's post-insert re-read covers any insert that races
+      // this update; releasing its seat is a guarded no-op at zero.
+      await Promise.all([
+        BookingModel.updateMany(
+          { tenantId: tenant, sessionId, status: 'booked' },
+          {
+            $set: {
+              status: 'cancelled',
+              cancelledAt: now,
+              cancelledBy: 'session_cancelled',
+            },
+          },
+        ),
+        WaitlistEntryModel.updateMany(
+          { tenantId: tenant, sessionId, status: 'waiting' },
+          { $set: { status: 'expired', expiredAt: now } },
+        ),
+      ]);
     },
   };
 }

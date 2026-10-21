@@ -17,6 +17,10 @@ coverage/
 # Logs
 *.log
 npm-debug.log*
+firebase-debug.log*
+
+# Firebase local state
+.firebase/
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*

@@ -41,13 +41,13 @@ Verify: `npm test`, `npm run typecheck`, `npm run build`. Rollback: revert PR 1;
 Boundary: PR 1 read-only → book/cancel plus waitlist join/leave with optimistic rollback.
 Verify: mutation/rollback tests, manual flow, test/typecheck/build. Rollback: revert PR 2; read-only remains.
 
-- [ ] 2.1 Create `src/features/bookings/{types,api,hooks}.ts` — `POST /sessions/:sessionId/bookings`, `GET /bookings/me`, `DELETE /bookings/:id`.
-- [ ] 2.2 Create `src/features/waitlist/{types,api,hooks}.ts` — `POST /sessions/:sessionId/waitlist`, `GET /waitlist/me`, `DELETE /waitlist/:id`.
-- [ ] 2.3 Optimistic book/cancel: cancel `agendaAll`/`mineAll`, snapshot `getQueriesData`, adjust `availableSpots`/`bookedCount`, prepend booking; `onError` restore; `onSettled` invalidate; disable pending.
-- [ ] 2.4 Join waitlist as invalidate-and-refetch (confirm server `position`); leave invalidates only.
-- [ ] 2.5 Add `src/components/ui/Toast.tsx`; map `SESSION_FULL`, `ALREADY_BOOKED`, `SESSION_STARTED`, `SESSION_CANCELLED`, `SESSION_AVAILABLE`, `ALREADY_WAITLISTED`.
-- [ ] 2.6 Wire book/waitlist into `ClassCard`/`BookingPage`; sold-out offers waitlist; started sessions hide actions.
-- [ ] 2.7 Tests: optimistic apply/rollback/toast, waitlist invalidation, error-code mapping.
+- [x] 2.1 Create `src/features/bookings/{types,api,hooks}.ts` — `POST /sessions/:sessionId/bookings`, `GET /bookings/me`, `DELETE /bookings/:id`.
+- [x] 2.2 Create `src/features/waitlist/{types,api,hooks}.ts` — `POST /sessions/:sessionId/waitlist`, `GET /waitlist/me`, `DELETE /waitlist/:id`.
+- [x] 2.3 Optimistic book/cancel: cancel `agendaAll`/`mineAll`, snapshot `getQueriesData`, adjust `availableSpots`/`bookedCount`, prepend booking; `onError` restore; `onSettled` invalidate; disable pending.
+- [x] 2.4 Join waitlist as invalidate-and-refetch (confirm server `position`); leave invalidates only.
+- [x] 2.5 Add `src/components/ui/Toast.tsx`; map `SESSION_FULL`, `ALREADY_BOOKED`, `SESSION_STARTED`, `SESSION_CANCELLED`, `SESSION_AVAILABLE`, `ALREADY_WAITLISTED`.
+- [x] 2.6 Wire book/waitlist into `ClassCard`/`BookingPage`; sold-out offers waitlist; started sessions hide actions.
+- [x] 2.7 Tests: optimistic apply/rollback/toast, waitlist invalidation, error-code mapping.
 
 ## Slice 3: Mis Clases (PR 3)
 

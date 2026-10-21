@@ -131,10 +131,39 @@
 - Rollback: revert this slice; `/member/mis-clases` falls back to the placeholder and the nav destination still exists
 - Chain state: branch `feat/booking-ui-3-mis-clases` stacked on `feat/booking-ui-2-mutations`; local commits only
 
+## Post-Verify Remediation (verify-report CRITICAL findings)
+
+Applied to the `frontend-shell` delta after the first verification FAIL. No production behavior changed; the gap was test coverage plus the repo format gate.
+
+### Completed Items
+
+- [x] Added Member App Shell Chrome tests in `tests/lazy-routes.test.tsx`:
+  - chrome persists across member routes (Reservar → Mis Clases via the bottom nav, asserting the same AppBar and nav DOM nodes stay mounted and Mis Clases becomes selected);
+  - header subtitle tracks the active destination (`Reservar` → `Mis Clases`);
+  - Coach (`/member/coach`) and Ayuda (`/member/ayuda`) render inside the member layout with their destination marked selected.
+- [x] Ran `npm run format`; the 7 previously flagged files plus the updated test file are now Prettier-clean.
+- [x] No placeholder route was needed: the Coach/Ayuda `PlaceholderPage` routes already existed from slice 1.
+
+### Files Changed
+
+| File | Action | What Was Done |
+|------|--------|---------------|
+| `tests/lazy-routes.test.tsx` | Modified | Added chrome persistence, header subtitle, and Coach/Ayuda destination tests; `renderAt` now exposes the memory router |
+| `src/app/router.tsx`, `src/layouts/MemberLayout.tsx`, `src/features/booking/components/DayCarousel.tsx`, `src/features/booking/pages/BookingPage.tsx`, `src/features/my-classes/pages/MisClasesPage.tsx`, `tests/booking-mutations.test.tsx`, `tests/booking-page.test.tsx` | Formatted | Prettier only; no behavior change |
+
+### Verification
+
+| Command | Result |
+|---------|--------|
+| `npm test -w delta-gim-front-end` | 15 files / 91 tests passed (was 87) |
+| `npm run typecheck` | Passed (both workspaces) |
+| `npm run lint` | Passed (both workspaces) |
+| `npm run format:check` | Passed — all files match Prettier style |
+
 ## Remaining Tasks
 
-- [ ] None — slices 1–3 implemented.
+- [ ] None — slices 1–3 implemented and the verify CRITICAL findings are remediated.
 
 ## Status
 
-23/23 tasks complete. Ready for `sdd-verify` on PR 3.
+23/23 tasks complete plus post-verify remediation. Ready for `sdd-verify` on PR 3.

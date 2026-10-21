@@ -21,6 +21,11 @@ const HealthPage = lazy(() =>
 const BookingPage = lazy(() =>
   import('../features/booking/pages/BookingPage').then((module) => ({ default: module.BookingPage })),
 );
+const MisClasesPage = lazy(() =>
+  import('../features/my-classes/pages/MisClasesPage').then((module) => ({
+    default: module.MisClasesPage,
+  })),
+);
 const MemberLayout = lazy(() =>
   import('../layouts/MemberLayout').then((module) => ({ default: module.MemberLayout })),
 );
@@ -88,14 +93,12 @@ export const routes: RouteObject[] = [
               </DeferredRoute>
             ),
           },
-          // Slice 3 replaces this placeholder with the lazy Mis Clases page.
           {
             path: 'mis-clases',
             element: (
-              <PlaceholderPage
-                title="Mis Clases"
-                description="Your bookings and waitlist will land here."
-              />
+              <DeferredRoute>
+                <MisClasesPage />
+              </DeferredRoute>
             ),
           },
           {

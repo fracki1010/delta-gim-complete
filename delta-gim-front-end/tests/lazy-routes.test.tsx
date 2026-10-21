@@ -48,6 +48,8 @@ function stubBookingData() {
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/activities')) return Promise.resolve(json({ activities: [] }));
+      if (url.includes('/bookings/me')) return Promise.resolve(json({ bookings: [] }));
+      if (url.includes('/waitlist/me')) return Promise.resolve(json({ waitlist: [] }));
       if (url.includes('/sessions')) return Promise.resolve(json({ sessions: [] }));
       return Promise.resolve(json({}));
     }),
@@ -122,6 +124,26 @@ describe('lazy routes', () => {
     expect(await screen.findByRole('heading', { name: /Hi, Member/ })).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next week' })).toBeInTheDocument();
+  });
+
+  it('loads the lazy Mis Clases route for a member', async () => {
+    stubBookingData();
+
+    renderAt('/member/mis-clases', { initialUser: member });
+
+    expect(await screen.findByRole('heading', { name: 'Mis Clases' })).toBeInTheDocument();
+    expect(await screen.findByText('No classes yet')).toBeInTheDocument();
+  });
+
+  it('does not render Mis Clases for a guest', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-client-id');
+
+    renderAt('/member/mis-clases', { initialUser: null });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to delta-gim' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mis Clases' })).toBeNull();
   });
 
   it('does not render booking content for a guest', async () => {

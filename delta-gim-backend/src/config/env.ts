@@ -48,6 +48,10 @@ export const envSchema = z
     // Prefix shared by every feature router; probes stay at the server root.
     API_BASE_PATH: apiBasePath,
 
+    // Staff may mark attendance this many minutes before a session starts.
+    // `0` restores the post-start-only rule.
+    ATTENDANCE_WINDOW_MINUTES: z.coerce.number().int().nonnegative().default(30),
+
     // Google Identity Services. Only the public client id is used server-side.
     GOOGLE_CLIENT_ID: z.string().min(1),
 

@@ -1,0 +1,144 @@
+import { Types, type HydratedDocument } from 'mongoose';
+
+import type { GoogleIdentity } from '../../auth/google-token-verifier.js';
+import type { Role, UserStatus } from '../../auth/roles.js';
+import { env } from '../../config/env.js';
+import { AppError } from '../../errors/app-error.js';
+import { InvitationModel } from '../../models/invitation.js';
+import { UserModel, type User } from '../../models/user.js';
+
+/** A provisioning grant derived from config or an invitation. */
+interface Grant {
+  tenantId: Types.ObjectId | null;
+  role: Role;
+  invitationId?: Types.ObjectId;
+}
+
+export interface ProvisionResult {
+  user: HydratedDocument<User>;
+  status: UserStatus;
+}
+
+function profileOf(
+  identity: GoogleIdentity,
+): Pick<
+  User,
+  'googleId' | 'email' | 'emailVerified' | 'name' | 'avatarUrl' | 'givenName' | 'familyName'
+> {
+  return {
+    googleId: identity.googleId,
+    email: identity.email.toLowerCase(),
+    emailVerified: identity.emailVerified,
+    name: identity.name,
+    ...(identity.givenName ? { givenName: identity.givenName } : {}),
+    ...(identity.familyName ? { familyName: identity.familyName } : {}),
+    ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
+  };
+}
+
+function defaultTenantId(): Types.ObjectId | null {
+  return env.SUPER_ADMIN_DEFAULT_TENANT_ID
+    ? new Types.ObjectId(env.SUPER_ADMIN_DEFAULT_TENANT_ID)
+    : null;
+}
+
+/**
+ * Resolve the grant for an email: the bootstrap allowlist wins, then a valid
+ * pending invitation. Expired invitations are ignored even if the TTL sweep has
+ * not removed them yet.
+ */
+async function resolveGrant(email: string): Promise<Grant | null> {
+  if (env.SUPER_ADMIN_EMAILS.includes(email)) {
+    return { tenantId: defaultTenantId(), role: 'super_admin' };
+  }
+
+  const invitation = await InvitationModel.findOne({
+    email,
+    status: 'pending',
+    expiresAt: { $gt: new Date() },
+  });
+
+  if (!invitation) return null;
+
+  return {
+    tenantId: invitation.tenantId,
+    role: invitation.role,
+    invitationId: invitation._id,
+  };
+}
+
+async function acceptInvitation(grant: Grant): Promise<void> {
+  if (!grant.invitationId) return;
+  await InvitationModel.updateOne(
+    { _id: grant.invitationId, status: 'pending' },
+    { $set: { status: 'accepted' } },
+  );
+}
+
+/**
+ * Provision a verified Google identity into a user record.
+ *
+ * Lookup is by `googleId` or `email` so a pending record created earlier is
+ * reused. Existing active users have their profile refreshed; disabled users
+ * are rejected; pending users retry allowlist/invitation resolution. New users
+ * are `super_admin` when allowlisted, `active` when invited, and `pending` with
+ * no tenant or roles otherwise.
+ */
+export async function provisionUser(identity: GoogleIdentity): Promise<ProvisionResult> {
+  const email = identity.email.toLowerCase();
+  const profile = profileOf(identity);
+  const now = new Date();
+
+  const existing = await UserModel.findOne({
+    $or: [{ googleId: identity.googleId }, { email }],
+  });
+
+  if (existing) {
+    if (existing.status === 'disabled') {
+      throw new AppError(403, 'ACCOUNT_DISABLED', 'Account is disabled');
+    }
+
+    existing.set(profile);
+
+    if (existing.status === 'active') {
+      existing.set({ lastLoginAt: now });
+      await existing.save();
+      return { user: existing, status: 'active' };
+    }
+
+    const grant = await resolveGrant(email);
+    if (!grant) {
+      await existing.save();
+      return { user: existing, status: 'pending' };
+    }
+
+    existing.set({
+      tenantId: grant.tenantId,
+      roles: [grant.role],
+      status: 'active',
+      lastLoginAt: now,
+    });
+    await existing.save();
+    await acceptInvitation(grant);
+
+    return { user: existing, status: 'active' };
+  }
+
+  const grant = await resolveGrant(email);
+
+  if (!grant) {
+    const pending = await UserModel.create({ ...profile, status: 'pending', roles: [] });
+    return { user: pending, status: 'pending' };
+  }
+
+  const user = await UserModel.create({
+    ...profile,
+    tenantId: grant.tenantId,
+    roles: [grant.role],
+    status: 'active',
+    lastLoginAt: now,
+  });
+  await acceptInvitation(grant);
+
+  return { user, status: 'active' };
+}

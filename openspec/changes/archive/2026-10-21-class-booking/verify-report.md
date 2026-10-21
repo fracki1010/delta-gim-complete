@@ -4,7 +4,11 @@
 **Version**: N/A (delta specs, no version field)
 **Mode**: Standard (Strict TDD `false` per `openspec/config.yaml`; tests additive)
 **Verified at**: 2026-10-21
-**Branch**: `feat/class-booking-3-bookings` (stacked-to-main; 14 commits, clean tree)
+**Branch**: `feat/class-booking-3-bookings` (stacked-to-main; 17 commits, clean tree)
+
+> **Latest verdict**: **PASS WITH WARNINGS** — re-verified after remediation.
+> See [Re-Verification (2026-10-21)](#re-verification-2026-10-21). The original
+> FAIL verdict is retained below as historical evidence.
 
 ## Completeness
 
@@ -306,3 +310,132 @@ required scenario — the in-flight booking vs. session-cancellation correction 
 no covering test, which is CRITICAL under the verification contract. Add that test
 and run `prettier --write` on the six listed files, then re-verify for PASS WITH
 WARNINGS.
+
+---
+
+# Re-Verification (2026-10-21)
+
+**Scope**: Targeted re-verification after the remediation commits
+`921cd7a` (race test), `6d366ac` (prettier), `fcc3851` (docs/task close).
+**HEAD**: `fcc3851` on `feat/class-booking-3-bookings` (17 commits, working tree clean).
+**Mode**: Standard (Strict TDD `false`).
+**Artifact store**: openspec (this file; no Engram artifact written).
+
+## Remediation Evidence
+
+**Build & quality gates — all re-executed on the current HEAD**
+
+| Command | Result | Evidence |
+|---------|--------|----------|
+| `npm run typecheck` | ✅ exit 0 | backend + frontend `tsc --noEmit` clean |
+| `npm run lint` | ✅ exit 0 | both workspaces clean |
+| `npm test` | ✅ exit 0 | backend 18 files / **178** tests; frontend 10 files / **47** tests = **225 passed** |
+| `npm run build` | ✅ exit 0 | backend `tsc -p tsconfig.build.json`; frontend Vite ✓ 681 modules; bundle check ≤ 500 kB |
+| `npm run format:check` | ✅ exit 0 | `All matched files use Prettier code style!` |
+| `npm test -w delta-gim-backend` | ✅ exit 0 | 18 files / **178** passed (matches ~178 expectation; was 177) |
+| `npm test -w delta-gim-front-end` | ✅ exit 0 | 10 files / **47** passed (matches ~47 expectation; unchanged) |
+
+## CRITICAL Resolution
+
+The previously untested scenario now has a passing covering test:
+
+`delta-gim-backend/tests/integration/session-cascade.test.ts:128`
+→ `booking vs. session cancellation race > cancels an in-flight booking and releases its reserved seat`
+
+Targeted run (`vitest run tests/integration/session-cascade.test.ts --reporter=verbose`):
+
+```text
+✓ DELETE /api/sessions/:id cascade > cancels bookings, expires waiters, and zeroes the counter
+✓ DELETE /api/sessions/:id cascade > is idempotent when cancelling an already cancelled session
+✓ booking vs. session cancellation race > cancels an in-flight booking and releases its reserved seat
+Test Files 1 passed (1) | Tests 3 passed (3)
+```
+
+**Does it genuinely exercise the post-insert re-check?** Yes — verified two ways:
+
+1. **By inspection.** `book()` reserves the seat (`bookings.service.ts:130`), then
+   inserts the row (`:141`), then re-reads the session and branches at `:162`.
+   The test spies on `BookingModel.create` (the insert boundary used by
+   `booking-core.ts:56`) and flips the session to `cancelled` **without touching
+   `bookedCount`**, which is still `1` from `reserveSeat`. Therefore the only code
+   path that can (a) return `409 SESSION_CANCELLED`, (b) mark the just-created row
+   `cancelled` with `cancelledBy: 'session_cancelled'`, and (c) return
+   `bookedCount` to `0` is the `:162` branch. Each assertion is uniquely tied to
+   that branch.
+2. **By temporary disable-and-restore.** `bookings.service.ts:162` was temporarily
+   changed to `if (false as boolean) {` and the targeted test was run:
+
+   ```text
+   × cancels an in-flight booking and releases its reserved seat
+     AssertionError: expected 201 to be 409
+   Test Files 1 failed (1) | Tests 1 failed | 2 skipped
+   ```
+
+   The failure confirms the test detects removal of the branch (request succeeds
+   with 201 and the seat/row are never corrected). The file was restored with
+   `git checkout --`, `git status` is clean, and the targeted test passes again
+   after restoration. No production code was left modified.
+
+**Result**: scenario is now ✅ COMPLIANT.
+
+## Updated Spec Compliance Delta
+
+| Requirement | Scenario | Test | Previous | Now |
+|-------------|----------|------|----------|-----|
+| Session Cascade | In-flight booking is corrected | `session-cascade.test.ts:128` | ❌ UNTESTED | ✅ COMPLIANT |
+
+**Compliance summary**: **52/57 COMPLIANT · 4 PARTIAL · 1 UNTESTED** (was 51/4/2).
+The only remaining UNTESTED scenario is "Credentialed CORS is enabled"
+(`backend-runtime`, statically verified, WARNING below).
+
+## Remaining Issues (unchanged unless noted)
+
+### CRITICAL
+None. The single CRITICAL from the original report is resolved and proven above.
+
+### WARNING
+1. **Review budget overage in every slice.** Re-measured S3 code-only
+   (`feat/class-booking-2-sessions..HEAD`): 28 files, 2,681 additions / 38
+   deletions = **2,719 changed lines** vs the 400-line default budget (6.8×) and
+   the 700–800 forecast (3.4×). S1 and S2 figures from the original report stand.
+   Delivery must remain stacked/chained or record an explicit `size:exception`.
+2. **"Reservation failure does not leak seats" is PARTIALLY covered.** Only the
+   duplicate-key compensation path is proven; a generic non-duplicate persistence
+   failure is not injected (code releases the seat in both branches).
+3. **Waitlist partial unique index runtime rejection is PARTIALLY covered.**
+   Declaration asserted + service pre-check proven; no direct second-`waiting`
+   insert to observe E11000.
+4. **"Credentialed CORS is enabled" is UNTESTED at runtime.** Config verified
+   statically in `app.ts:79-85`.
+5. **"Class booking routers use the same prefix" is PARTIALLY covered.** Positive
+   `/api/...` paths proven; the no-prefix structured 404 half is only asserted for
+   `/auth/me`.
+6. **"Delete preserves referenced history" is PARTIALLY covered.** Soft delete and
+   idempotency asserted; no session-created-then-still-readable assertion.
+7. **Documented design deviation**: booking/waitlist auth guards are per-route
+   instead of `router.use`; keep the guard helper mandatory in review.
+
+### SUGGESTION
+1. **Ratify `coachId: null` dedupe** (task 4.2). Default: one coach-less
+   occurrence per `(tenantId, activityId, startAt)`; a duplicate returns
+   `409 SESSION_CONFLICT`.
+2. **Ratify cancelled-roster visibility** (task 4.3). Roster excludes `cancelled`
+   rows and has no v1 history parameter.
+3. **Close task 4.1** — ✅ done in `fcc3851` (`@types/luxon` ^3.7.6 pinned beside
+   `luxon` ^3.7.2; single 3.7.2 lockfile resolution). Resolved; no action needed.
+4. **Document `409 SESSION_CONFLICT`** in the design/error catalog.
+5. **Restrict or document non-member waitlist joins** (any authenticated actor may
+   join per design; explicit product decision recommended).
+6. **Add a `super_admin` integration case** (role gate bypass + `requireTenant`).
+7. **Note on remediation churn**: the prettier commit touched S1/S2 files, so they
+   now also appear in the S2..S3 diff range. Cosmetic only, no behavior change.
+
+## Re-Verification Verdict
+
+**PASS WITH WARNINGS** — the CRITICAL in-flight cancellation-race scenario is now
+covered by a passing integration test whose branch dependency was independently
+proven by disable-and-restore; `format:check` is green; all gates pass
+(typecheck, lint, build) and all 225 tests pass (178 backend + 47 frontend).
+Remaining items are non-blocking coverage WARNINGs, review-budget overage, and
+product-ratification SUGGESTIONs. Archive is unblocked once the remaining
+WARNINGs/SUGGESTIONs are accepted or tracked.

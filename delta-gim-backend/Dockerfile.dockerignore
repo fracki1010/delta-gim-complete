@@ -1,0 +1,14 @@
+.git
+.atl
+openspec
+docs
+delta-gim-front-end
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+**/*.log
+delta-gim-backend/tests
+**/*.md
+.DS_Store

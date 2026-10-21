@@ -8,7 +8,11 @@ import { queryClient } from '../lib/query-client';
 import { theme } from '../theme/theme';
 import { router } from './router';
 
-/** Google Web Client ID; login stays disabled until it is configured. */
+/**
+ * Google Web Client ID; login is disabled until it is configured. The login
+ * page surfaces the missing build-time configuration as an explicit error, so
+ * the provider may safely receive an empty ID.
+ */
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
 
 /** Root composition: theme + baseline + query client + Google + auth + router. */

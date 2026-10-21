@@ -120,8 +120,9 @@ export function LoginPage() {
               ) : null}
             </Box>
           ) : (
-            <Alert severity="warning" sx={{ width: '100%' }}>
-              Google sign-in is not configured. Set `VITE_GOOGLE_CLIENT_ID` to enable login.
+            <Alert severity="error" sx={{ width: '100%' }}>
+              Configuration error: `VITE_GOOGLE_CLIENT_ID` is not configured for this build, so
+              Google sign-in is disabled. Rebuild with the client ID to enable login.
             </Alert>
           )}
         </Stack>

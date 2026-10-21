@@ -27,5 +27,11 @@ export default tseslint.config(
     files: ['delta-gim-front-end/**/*.{js,jsx,ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
   },
+  {
+    // Node build/deploy scripts need Node globals and may write to the console.
+    files: ['**/scripts/**/*.{js,mjs,cjs}'],
+    languageOptions: { globals: { ...globals.node } },
+    rules: { 'no-console': 'off' },
+  },
   prettier,
 );

@@ -19,5 +19,32 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    build: {
+      // Vite 8 runs Rolldown. `manualChunks` is deprecated there and accepts no
+      // object form; `codeSplitting.groups` is the supported equivalent.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-mui',
+                test: /node_modules[\\/](@mui|@emotion)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-gis-query',
+                test: /node_modules[\\/](@tanstack|@react-oauth)[\\/]/,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
   };
 });

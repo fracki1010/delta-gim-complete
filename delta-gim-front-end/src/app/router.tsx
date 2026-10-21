@@ -1,15 +1,34 @@
+import { Suspense, lazy } from 'react';
+import type { ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router';
 import type { RouteObject } from 'react-router';
+import { AuthLoading } from '../components/auth/AuthLoading';
 import { RequireAuth } from '../components/auth/RequireAuth';
 import { RequireGuest } from '../components/auth/RequireGuest';
 import { RequireRole } from '../components/auth/RequireRole';
 import { PlaceholderPage } from '../components/ui/PlaceholderPage';
-import { LoginPage } from '../features/auth/pages/LoginPage';
-import { HealthPage } from '../features/health/pages/HealthPage';
-import { MemberLayout } from '../layouts/MemberLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { RootLayout } from '../layouts/RootLayout';
-import { StaffLayout } from '../layouts/StaffLayout';
+
+// Route modules are loaded on demand. Guards stay eager so an unauthorized
+// visitor redirects before any route chunk is fetched.
+const LoginPage = lazy(() =>
+  import('../features/auth/pages/LoginPage').then((module) => ({ default: module.LoginPage })),
+);
+const HealthPage = lazy(() =>
+  import('../features/health/pages/HealthPage').then((module) => ({ default: module.HealthPage })),
+);
+const MemberLayout = lazy(() =>
+  import('../layouts/MemberLayout').then((module) => ({ default: module.MemberLayout })),
+);
+const StaffLayout = lazy(() =>
+  import('../layouts/StaffLayout').then((module) => ({ default: module.StaffLayout })),
+);
+
+/** Suspense boundary for a lazy route element; never flashes a redirect. */
+function DeferredRoute({ children }: { readonly children: ReactNode }) {
+  return <Suspense fallback={<AuthLoading />}>{children}</Suspense>;
+}
 
 /** Route table, exported so tests can mount it with a memory router. */
 export const routes: RouteObject[] = [
@@ -30,11 +49,20 @@ export const routes: RouteObject[] = [
             path: 'login',
             element: (
               <RequireGuest>
-                <LoginPage />
+                <DeferredRoute>
+                  <LoginPage />
+                </DeferredRoute>
               </RequireGuest>
             ),
           },
-          { path: 'health', element: <HealthPage /> },
+          {
+            path: 'health',
+            element: (
+              <DeferredRoute>
+                <HealthPage />
+              </DeferredRoute>
+            ),
+          },
         ],
       },
       {
@@ -42,7 +70,9 @@ export const routes: RouteObject[] = [
         element: (
           <RequireAuth>
             <RequireRole allow={['member']}>
-              <MemberLayout />
+              <DeferredRoute>
+                <MemberLayout />
+              </DeferredRoute>
             </RequireRole>
           </RequireAuth>
         ),
@@ -58,7 +88,9 @@ export const routes: RouteObject[] = [
         element: (
           <RequireAuth>
             <RequireRole allow={['reception', 'coach', 'admin']}>
-              <StaffLayout />
+              <DeferredRoute>
+                <StaffLayout />
+              </DeferredRoute>
             </RequireRole>
           </RequireAuth>
         ),

@@ -111,7 +111,10 @@ afterEach(() => {
 
 describe('BookingPage', () => {
   it('renders skeleton cards while the agenda loads', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
 
     renderWithProviders(<BookingPage />, { initialUser: member });
 
@@ -151,7 +154,10 @@ describe('BookingPage', () => {
 
   it('renders a retryable error when the agenda fails', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('offline'))),
+    );
 
     renderWithProviders(<BookingPage />, { initialUser: member, queryClient });
 

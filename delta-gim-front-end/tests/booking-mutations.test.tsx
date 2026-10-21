@@ -160,11 +160,16 @@ afterEach(() => {
 describe('booking mutations', () => {
   it('applies a booking optimistically and rolls it back on failure', async () => {
     const queryClient = createQueryClient();
-    queryClient.setQueryData<Session[]>(AGENDA_KEY, [sessionFixture('session-1', '2026-10-19', 15, 5)]);
+    queryClient.setQueryData<Session[]>(AGENDA_KEY, [
+      sessionFixture('session-1', '2026-10-19', 15, 5),
+    ]);
     queryClient.setQueryData<Booking[]>(queryKeys.bookings.mine(), []);
 
     const pending = deferred<Response>();
-    vi.stubGlobal('fetch', vi.fn(() => pending.promise));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => pending.promise),
+    );
 
     const { result } = renderHook(() => useBookSession(), {
       wrapper: createWrapper(queryClient),
@@ -193,13 +198,18 @@ describe('booking mutations', () => {
 
   it('releases a seat optimistically on cancel and restores it on failure', async () => {
     const queryClient = createQueryClient();
-    queryClient.setQueryData<Session[]>(AGENDA_KEY, [sessionFixture('session-1', '2026-10-19', 15, 4)]);
+    queryClient.setQueryData<Session[]>(AGENDA_KEY, [
+      sessionFixture('session-1', '2026-10-19', 15, 4),
+    ]);
     queryClient.setQueryData<Booking[]>(queryKeys.bookings.mine(), [
       bookingFixture('booking-1', 'session-1'),
     ]);
 
     const pending = deferred<Response>();
-    vi.stubGlobal('fetch', vi.fn(() => pending.promise));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => pending.promise),
+    );
 
     const { result } = renderHook(() => useCancelBooking(), {
       wrapper: createWrapper(queryClient),
@@ -244,10 +254,9 @@ describe('booking mutations', () => {
       }),
     );
 
-    const { result } = renderHook(
-      () => ({ mine: useMyWaitlist(), join: useJoinWaitlist() }),
-      { wrapper: createWrapper(queryClient) },
-    );
+    const { result } = renderHook(() => ({ mine: useMyWaitlist(), join: useJoinWaitlist() }), {
+      wrapper: createWrapper(queryClient),
+    });
 
     await waitFor(() => expect(waitlistReads).toBe(1));
 

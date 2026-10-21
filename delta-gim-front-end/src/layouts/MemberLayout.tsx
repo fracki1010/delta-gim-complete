@@ -11,7 +11,11 @@ import { UserMenu } from '../components/auth/UserMenu';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
 
 const BOOKING = { path: '/member', label: 'Reservar', icon: 'calendar_month' } as const;
-const MY_CLASSES = { path: '/member/mis-clases', label: 'Mis Clases', icon: 'event_available' } as const;
+const MY_CLASSES = {
+  path: '/member/mis-clases',
+  label: 'Mis Clases',
+  icon: 'event_available',
+} as const;
 const COACH = { path: '/member/coach', label: 'Coach', icon: 'sports' } as const;
 const HELP = { path: '/member/ayuda', label: 'Ayuda', icon: 'help' } as const;
 

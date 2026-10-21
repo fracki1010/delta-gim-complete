@@ -98,7 +98,9 @@ export function BookingPage() {
   const filtered =
     category === 'all'
       ? daySessions
-      : daySessions.filter((session) => activitiesById.get(session.activityId)?.category === category);
+      : daySessions.filter(
+          (session) => activitiesById.get(session.activityId)?.category === category,
+        );
 
   const filterOptions = useMemo<ActivityFilterOption[]>(() => {
     const counts = new Map<ActivityCategory, number>();

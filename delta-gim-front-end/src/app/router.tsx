@@ -19,7 +19,9 @@ const HealthPage = lazy(() =>
   import('../features/health/pages/HealthPage').then((module) => ({ default: module.HealthPage })),
 );
 const BookingPage = lazy(() =>
-  import('../features/booking/pages/BookingPage').then((module) => ({ default: module.BookingPage })),
+  import('../features/booking/pages/BookingPage').then((module) => ({
+    default: module.BookingPage,
+  })),
 );
 const MisClasesPage = lazy(() =>
   import('../features/my-classes/pages/MisClasesPage').then((module) => ({
@@ -103,9 +105,7 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'coach',
-            element: (
-              <PlaceholderPage title="Coach" description="Coach tools are coming soon." />
-            ),
+            element: <PlaceholderPage title="Coach" description="Coach tools are coming soon." />,
           },
           {
             path: 'ayuda',

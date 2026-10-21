@@ -149,7 +149,8 @@ export function MisClasesPage() {
         .filter((booking) => booking.status === 'booked')
         .sort(
           (left, right) =>
-            startInstant(left.sessionId, sessionsById) - startInstant(right.sessionId, sessionsById),
+            startInstant(left.sessionId, sessionsById) -
+            startInstant(right.sessionId, sessionsById),
         ),
     [bookingsQuery.data, sessionsById],
   );
@@ -160,7 +161,8 @@ export function MisClasesPage() {
         .filter((entry) => entry.status === 'waiting')
         .sort(
           (left, right) =>
-            startInstant(left.sessionId, sessionsById) - startInstant(right.sessionId, sessionsById),
+            startInstant(left.sessionId, sessionsById) -
+            startInstant(right.sessionId, sessionsById),
         ),
     [waitlistQuery.data, sessionsById],
   );

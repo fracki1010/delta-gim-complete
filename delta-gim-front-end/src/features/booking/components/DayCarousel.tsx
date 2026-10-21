@@ -24,10 +24,7 @@ export function DayCarousel({
 }: DayCarouselProps) {
   return (
     <Box>
-      <Stack
-        direction="row"
-        sx={{ mb: 1, alignItems: 'center', justifyContent: 'space-between' }}
-      >
+      <Stack direction="row" sx={{ mb: 1, alignItems: 'center', justifyContent: 'space-between' }}>
         <IconButton aria-label="Previous week" size="small" onClick={onPreviousWeek}>
           <MaterialSymbol name="chevron_left" />
         </IconButton>
@@ -39,11 +36,7 @@ export function DayCarousel({
         </IconButton>
       </Stack>
 
-      <Stack
-        direction="row"
-        spacing={1}
-        sx={{ overflowX: 'auto', pb: 1, scrollbarWidth: 'thin' }}
-      >
+      <Stack direction="row" spacing={1} sx={{ overflowX: 'auto', pb: 1, scrollbarWidth: 'thin' }}>
         {days.map((day) => {
           const { weekday, day: dayNumber } = formatDayChip(day);
           const selected = day === selectedDay;

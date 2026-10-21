@@ -1,0 +1,171 @@
+import { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { useTheme } from '@mui/material/styles';
+import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { useAuth } from '../../auth/hooks';
+import { useActivities } from '../../activities/hooks';
+import type { ActivityCategory } from '../../activities/types';
+import { useAgenda } from '../../sessions/hooks';
+import { ActivityFilterPills } from '../components/ActivityFilterPills';
+import type { ActivityFilter, ActivityFilterOption } from '../components/ActivityFilterPills';
+import { ClassCard, ClassCardSkeleton } from '../components/ClassCard';
+import { DayCarousel } from '../components/DayCarousel';
+import { GreetingCard } from '../components/GreetingCard';
+import { WhatsAppBanner } from '../components/WhatsAppBanner';
+import {
+  addDaysToKey,
+  buildWeekDays,
+  formatMonthLabel,
+  groupSessionsByDay,
+  resolveAgendaTimeZone,
+  startOfWeek,
+} from '../lib/dates';
+
+const CATEGORY_LABELS: Record<ActivityCategory, string> = {
+  cross: 'Cross',
+  cycle: 'Cycle',
+  other: 'Other',
+};
+const CATEGORY_ORDER: readonly ActivityCategory[] = ['cross', 'cycle', 'other'];
+
+/** Reservar: one weekly agenda query with client-side day and category filters. */
+export function BookingPage() {
+  const theme = useTheme();
+  const { user } = useAuth();
+
+  const [weekStart, setWeekStart] = useState(() => startOfWeek());
+  const [selectedDay, setSelectedDay] = useState(weekStart);
+  const [category, setCategory] = useState<ActivityFilter>('all');
+
+  const days = useMemo(() => buildWeekDays(weekStart), [weekStart]);
+  const weekEnd = days[6] ?? weekStart;
+
+  const agenda = useAgenda(weekStart, weekEnd);
+  const activitiesQuery = useActivities();
+
+  const sessions = useMemo(() => agenda.data ?? [], [agenda.data]);
+  const activities = activitiesQuery.data ?? [];
+  const activitiesById = useMemo(
+    () => new Map(activities.map((activity) => [activity.id, activity])),
+    [activities],
+  );
+
+  const timeZone = useMemo(() => resolveAgendaTimeZone(sessions), [sessions]);
+  const grouped = useMemo(() => groupSessionsByDay(sessions, timeZone), [sessions, timeZone]);
+
+  const daySessions = grouped[selectedDay] ?? [];
+  const filtered =
+    category === 'all'
+      ? daySessions
+      : daySessions.filter((session) => activitiesById.get(session.activityId)?.category === category);
+
+  const filterOptions = useMemo<ActivityFilterOption[]>(() => {
+    const counts = new Map<ActivityCategory, number>();
+    for (const session of sessions) {
+      const value = activitiesById.get(session.activityId)?.category;
+      if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+
+    return [
+      { value: 'all', label: 'All', count: sessions.length },
+      ...CATEGORY_ORDER.filter((value) => counts.has(value)).map((value) => ({
+        value,
+        label: CATEGORY_LABELS[value],
+        count: counts.get(value) ?? 0,
+      })),
+    ];
+  }, [sessions, activitiesById]);
+
+  const shiftWeek = (direction: 1 | -1) => {
+    const nextStart = addDaysToKey(weekStart, direction * 7);
+    setWeekStart(nextStart);
+    setSelectedDay(nextStart);
+  };
+
+  const showSkeletons = agenda.isPending || (agenda.isFetching && filtered.length === 0);
+
+  return (
+    <Box
+      sx={{
+        px: { xs: 2, md: 4 },
+        py: 2,
+        mx: 'auto',
+        maxWidth: 720,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 2,
+      }}
+    >
+      <GreetingCard
+        displayName={user?.displayName ?? 'there'}
+        monthLabel={formatMonthLabel(selectedDay)}
+      />
+
+      <DayCarousel
+        days={days}
+        selectedDay={selectedDay}
+        onSelectDay={setSelectedDay}
+        onPreviousWeek={() => shiftWeek(-1)}
+        onNextWeek={() => shiftWeek(1)}
+      />
+
+      <ActivityFilterPills options={filterOptions} value={category} onChange={setCategory} />
+
+      {agenda.isError ? (
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" onClick={() => void agenda.refetch()}>
+              Retry
+            </Button>
+          }
+        >
+          We could not load the agenda.
+        </Alert>
+      ) : showSkeletons ? (
+        <Stack spacing={1.5}>
+          {[0, 1, 2].map((index) => (
+            <ClassCardSkeleton key={index} />
+          ))}
+        </Stack>
+      ) : filtered.length === 0 ? (
+        <Paper
+          elevation={0}
+          sx={{
+            p: 3,
+            textAlign: 'center',
+            bgcolor: theme.tokens.color.surfaceContainerLow,
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: 3,
+          }}
+        >
+          <MaterialSymbol name="event_busy" size={32} />
+          <Typography variant="h6" sx={{ mt: 1 }}>
+            No classes scheduled
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Try another day, switch the filter, or check back soon.
+          </Typography>
+        </Paper>
+      ) : (
+        <Stack spacing={1.5} data-testid="agenda-list">
+          {filtered.map((session) => (
+            <ClassCard
+              key={session.id}
+              session={session}
+              activity={activitiesById.get(session.activityId)}
+            />
+          ))}
+        </Stack>
+      )}
+
+      <WhatsAppBanner />
+    </Box>
+  );
+}

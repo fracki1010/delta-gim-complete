@@ -2,10 +2,12 @@ import type { Schema } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 
 import { ActivityModel } from '../../src/models/activity.js';
+import { BookingModel } from '../../src/models/booking.js';
 import { InvitationModel } from '../../src/models/invitation.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
+import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 
 type SchemaIndex = [Record<string, number>, Record<string, unknown>];
 
@@ -148,5 +150,71 @@ describe('RefreshToken model', () => {
     expect(findIndex(RefreshTokenModel.schema, { expiresAt: 1 })?.[1]).toMatchObject({
       expireAfterSeconds: 0,
     });
+  });
+});
+
+describe('Booking model', () => {
+  it('is unique per session and member', () => {
+    const index = findIndex(BookingModel.schema, { sessionId: 1, userId: 1 });
+
+    expect(index?.[1]).toMatchObject({ unique: true });
+  });
+
+  it('declares member-history and roster indexes', () => {
+    expect(
+      findIndex(BookingModel.schema, { tenantId: 1, userId: 1, status: 1, createdAt: -1 }),
+    ).toBeDefined();
+    expect(findIndex(BookingModel.schema, { tenantId: 1, sessionId: 1, status: 1 })).toBeDefined();
+    expect(
+      findIndex(BookingModel.schema, { tenantId: 1, sessionId: 1, status: 1, userId: 1 }),
+    ).toBeDefined();
+  });
+
+  it('defaults new bookings to booked with a bookedAt timestamp', () => {
+    const booking = new BookingModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      sessionId: '64b7f0c2f1a2b3c4d5e6f702',
+      userId: '64b7f0c2f1a2b3c4d5e6f703',
+    });
+
+    expect(booking.status).toBe('booked');
+    expect(booking.bookedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('WaitlistEntry model', () => {
+  it('allows at most one waiting entry per session and member', () => {
+    const index = findIndex(WaitlistEntryModel.schema, { sessionId: 1, userId: 1 });
+
+    expect(index?.[1]).toMatchObject({
+      unique: true,
+      partialFilterExpression: { status: 'waiting' },
+    });
+  });
+
+  it('declares FIFO and member-history indexes', () => {
+    expect(
+      findIndex(WaitlistEntryModel.schema, {
+        tenantId: 1,
+        sessionId: 1,
+        status: 1,
+        joinedAt: 1,
+        _id: 1,
+      }),
+    ).toBeDefined();
+    expect(
+      findIndex(WaitlistEntryModel.schema, { tenantId: 1, userId: 1, status: 1, createdAt: -1 }),
+    ).toBeDefined();
+  });
+
+  it('defaults new entries to waiting at the current instant', () => {
+    const entry = new WaitlistEntryModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      sessionId: '64b7f0c2f1a2b3c4d5e6f702',
+      userId: '64b7f0c2f1a2b3c4d5e6f703',
+    });
+
+    expect(entry.status).toBe('waiting');
+    expect(entry.joinedAt).toBeInstanceOf(Date);
   });
 });

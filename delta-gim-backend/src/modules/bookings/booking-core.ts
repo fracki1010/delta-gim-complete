@@ -1,0 +1,65 @@
+import type { Types } from 'mongoose';
+
+import { BookingModel, type BookingCancelledBy, type BookingStatus } from '../../models/booking.js';
+
+export interface ActivateBookingInput {
+  tenantId: Types.ObjectId;
+  sessionId: Types.ObjectId;
+  userId: Types.ObjectId;
+  /** Reset on every activation; a reactivated row gets a fresh timestamp. */
+  bookedAt?: Date;
+}
+
+/** Structural shape shared by lean reads and hydrated documents. */
+export interface BookingRecord {
+  _id: Types.ObjectId;
+  tenantId: Types.ObjectId;
+  sessionId: Types.ObjectId;
+  userId: Types.ObjectId;
+  status: BookingStatus;
+  bookedAt: Date;
+  cancelledAt?: Date;
+  cancelledBy?: BookingCancelledBy;
+  attendedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Activate the member's booking row for a session.
+ *
+ * A previously cancelled row is reactivated in place (preserving the
+ * `(sessionId, userId)` single-row invariant). When no row exists a plain
+ * insert is attempted, so concurrent activations collide on the unique index
+ * instead of silently updating each other — the caller releases the extra
+ * seat and maps the duplicate to `ALREADY_BOOKED`.
+ */
+export async function activateBooking(input: ActivateBookingInput): Promise<BookingRecord> {
+  const bookedAt = input.bookedAt ?? new Date();
+
+  const reactivated = await BookingModel.findOneAndUpdate(
+    {
+      tenantId: input.tenantId,
+      sessionId: input.sessionId,
+      userId: input.userId,
+      status: 'cancelled',
+    },
+    {
+      $set: { status: 'booked', bookedAt },
+      $unset: { cancelledAt: 1, cancelledBy: 1, attendedAt: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+
+  if (reactivated) return reactivated as BookingRecord;
+
+  const created = await BookingModel.create({
+    tenantId: input.tenantId,
+    sessionId: input.sessionId,
+    userId: input.userId,
+    status: 'booked',
+    bookedAt,
+  });
+
+  return created;
+}

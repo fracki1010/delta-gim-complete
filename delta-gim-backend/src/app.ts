@@ -24,6 +24,9 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { createInvitationController } from './modules/invitations/invitation.controller.js';
 import { createInvitationRouter } from './modules/invitations/invitation.routes.js';
 import { createInvitationService } from './modules/invitations/invitation.service.js';
+import { createSessionController } from './modules/sessions/sessions.controller.js';
+import { createSessionRouter } from './modules/sessions/sessions.routes.js';
+import { createSessionService } from './modules/sessions/sessions.service.js';
 
 export interface BuildAppOptions {
   /** Injected Google verifier. Tests always stub this so no request reaches Google. */
@@ -60,6 +63,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
 
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
   const activityController = createActivityController(createActivityService());
+  const sessionController = createSessionController(createSessionService());
   const invitationController = createInvitationController(createInvitationService());
 
   app.disable('x-powered-by');
@@ -80,6 +84,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const api = Router();
   api.use('/auth', createAuthRouter(authController, authenticate));
   api.use('/activities', createActivityRouter(activityController, authenticate));
+  api.use('/sessions', createSessionRouter(sessionController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.

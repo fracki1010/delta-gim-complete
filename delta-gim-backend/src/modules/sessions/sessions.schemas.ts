@@ -1,0 +1,174 @@
+import { DateTime, IANAZone } from 'luxon';
+import type { Types } from 'mongoose';
+import { z } from 'zod';
+
+import type { SessionSource, SessionStatus } from '../../models/scheduled-session.js';
+
+const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const INSTANT_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const objectId = z.string().regex(OBJECT_ID_PATTERN, 'must be a Mongo ObjectId');
+
+const timezone = z
+  .string()
+  .trim()
+  .refine((value) => IANAZone.isValidZone(value), 'must be a valid IANA timezone');
+
+function isInstant(value: string): boolean {
+  return INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+const isoInstant = z
+  .string()
+  .refine(isInstant, 'must be an ISO-8601 instant with an explicit offset')
+  .transform((value) => new Date(value));
+
+/** `from` includes the whole day when only a date is supplied. */
+const agendaFrom = z
+  .string()
+  .refine(
+    (value) => DATE_ONLY_PATTERN.test(value) || isInstant(value),
+    'must be YYYY-MM-DD or an ISO-8601 instant',
+  )
+  .transform((value) =>
+    DATE_ONLY_PATTERN.test(value)
+      ? DateTime.fromISO(value, { zone: 'utc' }).startOf('day').toJSDate()
+      : new Date(value),
+  );
+
+/** `to` includes the whole day when only a date is supplied. */
+const agendaTo = z
+  .string()
+  .refine(
+    (value) => DATE_ONLY_PATTERN.test(value) || isInstant(value),
+    'must be YYYY-MM-DD or an ISO-8601 instant',
+  )
+  .transform((value) =>
+    DATE_ONLY_PATTERN.test(value)
+      ? DateTime.fromISO(value, { zone: 'utc' }).endOf('day').toJSDate()
+      : new Date(value),
+  );
+
+export const createSessionBody = z.object({
+  activityId: objectId,
+  coachId: objectId.nullable().optional(),
+  startAt: isoInstant,
+  timezone,
+  durationMinutes: z.coerce.number().int().min(1).optional(),
+  capacity: z.coerce.number().int().min(1).optional(),
+  location: z.string().trim().max(200).optional(),
+  zone: z.string().trim().max(100).optional(),
+});
+
+export type CreateSessionBody = z.infer<typeof createSessionBody>;
+
+/** Partial update: absent keys are never written; `null` clears coach/location/zone. */
+export const updateSessionBody = z
+  .object({
+    startAt: isoInstant.optional(),
+    coachId: objectId.nullable().optional(),
+    capacity: z.coerce.number().int().min(1).optional(),
+    timezone: timezone.optional(),
+    location: z.string().trim().max(200).nullable().optional(),
+    zone: z.string().trim().max(100).nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'at least one field is required',
+  });
+
+export type UpdateSessionBody = z.infer<typeof updateSessionBody>;
+
+export const cancelSessionBody = z
+  .object({
+    cancellationReason: z.string().trim().max(500).optional(),
+  })
+  .default({});
+
+export type CancelSessionBody = z.infer<typeof cancelSessionBody>;
+
+export const sessionIdParams = z.object({ id: objectId });
+
+export const listSessionsQuery = z.object({
+  from: agendaFrom,
+  to: agendaTo,
+  activityId: objectId.optional(),
+  coachId: objectId.optional(),
+  includeCancelled: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+});
+
+export type ListSessionsQuery = z.infer<typeof listSessionsQuery>;
+
+/** Public session shape: ids are strings, instants are ISO-8601 UTC. */
+export interface SessionView {
+  id: string;
+  tenantId: string;
+  activityId: string;
+  coachId: string | null;
+  startAt: string;
+  endAt: string;
+  timezone: string;
+  capacity: number;
+  bookedCount: number;
+  availableSpots: number;
+  location?: string;
+  zone?: string;
+  status: SessionStatus;
+  cancelledAt?: string;
+  cancellationReason?: string;
+  source: SessionSource;
+  generationKey?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SessionLike {
+  _id: Types.ObjectId;
+  tenantId: Types.ObjectId;
+  activityId: Types.ObjectId;
+  coachId?: Types.ObjectId | null;
+  startAt: Date;
+  endAt: Date;
+  timezone: string;
+  capacity: number;
+  bookedCount: number;
+  location?: string;
+  zone?: string;
+  status: SessionStatus;
+  cancelledAt?: Date;
+  cancellationReason?: string;
+  source: SessionSource;
+  generationKey?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export function toSessionView(session: SessionLike): SessionView {
+  return {
+    id: String(session._id),
+    tenantId: String(session.tenantId),
+    activityId: String(session.activityId),
+    coachId: session.coachId ? String(session.coachId) : null,
+    startAt: session.startAt.toISOString(),
+    endAt: session.endAt.toISOString(),
+    timezone: session.timezone,
+    capacity: session.capacity,
+    bookedCount: session.bookedCount,
+    availableSpots: Math.max(session.capacity - session.bookedCount, 0),
+    ...(session.location !== undefined ? { location: session.location } : {}),
+    ...(session.zone !== undefined ? { zone: session.zone } : {}),
+    status: session.status,
+    ...(session.cancelledAt ? { cancelledAt: session.cancelledAt.toISOString() } : {}),
+    ...(session.cancellationReason !== undefined
+      ? { cancellationReason: session.cancellationReason }
+      : {}),
+    source: session.source,
+    ...(session.generationKey !== undefined ? { generationKey: session.generationKey } : {}),
+    createdAt: session.createdAt.toISOString(),
+    updatedAt: session.updatedAt.toISOString(),
+  };
+}

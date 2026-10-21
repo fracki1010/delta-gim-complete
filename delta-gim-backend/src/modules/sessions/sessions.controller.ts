@@ -1,0 +1,70 @@
+import type { RequestHandler } from 'express';
+
+import { AppError } from '../../errors/app-error.js';
+import type {
+  CancelSessionBody,
+  CreateSessionBody,
+  ListSessionsQuery,
+  UpdateSessionBody,
+} from './sessions.schemas.js';
+import type { SessionService } from './sessions.service.js';
+
+export interface SessionController {
+  list: RequestHandler;
+  get: RequestHandler;
+  create: RequestHandler;
+  update: RequestHandler;
+  remove: RequestHandler;
+}
+
+function tenantOf(req: Parameters<RequestHandler>[0]): string {
+  const tenantId = req.context?.tenantId;
+  if (!tenantId) {
+    throw new AppError(403, 'TENANT_REQUIRED', 'Tenant context required');
+  }
+  return tenantId;
+}
+
+/** HTTP mapping for the tenant-scoped session agenda and staff writes. */
+export function createSessionController(service: SessionService): SessionController {
+  return {
+    list: async (req, res) => {
+      const sessions = await service.list(
+        tenantOf(req),
+        req.validated.query as ListSessionsQuery,
+      );
+      res.status(200).json({ sessions });
+    },
+
+    get: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const session = await service.get(tenantOf(req), id);
+      res.status(200).json({ session });
+    },
+
+    create: async (req, res) => {
+      const session = await service.create(
+        tenantOf(req),
+        req.validated.body as CreateSessionBody,
+      );
+      res.status(201).json({ session });
+    },
+
+    update: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const session = await service.update(
+        tenantOf(req),
+        id,
+        req.validated.body as UpdateSessionBody,
+      );
+      res.status(200).json({ session });
+    },
+
+    remove: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const { cancellationReason } = req.validated.body as CancelSessionBody;
+      await service.remove(tenantOf(req), id, cancellationReason);
+      res.status(204).end();
+    },
+  };
+}

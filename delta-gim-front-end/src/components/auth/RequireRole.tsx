@@ -1,31 +1,40 @@
 import { Navigate, useLocation } from 'react-router';
 import type { ReactNode } from 'react';
 import { useAuth } from '../../features/auth/hooks';
+import { hasAnyRole } from '../../features/auth/roles';
 import type { Role } from '../../features/auth/types';
+import { AuthLoading } from './AuthLoading';
 
 export interface RequireRoleProps {
   readonly allow: readonly Role[];
   readonly children: ReactNode;
-  /** Optional fallback; when omitted the user is redirected to `/`. */
+  /** Optional fallback; when omitted an authorized-role mismatch redirects to `/`. */
   readonly fallback?: ReactNode;
 }
 
 /**
- * Route-level role gate. Renders its children only when the current session
- * holds at least one of the allowed roles; otherwise it shows the fallback or
- * redirects to the public route.
+ * Route-level role gate. Defers while the session loads, sends guests to the
+ * login page, and treats `super_admin` as satisfying any tenant role gate.
  */
 export function RequireRole({ allow, children, fallback }: RequireRoleProps) {
-  const { roles } = useAuth();
+  const { roles, isLoading, isAuthenticated } = useAuth();
   const location = useLocation();
-  const isAllowed = roles.some((role) => allow.includes(role));
 
-  if (!isAllowed) {
-    if (fallback) {
-      return <>{fallback}</>;
-    }
-    return <Navigate to="/" replace state={{ from: location.pathname }} />;
+  if (isLoading) {
+    return <AuthLoading />;
   }
 
-  return <>{children}</>;
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+
+  if (hasAnyRole(roles, allow)) {
+    return <>{children}</>;
+  }
+
+  if (fallback) {
+    return <>{fallback}</>;
+  }
+
+  return <Navigate to="/" replace state={{ from: location.pathname }} />;
 }

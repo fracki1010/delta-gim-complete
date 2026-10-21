@@ -7,7 +7,15 @@ import type { AuthUser, Role } from '../src/features/auth/types';
 
 function renderWithRole(role: Role | null, allow: readonly Role[]) {
   const user: AuthUser | null = role
-    ? { id: 'user-1', displayName: 'Test User', roles: [role] }
+    ? {
+        id: 'user-1',
+        email: 'test@example.com',
+        displayName: 'Test User',
+        avatarUrl: null,
+        roles: [role],
+        tenantId: 'tenant-1',
+        status: 'active',
+      }
     : null;
 
   return render(
@@ -15,6 +23,7 @@ function renderWithRole(role: Role | null, allow: readonly Role[]) {
       <MemoryRouter initialEntries={['/protected']}>
         <Routes>
           <Route path="/" element={<div>home-fallback</div>} />
+          <Route path="/login" element={<div>login-page</div>} />
           <Route
             path="/protected"
             element={
@@ -44,10 +53,16 @@ describe('RequireRole', () => {
     expect(screen.getByText('home-fallback')).toBeInTheDocument();
   });
 
-  it('redirects when there is no authenticated session', () => {
+  it('redirects guests to the login page', () => {
     renderWithRole(null, ['member']);
 
     expect(screen.queryByText('protected-content')).toBeNull();
-    expect(screen.getByText('home-fallback')).toBeInTheDocument();
+    expect(screen.getByText('login-page')).toBeInTheDocument();
+  });
+
+  it('lets super_admin through a tenant role gate', () => {
+    renderWithRole('super_admin', ['member']);
+
+    expect(screen.getByText('protected-content')).toBeInTheDocument();
   });
 });

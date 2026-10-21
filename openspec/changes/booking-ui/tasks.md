@@ -54,7 +54,7 @@ Verify: mutation/rollback tests, manual flow, test/typecheck/build. Rollback: re
 Boundary: PR 2 → bookings/waitlist lists with cancel/leave and empty state.
 Verify: list/empty/cancel tests, test/typecheck/build. Rollback: revert PR 3; nav falls back to placeholder.
 
-- [ ] 3.1 Create `src/features/my-classes/pages/MisClasesPage.tsx` from `bookings.mine` + `waitlist.mine`, with loading/empty/error; empty links to Reservar.
-- [ ] 3.2 Wire cancel and leave with pending disable; update agenda/bookings caches on success.
-- [ ] 3.3 Add lazy Mis Clases route in `router.tsx` and nav destination in `MemberLayout.tsx`.
-- [ ] 3.4 Tests: lists, empty state, cancel/leave, member-route guard.
+- [x] 3.1 Create `src/features/my-classes/pages/MisClasesPage.tsx` from `bookings.mine` + `waitlist.mine`, with loading/empty/error; empty links to Reservar.
+- [x] 3.2 Wire cancel and leave with pending disable; update agenda/bookings caches on success.
+- [x] 3.3 Add lazy Mis Clases route in `router.tsx` and nav destination in `MemberLayout.tsx`.
+- [x] 3.4 Tests: lists, empty state, cancel/leave, member-route guard.

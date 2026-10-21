@@ -5,6 +5,7 @@
 - Change: `booking-ui`
 - Slice 1 — **Shell + Read-Only Agenda (PR 1)** — Mode: Standard (Strict TDD off; tests additive) — Branch: `feat/booking-ui-1-shell-agenda` — Base: `main`
 - Slice 2 — **Booking + Waitlist Mutations (PR 2)** — Mode: Standard (Strict TDD off; tests additive) — Branch: `feat/booking-ui-2-mutations` — Base: `feat/booking-ui-1-shell-agenda`
+- Slice 3 — **Mis Clases (PR 3)** — Mode: Standard (Strict TDD off; tests additive) — Branch: `feat/booking-ui-3-mis-clases` — Base: `feat/booking-ui-2-mutations`
 - Delivery: force-chained / stacked-to-main; local commits only (no remote, no PR)
 
 ## Batch 1 — Shell + Read-Only Agenda (PR 1)
@@ -80,7 +81,40 @@
 2. **Cancel hook is implemented and unit-tested but has no UI in this slice.** Slice 3 (Mis Clases) consumes `useCancelBooking`; the hook lives here because task 2.3 owns the optimistic contract.
 3. **Source line count above the ~300 estimate.** Slice 2 source is ~434 changed lines (340 new modules + 94 modified), plus ~340 test lines. The volume comes from two data modules, two optimistic mutations with snapshot/rollback helpers, the toast, and the wiring. Scope remains one autonomous slice.
 
-## Workload / PR Boundary
+## Batch 3 — Mis Clases (PR 3)
+
+### Completed Tasks
+
+- [x] 3.1 Created `src/features/my-classes/pages/MisClasesPage.tsx` from `useMyBookings` + `useMyWaitlist`, with skeleton, retryable error, and empty state linking to Reservar.
+- [x] 3.2 Wired `useCancelBooking` (`{bookingId, sessionId}`) and `useLeaveWaitlist` (`entryId`) with pending labels; the existing hooks own the optimistic agenda/bookings updates and waitlist invalidation.
+- [x] 3.3 Added the lazy `MisClasesPage` route at `/member/mis-clases`; the `MemberLayout` destination already existed from slice 1.
+- [x] 3.4 Added list/empty/cancel/leave/error tests and extended the lazy-route guard coverage.
+
+### Files Changed
+
+| File | Action | What Was Done |
+|------|--------|---------------|
+| `src/features/my-classes/pages/MisClasesPage.tsx` | Created | Bookings + waitlist lists, session/activity join, status chips, cancel/leave actions, skeleton/empty/error states, toast feedback |
+| `src/app/router.tsx` | Modified | Lazy `MisClasesPage` replaces the mis-clases placeholder under the member guard |
+| `tests/mis-clases.test.tsx` | Created | Lists, empty state, cancel DELETE, leave pending disable, retryable error |
+| `tests/lazy-routes.test.tsx` | Modified | Member Mis Clases route renders; guest is redirected to login |
+
+### Verification
+
+| Command | Result |
+|---------|--------|
+| `npm test` | 15 files / 87 tests passed |
+| `npm run typecheck` | Passed |
+| `npm run lint` | Passed |
+| `npm run build` | Passed, bundle-size check passed (`MisClasesPage` chunk 5.04 kB / 2.04 kB gzip) |
+
+### Deviations from Design
+
+1. **Session details joined from a 92-day agenda window.** `GET /bookings/me` and `GET /waitlist/me` return only `sessionId`, so the page reuses the existing `useAgenda` hook (current week → +91 days) to resolve time, location, and activity. Bookings outside that window render a neutral "Class details unavailable" row instead of extra requests, honoring the no-new-backend-calls constraint.
+2. **Only active rows are listed.** Bookings render when `status === 'booked'` and waitlist entries when `status === 'waiting'`; history statuses stay out of the actionable list. Waitlist position is not fabricated (the backend omits it on `/waitlist/me`).
+3. **Source/test volume above the ~250 estimate.** Slice 3 is ~315 page lines plus ~260 test lines. Scope remains one autonomous slice; tests are additive.
+
+## Workload / PR Boundary (PR 2)
 
 - Mode: chained PR slice (PR 2 of 3)
 - Work unit: booking + waitlist mutations
@@ -88,10 +122,19 @@
 - Review budget impact: larger than planned; review data modules (bookings/waitlist/Toast) separately from the ClassCard/BookingPage wiring
 - Rollback: revert this slice; the agenda returns to read-only with no backend impact
 
+## Workload / PR Boundary (PR 3)
+
+- Mode: chained PR slice (PR 3 of 3)
+- Work unit: Mis Clases list and cancel/leave actions
+- Boundary: PR 2 mutations → bookings/waitlist lists, cancel/leave, and empty state at `/member/mis-clases`; no backend or design-system changes
+- Review budget impact: ~315 page lines plus ~260 test lines; review the page and its test file as one unit
+- Rollback: revert this slice; `/member/mis-clases` falls back to the placeholder and the nav destination still exists
+- Chain state: branch `feat/booking-ui-3-mis-clases` stacked on `feat/booking-ui-2-mutations`; local commits only
+
 ## Remaining Tasks
 
-- [ ] Slice 3: Mis Clases page, route, cancel/leave (3.1–3.4)
+- [ ] None — slices 1–3 implemented.
 
 ## Status
 
-19/19 slice-1+2 tasks complete. Ready for `sdd-verify` on PR 2.
+23/23 tasks complete. Ready for `sdd-verify` on PR 3.

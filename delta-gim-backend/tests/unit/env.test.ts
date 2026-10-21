@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  EnvValidationError,
-  MIN_SECRET_LENGTH,
-  loadEnv,
-  parseEnv,
-} from '../../src/config/env.js';
+import { EnvValidationError, MIN_SECRET_LENGTH, loadEnv, parseEnv } from '../../src/config/env.js';
 
 const validSource = {
   NODE_ENV: 'test',

@@ -28,9 +28,7 @@ export interface IdTokenVerifierClient {
 const INVALID_TOKEN_MESSAGE = 'Invalid Google identity token';
 
 /** Map verified Google claims to the domain identity, rejecting missing keys. */
-export function mapGooglePayload(
-  payload: GoogleIdTokenPayload | undefined,
-): GoogleIdentity {
+export function mapGooglePayload(payload: GoogleIdTokenPayload | undefined): GoogleIdentity {
   if (!payload?.sub || !payload.email) {
     throw new AppError(401, 'AUTH_INVALID', INVALID_TOKEN_MESSAGE);
   }

@@ -1,21 +1,23 @@
-import type { Role } from '../middleware/require-role.js';
-
 /**
- * Identity claims an actor carries once authentication lands.
- * Extension point only — nothing populates this in the scaffold.
+ * Verified Google identity, mapped from a Google Identity Services `id_token`.
+ * This is the only identity source for a new session; tenant and role are
+ * decided later by provisioning.
  */
-export interface ActorClaims {
-  /** Google subject identifier. */
-  subject: string;
+export interface GoogleIdentity {
+  /** Google subject identifier — the stable identity key. */
+  googleId: string;
   email: string;
-  tenantId: string;
-  role: Role;
+  emailVerified: boolean;
+  name: string;
+  givenName?: string;
+  familyName?: string;
+  avatarUrl?: string;
 }
 
 /**
- * Seam for verifying a Google ID token into `ActorClaims`.
- * Interface only — the real verification flow is out of scope for this slice.
+ * Seam for verifying a Google ID token into a `GoogleIdentity`.
+ * Tests inject a stub; nothing in the suite may call Google.
  */
 export interface GoogleTokenVerifier {
-  verify(idToken: string): Promise<ActorClaims>;
+  verify(idToken: string): Promise<GoogleIdentity>;
 }

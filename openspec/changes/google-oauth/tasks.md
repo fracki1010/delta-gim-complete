@@ -49,13 +49,13 @@ Verify: backend suite with `mongodb-memory-server`. Rollback: revert; scaffold s
 Start: static stub. Finish: live Google login, guards, refresh, logout.
 Verify: frontend tests + build. Rollback: revert; static provider back.
 
-- [ ] 3.1 Extend `features/auth/types.ts` (`super_admin`, `email`, `avatarUrl`, `tenantId`, `status`); add `features/auth/roles.ts`.
-- [ ] 3.2 Rewrite `features/auth/{api.ts,context.tsx}`: `/auth/me` bootstrap, `isLoading`, `login`, `logout`, `initialUser` seam.
-- [ ] 3.3 Update `lib/api-client.ts`: `credentials:'include'`, CSRF header, single-flight refresh+retry on `401`, `auth:expired`.
-- [ ] 3.4 Rework `LoginPage.tsx` with `GoogleLogin`, role redirect, pending message.
-- [ ] 3.5 Add `components/auth/{RequireAuth,RequireGuest,UserMenu}.tsx`; extend `RequireRole`.
-- [ ] 3.6 Wrap router in `GoogleOAuthProvider`; logout in both layouts; update `vite-env.d.ts`, `.env.example`.
-- [ ] 3.7 Tests: bootstrap 200/401/loading, guards, pending, CSRF, refresh retry, logout.
+- [x] 3.1 Extend `features/auth/types.ts` (`super_admin`, `email`, `avatarUrl`, `tenantId`, `status`); add `features/auth/roles.ts`.
+- [x] 3.2 Rewrite `features/auth/{api.ts,context.tsx}`: `/auth/me` bootstrap, `isLoading`, `login`, `logout`, `initialUser` seam.
+- [x] 3.3 Update `lib/api-client.ts`: `credentials:'include'`, CSRF header, single-flight refresh+retry on `401`, `auth:expired`.
+- [x] 3.4 Rework `LoginPage.tsx` with `GoogleLogin`, role redirect, pending message.
+- [x] 3.5 Add `components/auth/{RequireAuth,RequireGuest,UserMenu}.tsx`; extend `RequireRole`.
+- [x] 3.6 Wrap router in `GoogleOAuthProvider`; logout in both layouts; update `vite-env.d.ts`, `.env.example`.
+- [x] 3.7 Tests: bootstrap 200/401/loading, guards, pending, CSRF, refresh retry, logout.
 
 ## Notes
 

@@ -168,3 +168,94 @@ Source + tests ≈ 1,240 changed lines (`package-lock.json` adds ~290 generated 
 ## Review Budget
 
 `git diff feat/google-oauth-1-session-core...HEAD`: 1,357 insertions / 20 deletions across 18 files. Source ≈ 913 lines, integration tests ≈ 424 lines. The slice exceeds the 800-line guideline because tasks 2.1–2.9 span five middleware pieces, two feature modules, provisioning, rotation, and app wiring. No extra unit-test variants were added; the test suite is one focused integration file. If reviewer load matters, the invitation module (`modules/invitations/`, ~217 lines) can be reviewed independently inside the same work unit.
+
+---
+
+# Apply Progress: Google OAuth — Slice 3 (Frontend Auth)
+
+## Delivery
+
+- **Change**: `google-oauth`
+- **Slice**: PR3 — frontend auth (session bootstrap, Google login, guards, refresh, logout, tests)
+- **Branch**: `feat/google-oauth-3-frontend-auth`
+- **Base**: `feat/google-oauth-2-http-auth`
+- **Chain strategy**: `stacked-to-main` (force-chained); final slice of the chain
+- **Mode**: Standard (Strict TDD disabled — tests additive)
+- **Remote**: none — commits are local only. No push, no PR opened.
+
+## Commits
+
+| Commit | Message |
+|--------|---------|
+| `12593b0` | `feat(frontend): send credentialed CSRF-aware requests with refresh retry` |
+| `b336262` | `feat(frontend): bootstrap auth state from the current identity endpoint` |
+| `d2e0813` | `feat(frontend): add auth route guards with super admin bypass` |
+| `f981f32` | `feat(frontend): add Google login page with role redirect` |
+| `0358cf2` | `feat(frontend): add logout menu to authenticated layouts` |
+| `8a2b63e` | `feat(frontend): wire Google OAuth provider and guarded routes` |
+
+## Completed Tasks
+
+- [x] 3.1 `features/auth/types.ts` now mirrors the backend `AuthUser` (`id`, `email`, `displayName`, `avatarUrl`, `roles`, `tenantId`, `status`) with the five-role vocabulary. `features/auth/roles.ts` adds role order, `highestRole`, `hasAnyRole` (`super_admin` bypass), and `homePathForRoles`.
+- [x] 3.2 `features/auth/api.ts` maps `{ user }` envelopes for `/auth/me`, `/auth/google`, and `/auth/logout`. `AuthProvider` bootstraps `/auth/me` (401 → guest), exposes `isLoading`, `login(credential)`, `logout()`, and listens for `auth:expired`. `initialUser` is the test seam: present (even `null`) skips bootstrap, omitted bootstraps.
+- [x] 3.3 `lib/api-client.ts` sends `credentials: 'include'`, attaches `X-CSRF-Token` from the readable `csrf_token` cookie on `POST/PUT/PATCH/DELETE`, performs one single-flight `POST /auth/refresh` + single retry on `401`, and emits `auth:expired` (throwing `AUTH_EXPIRED`) when refresh fails. Auth endpoints never enter the retry loop.
+- [x] 3.4 `LoginPage` renders `GoogleLogin` (`continue_with`, `filled_black`, `pill`), exchanges the credential, redirects to the role home (or the guard's `from`), and shows distinct messages for `ACCOUNT_PENDING`, `ACCOUNT_DISABLED`, and generic failures. Without `VITE_GOOGLE_CLIENT_ID` it shows a configuration warning instead of the button.
+- [x] 3.5 Added `components/auth/{RequireAuth,RequireGuest,UserMenu}.tsx` plus shared `AuthLoading`. `RequireRole` now defers while loading, redirects guests to `/login`, and lets `super_admin` satisfy any tenant role gate.
+- [x] 3.6 `providers.tsx` wraps the router in `GoogleOAuthProvider`; `router.tsx` guards `member`/`staff` with `RequireAuth` + `RequireRole` and login with `RequireGuest`; both authenticated layouts expose `UserMenu`; `vite-env.d.ts` and `.env.example` document `VITE_GOOGLE_CLIENT_ID`.
+- [x] 3.7 Added `api-auth`, `auth-context`, `auth-guards`, `login-page`, and `user-menu` suites covering bootstrap 200/401/loading, CSRF header, single-flight refresh + retry, `auth:expired`, login redirect, pending message, guard redirects, super-admin bypass, and logout.
+
+## Files Changed
+
+| File | Action | What Was Done |
+|------|--------|---------------|
+| `src/lib/api-client.ts` | Modified | Credentials, CSRF header, single-flight refresh/retry, `auth:expired` |
+| `src/features/auth/types.ts` | Modified | Full backend `AuthUser` shape + context contract |
+| `src/features/auth/roles.ts` | Created | Role order, bypass, role homes, labels |
+| `src/features/auth/api.ts` | Modified | `{ user }` envelope mapping; login/logout calls |
+| `src/features/auth/context.tsx` | Modified | `/auth/me` bootstrap, loading, login/logout, expiry listener |
+| `src/features/auth/pages/LoginPage.tsx` | Modified | GIS `GoogleLogin`, role redirect, pending/disabled messages |
+| `src/components/auth/AuthLoading.tsx` | Created | Shared deferred guard loader |
+| `src/components/auth/RequireAuth.tsx` | Created | Authenticated route gate |
+| `src/components/auth/RequireGuest.tsx` | Created | Guest-only gate with role-home redirect |
+| `src/components/auth/RequireRole.tsx` | Modified | Loading, guest redirect, `super_admin` bypass |
+| `src/components/auth/UserMenu.tsx` | Created | Avatar menu with logout |
+| `src/app/providers.tsx` | Modified | `GoogleOAuthProvider` around auth + router |
+| `src/app/router.tsx` | Modified | Guarded login/member/staff branches |
+| `src/layouts/{Member,Staff}Layout.tsx` | Modified | Header row with `UserMenu` |
+| `src/vite-env.d.ts`, `.env.example` | Modified | `VITE_GOOGLE_CLIENT_ID` contract |
+| `package.json`, `package-lock.json` | Modified | Added `@react-oauth/google@^0.13.5` |
+| `tests/*.test.{ts,tsx}` | Created/Modified | Auth API, provider, guards, login, logout |
+
+## Verification
+
+| Command | Result |
+|---------|--------|
+| `npm test -w delta-gim-front-end` | 9 files, 42 tests passed |
+| `npm run typecheck -w delta-gim-front-end` | clean |
+| `npm run lint -w delta-gim-front-end` | clean |
+| `npx prettier --check` on frontend sources/tests | clean |
+| `npm run build -w delta-gim-front-end` | built (Vite warns >500 kB chunk) |
+
+## Deviations from Design
+
+1. **`initialUser` seam semantics**: presence of the prop — including `null` — skips the bootstrap; omitting it triggers `/auth/me`. This keeps existing tests deterministic while the real app always bootstraps.
+2. **`AuthLoading` extracted**: the shared loader is a separate small component rather than duplicated inside each guard; it is within the auth component scope and not a new capability.
+3. **Guard layering**: protected branches use `RequireAuth` → `RequireRole`; `RequireRole` still handles loading and guest redirects when used alone. Guest redirects now target `/login` (previously `/`), matching the updated frontend-shell spec.
+4. **Login disabled without a Client ID**: the page hides `GoogleLogin` and shows a configuration warning instead of rendering a broken GIS button. No real client ID is committed; `.env.example` holds a placeholder only.
+5. **Refresh on `/auth/me`**: bootstrap still refreshes an expired access cookie once before falling back to guest, satisfying both the bootstrap-401 and refresh-on-401 scenarios.
+
+## Security Notes
+
+- Auth state comes exclusively from `GET /auth/me`; the client never reads or stores session tokens. Only the readable `csrf_token` cookie is read, for the double-submit header.
+- `auth:expired` clears local user state after a failed refresh so stale UI cannot outlive the session.
+- Login/logout/refresh are excluded from the refresh-retry loop; logout clears local state even if the request fails.
+- `VITE_GOOGLE_CLIENT_ID` is the only Google value in the bundle; no client secret exists on the frontend.
+
+## Review Budget
+
+`git diff feat/google-oauth-2-http-auth...HEAD`: 1,244 insertions / 62 deletions across 26 files (1,306 changed lines). Frontend tests are 563 lines; implementation and config are ~681 insertions (including 12 lockfile lines). The slice exceeds the 800-line guideline because it delivers the complete auth UI work unit — provider, API client, three guards, login, logout, and their focused suites. If reviewer load matters, the API client + its test (~250 lines) and the guard layer (~250 lines) review cleanly as separate commits inside the same slice.
+
+## Remaining
+
+- No remaining tasks in `tasks.md`; chain is complete.
+- Verify phase: run frontend + backend suites and confirm the full `google-oauth` change against specs.

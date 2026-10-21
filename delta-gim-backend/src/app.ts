@@ -13,6 +13,9 @@ import { errorHandler } from './middleware/error-handler.js';
 import { notFound } from './middleware/not-found.js';
 import { requestContext } from './middleware/request-context.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { createActivityController } from './modules/activities/activity.controller.js';
+import { createActivityRouter } from './modules/activities/activity.routes.js';
+import { createActivityService } from './modules/activities/activity.service.js';
 import { createAuthController } from './modules/auth/auth.controller.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
@@ -56,6 +59,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const authenticate = createAuthenticate(tokens);
 
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
+  const activityController = createActivityController(createActivityService());
   const invitationController = createInvitationController(createInvitationService());
 
   app.disable('x-powered-by');
@@ -75,6 +79,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const apiBase = options.apiBasePath ?? env.API_BASE_PATH;
   const api = Router();
   api.use('/auth', createAuthRouter(authController, authenticate));
+  api.use('/activities', createActivityRouter(activityController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.

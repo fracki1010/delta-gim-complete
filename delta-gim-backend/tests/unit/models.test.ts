@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ActivityModel } from '../../src/models/activity.js';
 import { InvitationModel } from '../../src/models/invitation.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
+import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
 
 type SchemaIndex = [Record<string, number>, Record<string, unknown>];
@@ -85,6 +86,49 @@ describe('Activity model', () => {
     });
 
     expect(activity.isActive).toBe(true);
+  });
+});
+
+describe('ScheduledSession model', () => {
+  it('declares agenda, status, activity, and coach indexes', () => {
+    expect(findIndex(ScheduledSessionModel.schema, { tenantId: 1, startAt: 1 })).toBeDefined();
+    expect(
+      findIndex(ScheduledSessionModel.schema, { tenantId: 1, status: 1, startAt: 1 }),
+    ).toBeDefined();
+    expect(
+      findIndex(ScheduledSessionModel.schema, { tenantId: 1, activityId: 1, startAt: 1 }),
+    ).toBeDefined();
+    expect(
+      findIndex(ScheduledSessionModel.schema, { tenantId: 1, coachId: 1, startAt: 1 }),
+    ).toBeDefined();
+  });
+
+  it('makes the occurrence tuple unique so generation can never duplicate a slot', () => {
+    const index = findIndex(ScheduledSessionModel.schema, {
+      tenantId: 1,
+      activityId: 1,
+      coachId: 1,
+      startAt: 1,
+    });
+
+    expect(index?.[1]).toMatchObject({ unique: true });
+  });
+
+  it('stores occurrences in the sessions collection with safe defaults', () => {
+    const session = new ScheduledSessionModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      activityId: '64b7f0c2f1a2b3c4d5e6f702',
+      startAt: new Date('2026-01-05T12:00:00.000Z'),
+      endAt: new Date('2026-01-05T13:00:00.000Z'),
+      timezone: 'America/New_York',
+      capacity: 12,
+    });
+
+    expect(ScheduledSessionModel.collection.name).toBe('sessions');
+    expect(session.coachId).toBeNull();
+    expect(session.bookedCount).toBe(0);
+    expect(session.status).toBe('scheduled');
+    expect(session.source).toBe('manual');
   });
 });
 

@@ -1,27 +1,77 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 
+import type { CookieConfig } from './auth/cookies.js';
+import { createGoogleTokenVerifier } from './auth/google-verifier.js';
+import type { GoogleTokenVerifier } from './auth/google-token-verifier.js';
+import { createTokenService, parseDuration } from './auth/tokens.js';
 import { env } from './config/env.js';
+import { createAuthenticate } from './middleware/authenticate.js';
+import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFound } from './middleware/not-found.js';
 import { requestContext } from './middleware/request-context.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { createAuthController } from './modules/auth/auth.controller.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createAuthService } from './modules/auth/auth.service.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { createInvitationController } from './modules/invitations/invitation.controller.js';
+import { createInvitationRouter } from './modules/invitations/invitation.routes.js';
+import { createInvitationService } from './modules/invitations/invitation.service.js';
+
+export interface BuildAppOptions {
+  /** Injected Google verifier. Tests always stub this so no request reaches Google. */
+  verifier?: GoogleTokenVerifier;
+}
+
+/** Session cookie and token lifetimes derived from the validated environment. */
+function sessionConfig(): CookieConfig {
+  return {
+    secure: env.COOKIE_SECURE,
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
+    accessTtlMs: parseDuration(env.ACCESS_TOKEN_TTL),
+    refreshTtlMs: parseDuration(env.REFRESH_TOKEN_TTL),
+  };
+}
 
 /**
  * Build the Express app. Kept side-effect free (no `listen`, no DB connect) so
  * tests can drive it directly with Supertest.
  */
-export function buildApp(): Express {
+export function buildApp(options: BuildAppOptions = {}): Express {
   const app = express();
+  const cookies = sessionConfig();
+  const tokens = createTokenService({
+    accessSecret: env.JWT_ACCESS_SECRET,
+    refreshSecret: env.JWT_REFRESH_SECRET,
+    accessTtlMs: cookies.accessTtlMs,
+    refreshTtlMs: cookies.refreshTtlMs,
+  });
+  const verifier = options.verifier ?? createGoogleTokenVerifier(env.GOOGLE_CLIENT_ID);
+  const authenticate = createAuthenticate(tokens);
+
+  const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
+  const invitationController = createInvitationController(createInvitationService());
 
   app.disable('x-powered-by');
   app.use(requestLogger);
-  app.use(cors({ origin: env.CORS_ORIGIN }));
+  app.use(
+    cors({
+      origin: env.CORS_ORIGIN,
+      credentials: true,
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+    }),
+  );
+  app.use(cookieParser());
   app.use(express.json());
   app.use(requestContext);
+  app.use(csrfProtection);
 
   app.use('/health', healthRouter);
+  app.use('/auth', createAuthRouter(authController, authenticate));
+  app.use('/invitations', createInvitationRouter(invitationController, authenticate));
 
   app.use(notFound);
   app.use(errorHandler);

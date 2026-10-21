@@ -66,3 +66,20 @@ export function csrfCookieOptions(config: CookieConfig): CookieOptions {
     httpOnly: false,
   });
 }
+
+/**
+ * Options for clearing a cookie. Flags must match the ones used when setting it,
+ * otherwise the browser keeps the original cookie.
+ */
+export function clearCookieOptions(
+  config: Pick<CookieConfig, 'secure' | 'domain'>,
+  httpOnly: boolean,
+): CookieOptions {
+  return {
+    httpOnly,
+    secure: config.secure,
+    sameSite: 'lax',
+    path: '/',
+    ...(config.domain ? { domain: config.domain } : {}),
+  };
+}

@@ -1,5 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 import type { RouteObject } from 'react-router';
+import { RequireAuth } from '../components/auth/RequireAuth';
+import { RequireGuest } from '../components/auth/RequireGuest';
 import { RequireRole } from '../components/auth/RequireRole';
 import { PlaceholderPage } from '../components/ui/PlaceholderPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
@@ -24,16 +26,25 @@ export const routes: RouteObject[] = [
               <PlaceholderPage title="delta-gim" description="Public landing placeholder." />
             ),
           },
-          { path: 'login', element: <LoginPage /> },
+          {
+            path: 'login',
+            element: (
+              <RequireGuest>
+                <LoginPage />
+              </RequireGuest>
+            ),
+          },
           { path: 'health', element: <HealthPage /> },
         ],
       },
       {
         path: 'member',
         element: (
-          <RequireRole allow={['member']}>
-            <MemberLayout />
-          </RequireRole>
+          <RequireAuth>
+            <RequireRole allow={['member']}>
+              <MemberLayout />
+            </RequireRole>
+          </RequireAuth>
         ),
         children: [
           {
@@ -45,9 +56,11 @@ export const routes: RouteObject[] = [
       {
         path: 'staff',
         element: (
-          <RequireRole allow={['reception', 'coach', 'admin']}>
-            <StaffLayout />
-          </RequireRole>
+          <RequireAuth>
+            <RequireRole allow={['reception', 'coach', 'admin']}>
+              <StaffLayout />
+            </RequireRole>
+          </RequireAuth>
         ),
         children: [
           {

@@ -14,7 +14,7 @@ function renderAt(path: string) {
   return render(
     <ThemeProvider theme={theme} defaultMode="dark">
       <QueryClientProvider client={createQueryClient()}>
-        <AuthProvider>
+        <AuthProvider initialUser={null}>
           <RouterProvider router={router} />
         </AuthProvider>
       </QueryClientProvider>

@@ -93,6 +93,72 @@ describe('parseEnv', () => {
   });
 });
 
+describe('API_BASE_PATH', () => {
+  it('defaults to /api when the key is absent', () => {
+    expect(parseEnv(validSource).API_BASE_PATH).toBe('/api');
+  });
+
+  it('keeps an absolute prefix without a trailing slash', () => {
+    expect(parseEnv({ ...validSource, API_BASE_PATH: '/v1' }).API_BASE_PATH).toBe('/v1');
+  });
+
+  it('normalizes the empty string and "/" to an empty prefix', () => {
+    expect(parseEnv({ ...validSource, API_BASE_PATH: '' }).API_BASE_PATH).toBe('');
+    expect(parseEnv({ ...validSource, API_BASE_PATH: '/' }).API_BASE_PATH).toBe('');
+  });
+
+  it('rejects relative, trailing-slash, query, and hash values', () => {
+    for (const API_BASE_PATH of ['api', '/api/', '/api?x=1', '/api#frag']) {
+      try {
+        parseEnv({ ...validSource, API_BASE_PATH });
+        throw new Error(`expected ${API_BASE_PATH} to be rejected`);
+      } catch (error) {
+        expect(error).toBeInstanceOf(EnvValidationError);
+        expect((error as EnvValidationError).issues.join('\n')).toContain('API_BASE_PATH');
+      }
+    }
+  });
+});
+
+describe('production strictness', () => {
+  const productionSource = {
+    ...validSource,
+    NODE_ENV: 'production',
+    CORS_ORIGIN: 'https://delta-gim.web.app',
+    COOKIE_SECURE: 'true',
+  } satisfies NodeJS.ProcessEnv;
+
+  it('boots with a secure cookie and a concrete origin', () => {
+    expect(parseEnv(productionSource).NODE_ENV).toBe('production');
+  });
+
+  it('rejects COOKIE_SECURE=false and names the key', () => {
+    try {
+      parseEnv({ ...productionSource, COOKIE_SECURE: 'false' });
+      throw new Error('expected production config to be rejected');
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      expect((error as EnvValidationError).issues.join('\n')).toContain('COOKIE_SECURE');
+    }
+  });
+
+  it('rejects a wildcard CORS origin and names the key', () => {
+    try {
+      parseEnv({ ...productionSource, CORS_ORIGIN: '*' });
+      throw new Error('expected production config to be rejected');
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      expect((error as EnvValidationError).issues.join('\n')).toContain('CORS_ORIGIN');
+    }
+  });
+
+  it('does not apply production rules to other environments', () => {
+    expect(parseEnv({ ...validSource, COOKIE_SECURE: 'false', CORS_ORIGIN: '*' }).NODE_ENV).toBe(
+      'test',
+    );
+  });
+});
+
 describe('loadEnv', () => {
   it('exits non-zero and names the offending key when config is invalid', () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => {

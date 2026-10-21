@@ -10,9 +10,13 @@ async function start(): Promise<void> {
   await connect(env.MONGODB_URI);
 
   const app = buildApp();
-  const server: Server = app.listen(env.PORT, () => {
+  // Bind every interface so the platform router can reach the container.
+  const server: Server = app.listen(env.PORT, '0.0.0.0', () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Server listening');
   });
+
+  // Cloud Run allows a bounded grace period; never let a hung socket exceed it.
+  const FORCED_EXIT_MS = 10_000;
 
   let shuttingDown = false;
   const shutdown = (signal: NodeJS.Signals): void => {
@@ -20,7 +24,14 @@ async function start(): Promise<void> {
     shuttingDown = true;
     logger.info({ signal }, 'Shutting down');
 
+    const forceExit = setTimeout(() => {
+      logger.error({ signal }, 'Forced shutdown after grace period');
+      process.exit(1);
+    }, FORCED_EXIT_MS);
+    forceExit.unref();
+
     server.close(async () => {
+      clearTimeout(forceExit);
       try {
         await disconnect();
         process.exit(0);

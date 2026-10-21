@@ -1,6 +1,6 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { Router, type Express } from 'express';
 
 import type { CookieConfig } from './auth/cookies.js';
 import { createGoogleTokenVerifier } from './auth/google-verifier.js';
@@ -16,6 +16,7 @@ import { requestLogger } from './middleware/request-logger.js';
 import { createAuthController } from './modules/auth/auth.controller.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { getReady } from './modules/health/health.controller.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { createInvitationController } from './modules/invitations/invitation.controller.js';
 import { createInvitationRouter } from './modules/invitations/invitation.routes.js';
@@ -24,6 +25,8 @@ import { createInvitationService } from './modules/invitations/invitation.servic
 export interface BuildAppOptions {
   /** Injected Google verifier. Tests always stub this so no request reaches Google. */
   verifier?: GoogleTokenVerifier;
+  /** Override the feature-router prefix; defaults to `env.API_BASE_PATH`. */
+  apiBasePath?: string;
 }
 
 /** Session cookie and token lifetimes derived from the validated environment. */
@@ -69,9 +72,17 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   app.use(requestContext);
   app.use(csrfProtection);
 
+  const apiBase = options.apiBasePath ?? env.API_BASE_PATH;
+  const api = Router();
+  api.use('/auth', createAuthRouter(authController, authenticate));
+  api.use('/invitations', createInvitationRouter(invitationController, authenticate));
+
+  // Exactly one feature mount; an empty prefix serves proxy-stripped paths.
+  app.use(apiBase === '' ? '/' : apiBase, api);
+
+  // Probes live outside the prefix so platform checks never depend on it.
   app.use('/health', healthRouter);
-  app.use('/auth', createAuthRouter(authController, authenticate));
-  app.use('/invitations', createInvitationRouter(invitationController, authenticate));
+  app.get('/ready', getReady);
 
   app.use(notFound);
   app.use(errorHandler);

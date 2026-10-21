@@ -14,3 +14,16 @@ export const getHealth: RequestHandler = (_req, res) => {
     timestamp: new Date().toISOString(),
   });
 };
+
+/**
+ * `GET /ready` — readiness probe. Unlike `/health` it fails the request (503)
+ * so the platform stops routing traffic while a dependency is unavailable.
+ */
+export const getReady: RequestHandler = (_req, res) => {
+  const databaseReady = isDatabaseReady();
+  res.status(databaseReady ? 200 : 503).json({
+    status: databaseReady ? 'ready' : 'not_ready',
+    database: connectionState(),
+    timestamp: new Date().toISOString(),
+  });
+};

@@ -4,6 +4,8 @@ process.env.LOG_LEVEL = 'silent';
 process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/delta-gim-test';
 process.env.PORT ??= '4000';
 process.env.CORS_ORIGIN ??= 'http://localhost:5173';
+// Legacy suites exercise root paths; the prefix contract has its own suite.
+process.env.API_BASE_PATH ??= '';
 
 // Auth configuration. Secrets are test-only, deterministic, and >= 32 chars.
 process.env.GOOGLE_CLIENT_ID ??= 'test-google-client-id.apps.googleusercontent.com';

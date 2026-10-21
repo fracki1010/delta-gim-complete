@@ -15,40 +15,84 @@ const secret = z
   .min(MIN_SECRET_LENGTH, `must be at least ${MIN_SECRET_LENGTH} characters`);
 
 /**
+ * Base path for every feature router. Empty string and `/` normalize to an
+ * empty prefix; anything else must be absolute with no trailing slash.
+ */
+const apiBasePath = z
+  .string()
+  .trim()
+  .default('/api')
+  .transform((value, ctx) => {
+    if (value === '' || value === '/') return '';
+    if (!value.startsWith('/') || value.endsWith('/') || /[?#]/.test(value)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'must start with "/", have no trailing slash, and contain no query or hash',
+      });
+      return z.NEVER;
+    }
+    return value;
+  });
+
+/**
  * Environment contract. Every key is required: a missing or mistyped value must
  * stop the process before the server listens.
  */
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']),
-  PORT: z.coerce.number().int().positive(),
-  MONGODB_URI: z.string().min(1),
-  CORS_ORIGIN: z.string().min(1),
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']),
+    PORT: z.coerce.number().int().positive(),
+    MONGODB_URI: z.string().min(1),
+    CORS_ORIGIN: z.string().min(1),
 
-  // Google Identity Services. Only the public client id is used server-side.
-  GOOGLE_CLIENT_ID: z.string().min(1),
+    // Prefix shared by every feature router; probes stay at the server root.
+    API_BASE_PATH: apiBasePath,
 
-  // Session signing secrets (never logged, never committed).
-  JWT_ACCESS_SECRET: secret,
-  JWT_REFRESH_SECRET: secret,
-  CSRF_SECRET: secret,
+    // Google Identity Services. Only the public client id is used server-side.
+    GOOGLE_CLIENT_ID: z.string().min(1),
 
-  // Token lifetimes, parsed by `parseDuration` at composition time.
-  ACCESS_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),
-  REFRESH_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),
+    // Session signing secrets (never logged, never committed).
+    JWT_ACCESS_SECRET: secret,
+    JWT_REFRESH_SECRET: secret,
+    CSRF_SECRET: secret,
 
-  // Cookies are Secure everywhere except local development over http.
-  COOKIE_SECURE: z.enum(['true', 'false']).transform((value) => value === 'true'),
-  COOKIE_DOMAIN: z.string().min(1).optional(),
+    // Token lifetimes, parsed by `parseDuration` at composition time.
+    ACCESS_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),
+    REFRESH_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),
 
-  // Bootstrap super admins: comma-separated, case-insensitive emails.
-  SUPER_ADMIN_EMAILS: z.string().transform((value) =>
-    value
-      .split(',')
-      .map((email) => email.trim().toLowerCase())
-      .filter((email) => email.length > 0),
-  ),
-  SUPER_ADMIN_DEFAULT_TENANT_ID: z.string().min(1).optional(),
-});
+    // Cookies are Secure everywhere except local development over http.
+    COOKIE_SECURE: z.enum(['true', 'false']).transform((value) => value === 'true'),
+    COOKIE_DOMAIN: z.string().min(1).optional(),
+
+    // Bootstrap super admins: comma-separated, case-insensitive emails.
+    SUPER_ADMIN_EMAILS: z.string().transform((value) =>
+      value
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter((email) => email.length > 0),
+    ),
+    SUPER_ADMIN_DEFAULT_TENANT_ID: z.string().min(1).optional(),
+  })
+  // Well-typed but insecure production configurations must fail fast.
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV !== 'production') return;
+
+    if (value.COOKIE_SECURE !== true) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'must be "true" in production',
+      });
+    }
+
+    if (value.CORS_ORIGIN.includes('*')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CORS_ORIGIN'],
+        message: 'must be a concrete origin in production, not a wildcard',
+      });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

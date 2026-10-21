@@ -4,9 +4,12 @@ import { AppError } from '../../errors/app-error.js';
 import { ActivityModel } from '../../models/activity.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
+import { generateOccurrences } from './recurrence.js';
 import {
   toSessionView,
   type CreateSessionBody,
+  type GenerateSessionsBody,
+  type GenerationResult,
   type ListSessionsQuery,
   type SessionView,
   type UpdateSessionBody,
@@ -20,6 +23,7 @@ export interface SessionService {
   list(tenantId: string, query: ListSessionsQuery): Promise<SessionView[]>;
   get(tenantId: string, id: string): Promise<SessionView>;
   create(tenantId: string, input: CreateSessionBody): Promise<SessionView>;
+  generate(tenantId: string, input: GenerateSessionsBody): Promise<GenerationResult>;
   update(tenantId: string, id: string, input: UpdateSessionBody): Promise<SessionView>;
   remove(tenantId: string, id: string, reason?: string): Promise<void>;
 }
@@ -34,6 +38,22 @@ function isDuplicateKeyError(error: unknown): boolean {
     error !== null &&
     'code' in error &&
     (error as { code?: number }).code === 11000
+  );
+}
+
+/**
+ * A concurrent generation may race the unique index. Unordered bulk writes
+ * report only the duplicate slots as write errors; every other error must
+ * surface unchanged.
+ */
+function isBulkDuplicateKeyError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+
+  const writeErrors = (error as { writeErrors?: { code?: number }[] }).writeErrors;
+  return (
+    Array.isArray(writeErrors) &&
+    writeErrors.length > 0 &&
+    writeErrors.every((writeError) => writeError.code === 11000)
   );
 }
 
@@ -153,6 +173,98 @@ export function createSessionService(): SessionService {
       }
     },
 
+    async generate(tenantId, input) {
+      const tenant = new Types.ObjectId(tenantId);
+      const activity = await loadActiveActivity(tenant, input.activityId);
+      await assertCoach(tenant, input.coachId);
+
+      const durationMinutes = input.durationMinutes ?? activity.durationMinutes;
+      const capacity = input.capacity ?? activity.defaultCapacity;
+      const coachId = input.coachId ? new Types.ObjectId(input.coachId) : null;
+
+      // The generator owns the 112-day guard and throws RANGE_TOO_LARGE.
+      const occurrences = generateOccurrences({
+        weekdays: input.weekdays,
+        startTime: input.startTime,
+        timezone: input.timezone,
+        from: input.from,
+        to: input.to,
+        ...(input.exceptions !== undefined ? { exceptions: input.exceptions } : {}),
+        durationMinutes,
+      });
+
+      let created = 0;
+
+      if (occurrences.length > 0) {
+        const now = new Date();
+        const generationKeyBase = `${input.activityId}:${input.startTime}:${input.timezone}`;
+
+        const operations = occurrences.map((occurrence) => ({
+          updateOne: {
+            filter: {
+              tenantId: tenant,
+              activityId: activity._id,
+              coachId,
+              startAt: occurrence.startAt,
+            },
+            update: {
+              $setOnInsert: {
+                tenantId: tenant,
+                activityId: activity._id,
+                coachId,
+                startAt: occurrence.startAt,
+                endAt: occurrence.endAt,
+                timezone: input.timezone,
+                capacity,
+                bookedCount: 0,
+                status: 'scheduled',
+                source: 'generated',
+                generationKey: `${generationKeyBase}:${occurrence.localDate}`,
+                createdAt: now,
+                updatedAt: now,
+                ...(input.location !== undefined ? { location: input.location } : {}),
+                ...(input.zone !== undefined ? { zone: input.zone } : {}),
+              },
+            },
+            upsert: true,
+          },
+        }));
+
+        try {
+          // `timestamps: false` keeps `$setOnInsert` pure: a re-run never touches
+          // an existing (or cancelled) occurrence.
+          const result = await ScheduledSessionModel.bulkWrite(operations, {
+            ordered: false,
+            timestamps: false,
+          });
+          created = result.upsertedCount ?? 0;
+        } catch (error) {
+          if (!isBulkDuplicateKeyError(error)) throw error;
+          created =
+            (error as { result?: { upsertedCount?: number } }).result?.upsertedCount ?? 0;
+        }
+      }
+
+      const startAts = occurrences.map((occurrence) => occurrence.startAt);
+      const sessions =
+        startAts.length === 0
+          ? []
+          : await ScheduledSessionModel.find({
+              tenantId: tenant,
+              activityId: activity._id,
+              coachId,
+              startAt: { $in: startAts },
+            })
+              .sort({ startAt: 1 })
+              .lean();
+
+      return {
+        created,
+        skipped: occurrences.length - created,
+        sessions: sessions.map((session) => toSessionView(session)),
+      };
+    },
+
     async update(tenantId, id, input) {
       const tenant = new Types.ObjectId(tenantId);
       const sessionId = new Types.ObjectId(id);
@@ -166,13 +278,14 @@ export function createSessionService(): SessionService {
 
       const set: Record<string, unknown> = {};
 
-      if (input.startAt !== undefined) {
-        // Keep the original wall-clock duration when the start instant moves.
+      if (input.startAt !== undefined || input.timezone !== undefined) {
+        // Keep the stored duration and recompute the instant on time/zone edits.
         const durationMs = existing.endAt.getTime() - existing.startAt.getTime();
-        set.startAt = input.startAt;
-        set.endAt = new Date(input.startAt.getTime() + durationMs);
+        const nextStart = input.startAt ?? existing.startAt;
+        if (input.startAt !== undefined) set.startAt = input.startAt;
+        if (input.timezone !== undefined) set.timezone = input.timezone;
+        set.endAt = new Date(nextStart.getTime() + durationMs);
       }
-      if (input.timezone !== undefined) set.timezone = input.timezone;
       if (input.location !== undefined) set.location = input.location;
       if (input.zone !== undefined) set.zone = input.zone;
       if (input.capacity !== undefined) set.capacity = input.capacity;

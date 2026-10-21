@@ -4,6 +4,7 @@ import { AppError } from '../../errors/app-error.js';
 import type {
   CancelSessionBody,
   CreateSessionBody,
+  GenerateSessionsBody,
   ListSessionsQuery,
   UpdateSessionBody,
 } from './sessions.schemas.js';
@@ -13,6 +14,7 @@ export interface SessionController {
   list: RequestHandler;
   get: RequestHandler;
   create: RequestHandler;
+  generate: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
 }
@@ -48,6 +50,14 @@ export function createSessionController(service: SessionService): SessionControl
         req.validated.body as CreateSessionBody,
       );
       res.status(201).json({ session });
+    },
+
+    generate: async (req, res) => {
+      const result = await service.generate(
+        tenantOf(req),
+        req.validated.body as GenerateSessionsBody,
+      );
+      res.status(200).json(result);
     },
 
     update: async (req, res) => {

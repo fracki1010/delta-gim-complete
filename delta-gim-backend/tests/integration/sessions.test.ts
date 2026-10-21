@@ -126,6 +126,10 @@ function createSessionRequest(session: TestSession, body: Record<string, unknown
   return request(app).post('/api/sessions').set(writeHeaders(session)).send(body);
 }
 
+function generateRequest(session: TestSession, body: Record<string, unknown>) {
+  return request(app).post('/api/sessions/generate').set(writeHeaders(session)).send(body);
+}
+
 const BASE_SESSION = {
   startAt: '2026-01-05T12:00:00.000Z',
   timezone: 'America/New_York',
@@ -229,6 +233,112 @@ describe('POST /api/sessions', () => {
 
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('SESSION_CONFLICT');
+  });
+});
+
+describe('POST /api/sessions/generate', () => {
+  const GRID = {
+    weekdays: [1, 3, 5],
+    startTime: '07:00',
+    timezone: 'America/New_York',
+    from: '2026-01-05',
+    to: '2026-02-01',
+  } as const;
+
+  it('materializes one generated session per matching weekday', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const response = await generateRequest(adminA, { ...GRID, activityId });
+
+    expect(response.status).toBe(200);
+    expect(response.body.created).toBe(12);
+    expect(response.body.skipped).toBe(0);
+    expect(response.body.sessions).toHaveLength(12);
+    expect(response.body.sessions[0]).toMatchObject({
+      startAt: '2026-01-05T12:00:00.000Z',
+      endAt: '2026-01-05T13:00:00.000Z',
+      capacity: 20,
+      bookedCount: 0,
+      source: 'generated',
+      status: 'scheduled',
+    });
+    expect(response.body.sessions[0].generationKey).toBeTruthy();
+    expect(await ScheduledSessionModel.countDocuments({})).toBe(12);
+  });
+
+  it('is idempotent: re-running the same rule creates nothing', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const first = await generateRequest(adminA, { ...GRID, activityId });
+    const second = await generateRequest(adminA, { ...GRID, activityId });
+
+    expect(first.body.created).toBe(12);
+    expect(second.body.created).toBe(0);
+    expect(second.body.skipped).toBe(12);
+    expect(await ScheduledSessionModel.countDocuments({})).toBe(12);
+  });
+
+  it('never revives a cancelled occurrence', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const first = await generateRequest(adminA, { ...GRID, activityId });
+    const cancelledId = first.body.sessions[0].id as string;
+    await request(app).delete(`/api/sessions/${cancelledId}`).set(writeHeaders(adminA));
+
+    const second = await generateRequest(adminA, { ...GRID, activityId });
+
+    expect(second.body.created).toBe(0);
+    expect(second.body.skipped).toBe(12);
+    const stored = await ScheduledSessionModel.findById(cancelledId).lean();
+    expect(stored?.status).toBe('cancelled');
+  });
+
+  it('skips exception dates', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const response = await generateRequest(adminA, {
+      ...GRID,
+      activityId,
+      exceptions: ['2026-01-07'],
+    });
+
+    expect(response.body.created).toBe(11);
+    expect(
+      response.body.sessions.some(
+        (session: { startAt: string }) => session.startAt === '2026-01-07T12:00:00.000Z',
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects a horizon longer than 112 days without persisting', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const response = await generateRequest(adminA, {
+      ...GRID,
+      activityId,
+      from: '2026-01-01',
+      to: '2026-04-23',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('RANGE_TOO_LARGE');
+    expect(await ScheduledSessionModel.countDocuments({})).toBe(0);
+  });
+
+  it('rejects an invalid zone and forbids members', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const invalidZone = await generateRequest(adminA, {
+      ...GRID,
+      activityId,
+      timezone: 'Mars/Olympus',
+    });
+    const forbidden = await generateRequest(memberA, { ...GRID, activityId });
+
+    expect(invalidZone.status).toBe(400);
+    expect(invalidZone.body.error.code).toBe('VALIDATION_ERROR');
+    expect(forbidden.status).toBe(403);
+    expect(await ScheduledSessionModel.countDocuments({})).toBe(0);
   });
 });
 

@@ -7,6 +7,7 @@ import type { SessionController } from './sessions.controller.js';
 import {
   cancelSessionBody,
   createSessionBody,
+  generateSessionsBody,
   listSessionsQuery,
   sessionIdParams,
   updateSessionBody,
@@ -25,6 +26,15 @@ export function createSessionRouter(
   router.use(authenticate, requireTenant);
 
   router.get('/', validate({ query: listSessionsQuery }), controller.list);
+
+  // `/generate` is declared before `/:id` so the literal path always wins.
+  router.post(
+    '/generate',
+    requireRole('admin', 'reception'),
+    validate({ body: generateSessionsBody }),
+    controller.generate,
+  );
+
   router.get('/:id', validate({ params: sessionIdParams }), controller.get);
 
   router.post(

@@ -6,6 +6,7 @@ import type { SessionSource, SessionStatus } from '../../models/scheduled-sessio
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const INSTANT_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -15,6 +16,13 @@ const timezone = z
   .string()
   .trim()
   .refine((value) => IANAZone.isValidZone(value), 'must be a valid IANA timezone');
+
+const startTime = z.string().regex(TIME_PATTERN, 'must be HH:mm');
+
+const dateOnly = z
+  .string()
+  .regex(DATE_ONLY_PATTERN, 'must be YYYY-MM-DD')
+  .refine((value) => DateTime.fromISO(value, { zone: 'utc' }).isValid, 'must be a valid date');
 
 function isInstant(value: string): boolean {
   return INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
@@ -63,6 +71,29 @@ export const createSessionBody = z.object({
 });
 
 export type CreateSessionBody = z.infer<typeof createSessionBody>;
+
+/** Weekly grid to materialize. The 112-day horizon is enforced by the service. */
+export const generateSessionsBody = z
+  .object({
+    activityId: objectId,
+    coachId: objectId.nullable().optional(),
+    weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+    startTime,
+    durationMinutes: z.coerce.number().int().min(1).optional(),
+    capacity: z.coerce.number().int().min(1).optional(),
+    location: z.string().trim().max(200).optional(),
+    zone: z.string().trim().max(100).optional(),
+    timezone,
+    from: dateOnly,
+    to: dateOnly,
+    exceptions: z.array(dateOnly).max(366).optional(),
+  })
+  .refine((value) => value.to >= value.from, {
+    message: '`to` must be on or after `from`',
+    path: ['to'],
+  });
+
+export type GenerateSessionsBody = z.infer<typeof generateSessionsBody>;
 
 /** Partial update: absent keys are never written; `null` clears coach/location/zone. */
 export const updateSessionBody = z
@@ -126,6 +157,13 @@ export interface SessionView {
   updatedAt: string;
 }
 
+/** Result of one idempotent materialization call. */
+export interface GenerationResult {
+  created: number;
+  skipped: number;
+  sessions: SessionView[];
+}
+
 export interface SessionLike {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
@@ -136,8 +174,8 @@ export interface SessionLike {
   timezone: string;
   capacity: number;
   bookedCount: number;
-  location?: string;
-  zone?: string;
+  location?: string | null;
+  zone?: string | null;
   status: SessionStatus;
   cancelledAt?: Date;
   cancellationReason?: string;
@@ -159,8 +197,10 @@ export function toSessionView(session: SessionLike): SessionView {
     capacity: session.capacity,
     bookedCount: session.bookedCount,
     availableSpots: Math.max(session.capacity - session.bookedCount, 0),
-    ...(session.location !== undefined ? { location: session.location } : {}),
-    ...(session.zone !== undefined ? { zone: session.zone } : {}),
+    ...(session.location !== undefined && session.location !== null
+      ? { location: session.location }
+      : {}),
+    ...(session.zone !== undefined && session.zone !== null ? { zone: session.zone } : {}),
     status: session.status,
     ...(session.cancelledAt ? { cancelledAt: session.cancelledAt.toISOString() } : {}),
     ...(session.cancellationReason !== undefined

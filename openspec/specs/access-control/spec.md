@@ -1,6 +1,6 @@
-# Delta for access-control
+# access-control Specification
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Token-Derived Request Context
 
@@ -60,13 +60,14 @@ The backend SHALL enforce route role requirements against the roles in the token
 
 ### Requirement: Tenant Isolation
 
-Tenant-scoped reads and writes MUST be filtered by the token-derived `tenantId`. Actors without a tenant MUST NOT access tenant-scoped data. Authorization failures MUST use `403`; missing or invalid credentials MUST use `401`.
+Tenant-scoped reads and writes MUST be filtered by the token-derived `tenantId`. Actors without a tenant MUST NOT access tenant-scoped data. Tenant role-gate authorization failures MUST use `403`; missing or invalid credentials MUST use `401`; cross-tenant resource access MUST use `404` to avoid resource-existence enumeration across tenants.
 
 #### Scenario: Cross-tenant access blocked
 
 - GIVEN an actor in tenant A
 - WHEN they request a resource belonging to tenant B
-- THEN the response SHALL be `403`
+- THEN the response SHALL be `404`
+- AND the tenant B resource SHALL remain unchanged
 
 #### Scenario: Tenantless actor blocked
 

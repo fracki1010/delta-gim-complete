@@ -1,0 +1,86 @@
+import type { Schema } from 'mongoose';
+import { describe, expect, it } from 'vitest';
+
+import { InvitationModel } from '../../src/models/invitation.js';
+import { RefreshTokenModel } from '../../src/models/refresh-token.js';
+import { UserModel } from '../../src/models/user.js';
+
+type SchemaIndex = [Record<string, number>, Record<string, unknown>];
+
+function indexesOf(schema: Schema): SchemaIndex[] {
+  return schema.indexes() as unknown as SchemaIndex[];
+}
+
+function findIndex(schema: Schema, fields: Record<string, number>): SchemaIndex | undefined {
+  const wanted = JSON.stringify(fields);
+  return indexesOf(schema).find(([key]) => JSON.stringify(key) === wanted);
+}
+
+describe('User model', () => {
+  it('makes the Google subject a unique sparse key', () => {
+    const index = findIndex(UserModel.schema, { googleId: 1 });
+
+    expect(index?.[1]).toMatchObject({ unique: true, sparse: true });
+  });
+
+  it('makes email a unique index', () => {
+    expect(findIndex(UserModel.schema, { email: 1 })?.[1]).toMatchObject({ unique: true });
+  });
+
+  it('declares the tenant/role compound index', () => {
+    expect(findIndex(UserModel.schema, { tenantId: 1, roles: 1 })).toBeDefined();
+  });
+
+  it('defaults new users to pending with no roles', () => {
+    const user = new UserModel({ googleId: 'g-1', email: 'A@Example.com', name: 'A' });
+
+    expect(user.status).toBe('pending');
+    expect(user.roles).toEqual([]);
+    expect(user.email).toBe('a@example.com');
+  });
+});
+
+describe('Invitation model', () => {
+  it('is unique per tenant and email', () => {
+    const index = findIndex(InvitationModel.schema, { tenantId: 1, email: 1 });
+
+    expect(index?.[1]).toMatchObject({ unique: true });
+  });
+
+  it('expires documents through a TTL index', () => {
+    const index = findIndex(InvitationModel.schema, { expiresAt: 1 });
+
+    expect(index?.[1]).toMatchObject({ expireAfterSeconds: 0 });
+  });
+
+  it('defaults to pending and stores email lowercase', () => {
+    const invitation = new InvitationModel({
+      email: 'Coach@Example.com',
+      tenantId: '507f1f77bcf86cd799439011',
+      role: 'coach',
+      expiresAt: new Date(),
+    });
+
+    expect(invitation.status).toBe('pending');
+    expect(invitation.email).toBe('coach@example.com');
+  });
+});
+
+describe('RefreshToken model', () => {
+  it('makes the token hash unique', () => {
+    expect(findIndex(RefreshTokenModel.schema, { tokenHash: 1 })?.[1]).toMatchObject({
+      unique: true,
+    });
+  });
+
+  it('indexes family and user lookups', () => {
+    expect(findIndex(RefreshTokenModel.schema, { familyId: 1 })).toBeDefined();
+    expect(findIndex(RefreshTokenModel.schema, { userId: 1 })).toBeDefined();
+  });
+
+  it('expires documents through a TTL index', () => {
+    expect(findIndex(RefreshTokenModel.schema, { expiresAt: 1 })?.[1]).toMatchObject({
+      expireAfterSeconds: 0,
+    });
+  });
+});

@@ -34,13 +34,13 @@ Strict TDD **off**; tests additive per slice. Capacity-only — no passes/credit
 
 PR 1 → session CRUD, agenda, generation green. Verify defaults, 92/112-day guards, re-run `created:0`, DST, capacity floor. Rollback: revert + drop `sessions`.
 
-- [ ] 2.1 Add `luxon` + pinned `@types/luxon` devDep.
-- [ ] 2.2 `src/models/scheduled-session.ts`: collection `sessions`, `coachId:null`, all indexes incl. unique `{tenantId,activityId,coachId,startAt}`.
-- [ ] 2.3 `recurrence.ts`: weekdays, exceptions, 112-day cap, Luxon zone→UTC, gap-forward/overlap-earlier.
-- [ ] 2.4 `sessions.schemas.ts` + `sessions.service.ts`: defaults, same-tenant coach check, stored `endAt`, 92-day agenda + `availableSpots`, capacity floor `409 CAPACITY_BELOW_BOOKED`, delete sets `cancelled` (cascade 3.7).
-- [ ] 2.5 `sessions.controller.ts` + `sessions.routes.ts`; auth+verified-tenant; `/generate` before `/:id`; `admin|reception`; mount in `src/app.ts`.
-- [ ] 2.6 Generation `bulkWrite` `$setOnInsert` on the unique tuple; `created`/`skipped`; no revivals.
-- [ ] 2.7 `tests/unit/recurrence.test.ts` (DST) + `tests/integration/sessions.test.ts` (bounds, idempotency, floor, tenancy).
+- [x] 2.1 Add `luxon` + pinned `@types/luxon` devDep.
+- [x] 2.2 `src/models/scheduled-session.ts`: collection `sessions`, `coachId:null`, all indexes incl. unique `{tenantId,activityId,coachId,startAt}`.
+- [x] 2.3 `recurrence.ts`: weekdays, exceptions, 112-day cap, Luxon zone→UTC, gap-forward/overlap-earlier.
+- [x] 2.4 `sessions.schemas.ts` + `sessions.service.ts`: defaults, same-tenant coach check, stored `endAt`, 92-day agenda + `availableSpots`, capacity floor `409 CAPACITY_BELOW_BOOKED`, delete sets `cancelled` (cascade 3.7).
+- [x] 2.5 `sessions.controller.ts` + `sessions.routes.ts`; auth+verified-tenant; `/generate` before `/:id`; `admin|reception`; mount in `src/app.ts`.
+- [x] 2.6 Generation `bulkWrite` `$setOnInsert` on the unique tuple; `created`/`skipped`; no revivals.
+- [x] 2.7 `tests/unit/recurrence.test.ts` (DST) + `tests/integration/sessions.test.ts` (bounds, idempotency, floor, tenancy).
 
 ## Slice 3 — Bookings + Waitlist (PR 3, base PR 2; final → `main`)
 

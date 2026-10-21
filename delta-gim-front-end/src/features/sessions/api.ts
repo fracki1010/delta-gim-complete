@@ -1,13 +1,24 @@
 import { apiFetch } from '../../lib/api-client';
-import type { Session } from './types';
+import type {
+  GenerationInput,
+  GenerationResult,
+  Session,
+  SessionInput,
+  SessionUpdateInput,
+} from './types';
 
 /** The backend wraps the agenda in `{ sessions }`. */
 interface SessionsEnvelope {
   sessions: Session[];
 }
 
+interface SessionEnvelope {
+  session: Session;
+}
+
 export interface AgendaFilters {
   /** Staff agenda filter; the backend keeps the tenant from the session. */
+  readonly activityId?: string | null;
   readonly coachId?: string | null;
   readonly includeCancelled?: boolean;
 }
@@ -22,6 +33,9 @@ export async function getAgenda(
   filters: AgendaFilters = {},
 ): Promise<Session[]> {
   const params = new URLSearchParams({ from, to });
+  if (filters.activityId) {
+    params.set('activityId', filters.activityId);
+  }
   if (filters.coachId) {
     params.set('coachId', filters.coachId);
   }
@@ -31,4 +45,42 @@ export async function getAgenda(
 
   const { sessions } = await apiFetch<SessionsEnvelope>(`/sessions?${params.toString()}`);
   return sessions;
+}
+
+/** Read one session, used to refresh the parent page after an edit. */
+export async function getSession(id: string): Promise<Session> {
+  const { session } = await apiFetch<SessionEnvelope>(`/sessions/${id}`);
+  return session;
+}
+
+export async function createSession(input: SessionInput): Promise<Session> {
+  const { session } = await apiFetch<SessionEnvelope>('/sessions', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return session;
+}
+
+export async function updateSession(id: string, input: SessionUpdateInput): Promise<Session> {
+  const { session } = await apiFetch<SessionEnvelope>(`/sessions/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return session;
+}
+
+/** Cancel keeps the occurrence and records an optional reason. */
+export async function cancelSession(id: string, reason?: string): Promise<void> {
+  await apiFetch<void>(`/sessions/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify(reason?.trim() ? { cancellationReason: reason.trim() } : {}),
+  });
+}
+
+/** Materialize a weekly rule; the response reports created and skipped slots. */
+export async function generateSessions(input: GenerationInput): Promise<GenerationResult> {
+  return apiFetch<GenerationResult>('/sessions/generate', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }

@@ -1,6 +1,15 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
-import { getAgenda, type AgendaFilters } from './api';
+import {
+  cancelSession,
+  createSession,
+  generateSessions,
+  getAgenda,
+  updateSession,
+  type AgendaFilters,
+} from './api';
+import type { SessionUpdateInput } from './types';
 
 export interface AgendaOptions extends AgendaFilters {
   /** Hold the request until the actor (for example a coach id) is known. */
@@ -13,13 +22,53 @@ export interface AgendaOptions extends AgendaFilters {
  * one loads.
  */
 export function useAgenda(from: string, to: string, options: AgendaOptions = {}) {
-  const { coachId, includeCancelled, enabled = true } = options;
+  const { activityId, coachId, includeCancelled, enabled = true } = options;
 
   return useQuery({
-    queryKey: queryKeys.sessions.agenda(from, to, { coachId, includeCancelled }),
-    queryFn: () => getAgenda(from, to, { coachId, includeCancelled }),
+    queryKey: queryKeys.sessions.agenda(from, to, { activityId, coachId, includeCancelled }),
+    queryFn: () => getAgenda(from, to, { activityId, coachId, includeCancelled }),
     staleTime: 30_000,
     placeholderData: keepPreviousData,
     enabled,
   });
 }
+
+/** Session writes refresh every agenda window and the cached rosters. */
+function useSessionInvalidation() {
+  const queryClient = useQueryClient();
+
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.rosterAll() });
+  }, [queryClient]);
+}
+
+export function useCreateSession() {
+  const invalidate = useSessionInvalidation();
+  return useMutation({ mutationFn: createSession, onSuccess: invalidate });
+}
+
+export function useUpdateSession() {
+  const invalidate = useSessionInvalidation();
+  return useMutation({
+    mutationFn: ({ id, input }: { readonly id: string; readonly input: SessionUpdateInput }) =>
+      updateSession(id, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCancelSession() {
+  const invalidate = useSessionInvalidation();
+  return useMutation({
+    mutationFn: ({ id, reason }: { readonly id: string; readonly reason?: string }) =>
+      cancelSession(id, reason),
+    onSuccess: invalidate,
+  });
+}
+
+/** A generation rewrites a whole week, so every agenda window is invalidated. */
+export function useGenerateSessions() {
+  const invalidate = useSessionInvalidation();
+  return useMutation({ mutationFn: generateSessions, onSuccess: invalidate });
+}
+

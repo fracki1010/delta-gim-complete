@@ -26,3 +26,49 @@ export interface Session {
   createdAt: string;
   updatedAt: string;
 }
+
+/** Body accepted by `POST /sessions` for a one-off occurrence. */
+export interface SessionInput {
+  activityId: string;
+  coachId?: string | null;
+  startAt: string;
+  timezone: string;
+  durationMinutes?: number;
+  capacity?: number;
+  location?: string;
+  zone?: string;
+}
+
+/** Partial write accepted by `PATCH /sessions/:id`; `null` clears optional fields. */
+export interface SessionUpdateInput {
+  startAt?: string;
+  coachId?: string | null;
+  capacity?: number;
+  timezone?: string;
+  location?: string | null;
+  zone?: string | null;
+}
+
+/** Weekly grid materialized by `POST /sessions/generate`. */
+export interface GenerationInput {
+  activityId: string;
+  coachId?: string | null;
+  /** ISO weekdays, Monday `1` through Sunday `7`. */
+  weekdays: number[];
+  startTime: string;
+  durationMinutes?: number;
+  capacity?: number;
+  location?: string;
+  zone?: string;
+  timezone: string;
+  from: string;
+  to: string;
+  exceptions?: string[];
+}
+
+/** Result of one idempotent generation call. */
+export interface GenerationResult {
+  created: number;
+  skipped: number;
+  sessions: Session[];
+}

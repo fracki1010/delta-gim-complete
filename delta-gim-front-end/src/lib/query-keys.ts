@@ -25,6 +25,7 @@ export const queryKeys = {
       from: string,
       to: string,
       filters: {
+        readonly activityId?: string | null;
         readonly coachId?: string | null;
         readonly includeCancelled?: boolean;
       } = {},
@@ -35,9 +36,12 @@ export const queryKeys = {
         'agenda',
         from,
         to,
+        filters.activityId ?? null,
         filters.coachId ?? null,
         filters.includeCancelled ?? false,
       ] as const,
+    /** One occurrence, keyed for edit flows that need a fresh copy. */
+    detail: (id: string) => [...root, 'sessions', 'detail', id] as const,
   },
   bookings: {
     all: () => [...root, 'bookings'] as const,
@@ -61,5 +65,8 @@ export const queryKeys = {
       readonly roles?: readonly string[];
       readonly limit?: number;
     }) => [...root, 'users', 'list', filters] as const,
+  },
+  invitations: {
+    all: () => [...root, 'invitations'] as const,
   },
 } as const;

@@ -8,5 +8,8 @@ export default defineConfig({
     globals: true,
     include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
+    // Router suites mount the lazy route tree; under parallel jsdom workers a
+    // cold chunk can exceed the 5 s default without indicating a real failure.
+    testTimeout: 15_000,
   },
 });

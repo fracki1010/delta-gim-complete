@@ -1,0 +1,112 @@
+import { Types } from 'mongoose';
+
+import { ActivityModel } from '../../src/models/activity.js';
+import { BookingModel } from '../../src/models/booking.js';
+import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { UserModel } from '../../src/models/user.js';
+import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
+
+export const TENANT_A = '64b7f0c2f1a2b3c4d5e6f701';
+export const TENANT_B = '64b7f0c2f1a2b3c4d5e6f702';
+
+export const DAY_MS = 86_400_000;
+
+export function futureDate(offsetDays = 7): Date {
+  return new Date(Date.now() + offsetDays * DAY_MS);
+}
+
+export function pastDate(offsetHours = 1): Date {
+  return new Date(Date.now() - offsetHours * 3_600_000);
+}
+
+export async function seedActivity(tenantId: string): Promise<string> {
+  const activity = await ActivityModel.create({
+    tenantId: new Types.ObjectId(tenantId),
+    name: 'CrossFit',
+    category: 'cross',
+    durationMinutes: 60,
+    defaultCapacity: 10,
+  });
+  return String(activity._id);
+}
+
+export interface SeedSessionOptions {
+  startAt?: Date;
+  capacity?: number;
+  bookedCount?: number;
+  status?: 'scheduled' | 'cancelled';
+}
+
+export async function seedSession(
+  tenantId: string,
+  activityId: string,
+  options: SeedSessionOptions = {},
+): Promise<string> {
+  const startAt = options.startAt ?? futureDate();
+  const session = await ScheduledSessionModel.create({
+    tenantId: new Types.ObjectId(tenantId),
+    activityId: new Types.ObjectId(activityId),
+    startAt,
+    endAt: new Date(startAt.getTime() + 60 * 60_000),
+    timezone: 'America/New_York',
+    capacity: options.capacity ?? 10,
+    bookedCount: options.bookedCount ?? 0,
+    status: options.status ?? 'scheduled',
+    ...(options.status === 'cancelled' ? { cancelledAt: new Date() } : {}),
+    source: 'manual',
+  });
+  return String(session._id);
+}
+
+export interface SeedBookingOptions {
+  status?: 'booked' | 'cancelled' | 'attended' | 'no_show';
+  bookedAt?: Date;
+}
+
+export async function seedBooking(
+  tenantId: string,
+  sessionId: string,
+  userId: string,
+  options: SeedBookingOptions = {},
+): Promise<string> {
+  const booking = await BookingModel.create({
+    tenantId: new Types.ObjectId(tenantId),
+    sessionId: new Types.ObjectId(sessionId),
+    userId: new Types.ObjectId(userId),
+    status: options.status ?? 'booked',
+    bookedAt: options.bookedAt ?? new Date(),
+  });
+  return String(booking._id);
+}
+
+export interface SeedWaitlistOptions {
+  joinedAt?: Date;
+  status?: 'waiting' | 'promoted' | 'cancelled' | 'expired';
+}
+
+export async function seedWaitlistEntry(
+  tenantId: string,
+  sessionId: string,
+  userId: string,
+  options: SeedWaitlistOptions = {},
+): Promise<string> {
+  const entry = await WaitlistEntryModel.create({
+    tenantId: new Types.ObjectId(tenantId),
+    sessionId: new Types.ObjectId(sessionId),
+    userId: new Types.ObjectId(userId),
+    status: options.status ?? 'waiting',
+    joinedAt: options.joinedAt ?? new Date(),
+  });
+  return String(entry._id);
+}
+
+/** Remove every class-booking document between cases. */
+export async function clearBookingData(): Promise<void> {
+  await Promise.all([
+    BookingModel.deleteMany({}),
+    WaitlistEntryModel.deleteMany({}),
+    ScheduledSessionModel.deleteMany({}),
+    ActivityModel.deleteMany({}),
+    UserModel.deleteMany({}),
+  ]);
+}

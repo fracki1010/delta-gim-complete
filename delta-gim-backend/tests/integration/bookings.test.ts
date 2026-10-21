@@ -1,0 +1,401 @@
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { buildApp } from '../../src/app.js';
+import { connect, disconnect } from '../../src/lib/db.js';
+import { ActivityModel } from '../../src/models/activity.js';
+import { BookingModel } from '../../src/models/booking.js';
+import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { UserModel } from '../../src/models/user.js';
+import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
+import {
+  clearBookingData,
+  futureDate,
+  pastDate,
+  seedActivity,
+  seedBooking,
+  seedSession,
+  TENANT_A,
+  TENANT_B,
+} from '../helpers/booking-fixtures.js';
+
+const app = buildApp({ apiBasePath: '/api' });
+
+let mongo: MongoMemoryServer;
+let memberA1: TestSession;
+let memberA2: TestSession;
+let receptionA: TestSession;
+let coachA: TestSession;
+let memberB: TestSession;
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  await connect(mongo.getUri());
+  await Promise.all([
+    ActivityModel.init(),
+    ScheduledSessionModel.init(),
+    BookingModel.init(),
+    UserModel.init(),
+  ]);
+
+  memberA1 = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f711',
+    email: 'member1@tenant-a.test',
+    name: 'Member One',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+  memberA2 = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f712',
+    email: 'member2@tenant-a.test',
+    name: 'Member Two',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+  receptionA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f714',
+    email: 'reception@tenant-a.test',
+    name: 'Reception A',
+    tenantId: TENANT_A,
+    roles: ['reception'],
+  });
+  coachA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f715',
+    email: 'coach@tenant-a.test',
+    name: 'Coach A',
+    tenantId: TENANT_A,
+    roles: ['coach'],
+  });
+  memberB = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f721',
+    email: 'member@tenant-b.test',
+    name: 'Member B',
+    tenantId: TENANT_B,
+    roles: ['member'],
+  });
+});
+
+afterAll(async () => {
+  await disconnect();
+  await mongo.stop();
+});
+
+beforeEach(async () => {
+  await clearBookingData();
+});
+
+function bookRequest(session: TestSession, sessionId: string, body?: Record<string, unknown>) {
+  const payload = request(app)
+    .post(`/api/sessions/${sessionId}/bookings`)
+    .set(writeHeaders(session));
+  return body === undefined ? payload : payload.send(body);
+}
+
+function cancelRequest(session: TestSession, bookingId: string) {
+  return request(app).delete(`/api/bookings/${bookingId}`).set(writeHeaders(session));
+}
+
+describe('POST /api/sessions/:sessionId/bookings', () => {
+  it('books the token actor and ignores a body-supplied userId', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
+
+    const response = await bookRequest(memberA1, sessionId, {
+      userId: memberA2.actor.userId,
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.booking).toMatchObject({
+      tenantId: TENANT_A,
+      sessionId,
+      userId: memberA1.actor.userId,
+      status: 'booked',
+    });
+    expect(response.body.booking.bookedAt).toBeTruthy();
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+  });
+
+  it('rejects a duplicate booking without increasing the counter', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
+
+    await bookRequest(memberA1, sessionId);
+    const duplicate = await bookRequest(memberA1, sessionId);
+
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error.code).toBe('ALREADY_BOOKED');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+    expect(await BookingModel.countDocuments({ sessionId })).toBe(1);
+  });
+
+  it('reactivates the same row when a cancelled member books again', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
+
+    const first = await bookRequest(memberA1, sessionId);
+    const bookingId = first.body.booking.id as string;
+    await cancelRequest(memberA1, bookingId);
+
+    const again = await bookRequest(memberA1, sessionId);
+
+    expect(again.status).toBe(201);
+    expect(again.body.booking.id).toBe(bookingId);
+    expect(again.body.booking.status).toBe('booked');
+    expect(again.body.booking).not.toHaveProperty('cancelledAt');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+    expect(await BookingModel.countDocuments({ sessionId })).toBe(1);
+  });
+
+  it('maps full, started, and cancelled sessions to precise errors', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const fullId = await seedSession(TENANT_A, activityId, { capacity: 1, bookedCount: 1 });
+    const startedId = await seedSession(TENANT_A, activityId, { startAt: pastDate() });
+    const cancelledId = await seedSession(TENANT_A, activityId, { status: 'cancelled' });
+
+    const full = await bookRequest(memberA1, fullId);
+    const started = await bookRequest(memberA1, startedId);
+    const cancelled = await bookRequest(memberA1, cancelledId);
+
+    expect(full.status).toBe(409);
+    expect(full.body.error.code).toBe('SESSION_FULL');
+    expect(started.status).toBe(409);
+    expect(started.body.error.code).toBe('SESSION_STARTED');
+    expect(cancelled.status).toBe(409);
+    expect(cancelled.body.error.code).toBe('SESSION_CANCELLED');
+  });
+
+  it('does not enumerate a session owned by another tenant', async () => {
+    const activityB = await seedActivity(TENANT_B);
+    const sessionB = await seedSession(TENANT_B, activityB);
+
+    const response = await bookRequest(memberA1, sessionB);
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('SESSION_NOT_FOUND');
+  });
+
+  it('ignores a spoofed tenant header', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId);
+
+    const response = await request(app)
+      .post(`/api/sessions/${sessionId}/bookings`)
+      .set(writeHeaders(memberA1))
+      .set('x-tenant-id', TENANT_B);
+
+    expect(response.status).toBe(201);
+    expect(response.body.booking.tenantId).toBe(TENANT_A);
+  });
+});
+
+describe('GET /api/bookings/me', () => {
+  it('is self-scoped, newest first, and filterable by status and range', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 10 });
+    const sessionTwo = await seedSession(TENANT_A, activityId, {
+      capacity: 10,
+      startAt: futureDate(8),
+    });
+    const older = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId, {
+      bookedAt: new Date(Date.now() - 2 * 3_600_000),
+    });
+    const newer = await seedBooking(TENANT_A, sessionTwo, memberA1.actor.userId, {
+      status: 'cancelled',
+      bookedAt: new Date(Date.now() - 3_600_000),
+    });
+    await seedBooking(TENANT_A, sessionId, memberA2.actor.userId, {});
+
+    const all = await request(app).get('/api/bookings/me').set(readHeaders(memberA1));
+    const cancelled = await request(app)
+      .get('/api/bookings/me?status=cancelled')
+      .set(readHeaders(memberA1));
+    const ranged = await request(app)
+      .get(
+        `/api/bookings/me?from=${new Date(Date.now() - 3 * 3_600_000).toISOString()}` +
+          `&to=${new Date(Date.now() - 90 * 60_000).toISOString()}`,
+      )
+      .set(readHeaders(memberA1));
+
+    expect(all.status).toBe(200);
+    expect(all.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([newer, older]);
+    expect(cancelled.body.bookings).toHaveLength(1);
+    expect(cancelled.body.bookings[0].id).toBe(newer);
+    expect(ranged.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([older]);
+  });
+});
+
+describe('DELETE /api/bookings/:id', () => {
+  it('lets the owner cancel before the start and releases the seat', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { bookedCount: 1 });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await cancelRequest(memberA1, bookingId);
+
+    expect(response.status).toBe(204);
+    const stored = await BookingModel.findById(bookingId).lean();
+    expect(stored?.status).toBe('cancelled');
+    expect(stored?.cancelledBy).toBe('member');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+  });
+
+  it('forbids a member from cancelling another member booking', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { bookedCount: 1 });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA2.actor.userId);
+
+    const response = await cancelRequest(memberA1, bookingId);
+
+    expect(response.status).toBe(403);
+    expect((await BookingModel.findById(bookingId).lean())?.status).toBe('booked');
+  });
+
+  it('forbids coaches from cancelling and lets reception cancel on behalf', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { bookedCount: 1 });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const coach = await cancelRequest(coachA, bookingId);
+    const reception = await cancelRequest(receptionA, bookingId);
+
+    expect(coach.status).toBe(403);
+    expect(reception.status).toBe(204);
+    expect((await BookingModel.findById(bookingId).lean())?.cancelledBy).toBe('staff');
+  });
+
+  it('rejects a member cancellation after the session started', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: pastDate(),
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await cancelRequest(memberA1, bookingId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SESSION_STARTED');
+    expect((await BookingModel.findById(bookingId).lean())?.status).toBe('booked');
+
+    const staff = await cancelRequest(receptionA, bookingId);
+    expect(staff.status).toBe(204);
+  });
+
+  it('does not enumerate a booking from another tenant', async () => {
+    const activityB = await seedActivity(TENANT_B);
+    const sessionB = await seedSession(TENANT_B, activityB, { bookedCount: 1 });
+    const bookingB = await seedBooking(TENANT_B, sessionB, memberB.actor.userId);
+
+    const response = await cancelRequest(memberA1, bookingB);
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('BOOKING_NOT_FOUND');
+  });
+
+  it('rejects a second cancellation of the same booking', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { bookedCount: 1 });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    await cancelRequest(memberA1, bookingId);
+    const again = await cancelRequest(memberA1, bookingId);
+
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('BOOKING_NOT_BOOKED');
+  });
+});
+
+describe('GET /api/sessions/:id/bookings', () => {
+  it('returns the active roster to staff and excludes cancelled rows', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 5, bookedCount: 2 });
+    const active = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+    await seedBooking(TENANT_A, sessionId, memberA2.actor.userId, { status: 'cancelled' });
+
+    const roster = await request(app)
+      .get(`/api/sessions/${sessionId}/bookings`)
+      .set(readHeaders(receptionA));
+    const forbidden = await request(app)
+      .get(`/api/sessions/${sessionId}/bookings`)
+      .set(readHeaders(memberA1));
+
+    expect(roster.status).toBe(200);
+    expect(roster.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([active]);
+    expect(forbidden.status).toBe(403);
+  });
+
+  it('does not enumerate another tenant session roster', async () => {
+    const activityB = await seedActivity(TENANT_B);
+    const sessionB = await seedSession(TENANT_B, activityB);
+
+    const response = await request(app)
+      .get(`/api/sessions/${sessionB}/bookings`)
+      .set(readHeaders(receptionA));
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('SESSION_NOT_FOUND');
+  });
+});
+
+describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => {
+  it('rejects attendance before the start', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { startAt: futureDate() });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SESSION_NOT_STARTED');
+  });
+
+  it('lets a coach mark attendance once the session started', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: pastDate(),
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+    const again = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'no_show' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.booking).toMatchObject({ status: 'attended' });
+    expect(response.body.booking.attendedAt).toBeTruthy();
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('BOOKING_NOT_BOOKED');
+  });
+
+  it('forbids members and rejects unknown statuses', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: pastDate(),
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const forbidden = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(memberA1))
+      .send({ status: 'attended' });
+    const invalid = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'maybe' });
+
+    expect(forbidden.status).toBe(403);
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});

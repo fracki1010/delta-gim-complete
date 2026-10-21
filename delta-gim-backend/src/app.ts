@@ -19,6 +19,9 @@ import { createActivityService } from './modules/activities/activity.service.js'
 import { createAuthController } from './modules/auth/auth.controller.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createBookingController } from './modules/bookings/bookings.controller.js';
+import { createBookingRouter } from './modules/bookings/bookings.routes.js';
+import { createBookingService } from './modules/bookings/bookings.service.js';
 import { getReady } from './modules/health/health.controller.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { createInvitationController } from './modules/invitations/invitation.controller.js';
@@ -64,6 +67,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
   const activityController = createActivityController(createActivityService());
   const sessionController = createSessionController(createSessionService());
+  const bookingController = createBookingController(createBookingService());
   const invitationController = createInvitationController(createInvitationService());
 
   app.disable('x-powered-by');
@@ -85,6 +89,9 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use('/auth', createAuthRouter(authController, authenticate));
   api.use('/activities', createActivityRouter(activityController, authenticate));
   api.use('/sessions', createSessionRouter(sessionController, authenticate));
+  // The booking router owns both the session-scoped and self-scoped paths, so
+  // it is mounted exactly once at the API-router root.
+  api.use(createBookingRouter(bookingController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.

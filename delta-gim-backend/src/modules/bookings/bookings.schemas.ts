@@ -1,0 +1,103 @@
+import type { Types } from 'mongoose';
+import { z } from 'zod';
+
+import {
+  BOOKING_STATUSES,
+  type BookingCancelledBy,
+  type BookingStatus,
+} from '../../models/booking.js';
+
+const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
+const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const objectId = z.string().regex(OBJECT_ID_PATTERN, 'must be a Mongo ObjectId');
+
+function isInstant(value: string): boolean {
+  return INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+const isoInstant = z
+  .string()
+  .refine(isInstant, 'must be an ISO-8601 instant with an explicit offset')
+  .transform((value) => new Date(value));
+
+/** Session-scoped booking actions use the session id from the path. */
+export const bookingSessionParams = z.object({ sessionId: objectId });
+
+/** Rosters are addressed by the session id. */
+export const sessionRosterParams = z.object({ id: objectId });
+
+/** A single booking row is addressed by its own id. */
+export const bookingIdParams = z.object({ id: objectId });
+
+export const attendanceParams = z.object({
+  sessionId: objectId,
+  bookingId: objectId,
+});
+
+export const attendanceBody = z.object({
+  status: z.enum(['attended', 'no_show']),
+});
+
+export type AttendanceBody = z.infer<typeof attendanceBody>;
+
+export const listMyBookingsQuery = z
+  .object({
+    status: z.enum(BOOKING_STATUSES).optional(),
+    from: isoInstant.optional(),
+    to: isoInstant.optional(),
+  })
+  .refine(
+    (value) =>
+      value.from === undefined ||
+      value.to === undefined ||
+      value.to.getTime() >= value.from.getTime(),
+    { message: '`to` must be on or after `from`', path: ['to'] },
+  );
+
+export type ListMyBookingsQuery = z.infer<typeof listMyBookingsQuery>;
+
+/** Public booking shape: ids are strings, instants are ISO-8601. */
+export interface BookingView {
+  id: string;
+  tenantId: string;
+  sessionId: string;
+  userId: string;
+  status: BookingStatus;
+  bookedAt: string;
+  cancelledAt?: string;
+  cancelledBy?: BookingCancelledBy;
+  attendedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookingLike {
+  _id: Types.ObjectId;
+  tenantId: Types.ObjectId;
+  sessionId: Types.ObjectId;
+  userId: Types.ObjectId;
+  status: BookingStatus;
+  bookedAt: Date;
+  cancelledAt?: Date;
+  cancelledBy?: BookingCancelledBy;
+  attendedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export function toBookingView(booking: BookingLike): BookingView {
+  return {
+    id: String(booking._id),
+    tenantId: String(booking.tenantId),
+    sessionId: String(booking.sessionId),
+    userId: String(booking.userId),
+    status: booking.status,
+    bookedAt: booking.bookedAt.toISOString(),
+    ...(booking.cancelledAt ? { cancelledAt: booking.cancelledAt.toISOString() } : {}),
+    ...(booking.cancelledBy ? { cancelledBy: booking.cancelledBy } : {}),
+    ...(booking.attendedAt ? { attendedAt: booking.attendedAt.toISOString() } : {}),
+    createdAt: booking.createdAt.toISOString(),
+    updatedAt: booking.updatedAt.toISOString(),
+  };
+}

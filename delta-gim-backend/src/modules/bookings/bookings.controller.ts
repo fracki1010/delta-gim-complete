@@ -1,0 +1,71 @@
+import type { RequestHandler } from 'express';
+
+import { AppError } from '../../errors/app-error.js';
+import type { AttendanceBody, ListMyBookingsQuery } from './bookings.schemas.js';
+import type { BookingService } from './bookings.service.js';
+
+export interface BookingController {
+  book: RequestHandler;
+  cancel: RequestHandler;
+  listMine: RequestHandler;
+  roster: RequestHandler;
+  attendance: RequestHandler;
+}
+
+function tenantOf(req: Parameters<RequestHandler>[0]): string {
+  const tenantId = req.context?.tenantId;
+  if (!tenantId) {
+    throw new AppError(403, 'TENANT_REQUIRED', 'Tenant context required');
+  }
+  return tenantId;
+}
+
+function actorOf(req: Parameters<RequestHandler>[0]): string {
+  const actorId = req.context?.actorId;
+  if (!actorId) {
+    throw new AppError(401, 'AUTH_REQUIRED', 'Authentication required');
+  }
+  return actorId;
+}
+
+/** HTTP mapping for member bookings, staff rosters, and attendance. */
+export function createBookingController(service: BookingService): BookingController {
+  return {
+    book: async (req, res) => {
+      const { sessionId } = req.validated.params as { sessionId: string };
+      const booking = await service.book(tenantOf(req), actorOf(req), sessionId);
+      res.status(201).json({ booking });
+    },
+
+    cancel: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      await service.cancel(tenantOf(req), actorOf(req), req.context.roles, id);
+      res.status(204).end();
+    },
+
+    listMine: async (req, res) => {
+      const bookings = await service.listMine(
+        tenantOf(req),
+        actorOf(req),
+        req.validated.query as ListMyBookingsQuery,
+      );
+      res.status(200).json({ bookings });
+    },
+
+    roster: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const bookings = await service.listForSession(tenantOf(req), id);
+      res.status(200).json({ bookings });
+    },
+
+    attendance: async (req, res) => {
+      const { sessionId, bookingId } = req.validated.params as {
+        sessionId: string;
+        bookingId: string;
+      };
+      const { status } = req.validated.body as AttendanceBody;
+      const booking = await service.markAttendance(tenantOf(req), sessionId, bookingId, status);
+      res.status(200).json({ booking });
+    },
+  };
+}

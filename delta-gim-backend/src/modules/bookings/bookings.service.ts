@@ -1,9 +1,11 @@
 import { Types } from 'mongoose';
 
 import type { Role } from '../../auth/roles.js';
+import { env } from '../../config/env.js';
 import { AppError } from '../../errors/app-error.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
+import { attendanceOpensAt } from './attendance-window.js';
 import { releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
 import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
@@ -19,6 +21,8 @@ import type { SessionLike } from '../sessions/sessions.schemas.js';
 export interface BookingServiceDeps {
   notificationPort?: NotificationPort;
   entitlementPort?: EntitlementPort;
+  /** Overrides the validated runtime window; tests inject `0` for legacy rules. */
+  attendanceWindowMinutes?: number;
 }
 
 export interface BookingService {
@@ -97,6 +101,7 @@ function reservationError(session: SessionLike | null, now: Date): AppError {
 export function createBookingService(deps: BookingServiceDeps = {}): BookingService {
   const notificationPort = deps.notificationPort ?? noopNotificationPort;
   const entitlementPort = deps.entitlementPort ?? noopEntitlementPort;
+  const attendanceWindowMinutes = deps.attendanceWindowMinutes ?? env.ATTENDANCE_WINDOW_MINUTES;
 
   // The entitlement seam exists for later slices; capacity-only booking never
   // consumes a pass, so the no-op port is intentionally not consulted here.
@@ -282,7 +287,10 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       const session = await loadSession(tenant, sessionObjectId);
       const now = new Date();
 
-      if (session.startAt.getTime() > now.getTime()) {
+      // Attendance opens `attendanceWindowMinutes` before the start; `0` keeps
+      // the legacy post-start rule.
+      const opensAt = attendanceOpensAt(session.startAt, attendanceWindowMinutes);
+      if (now.getTime() < opensAt.getTime()) {
         throw new AppError(409, 'SESSION_NOT_STARTED', 'Session has not started yet');
       }
 

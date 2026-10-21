@@ -8,6 +8,7 @@ import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
+import { createBookingService } from '../../src/modules/bookings/bookings.service.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import {
   clearBookingData,
@@ -351,6 +352,57 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
 
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('SESSION_NOT_STARTED');
+  });
+
+  it('accepts attendance inside the configured window', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date(Date.now() + 20 * 60_000),
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.booking.status).toBe('attended');
+    expect(response.body.booking.attendedAt).toBeTruthy();
+  });
+
+  it('rejects attendance before the window opens and leaves the booking booked', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date(Date.now() + 40 * 60_000),
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SESSION_NOT_STARTED');
+    expect((await BookingModel.findById(bookingId).lean())?.status).toBe('booked');
+  });
+
+  it('requires the start when the window is zero', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date(Date.now() + 20 * 60_000),
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+    const service = createBookingService({ attendanceWindowMinutes: 0 });
+
+    await expect(
+      service.markAttendance(TENANT_A, sessionId, bookingId, 'attended'),
+    ).rejects.toMatchObject({ status: 409, code: 'SESSION_NOT_STARTED' });
+    expect((await BookingModel.findById(bookingId).lean())?.status).toBe('booked');
   });
 
   it('lets a coach mark attendance once the session started', async () => {

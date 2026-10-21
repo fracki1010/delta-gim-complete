@@ -1,6 +1,7 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Suspense, lazy } from 'react';
 import type { ComponentType } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -59,15 +60,31 @@ function stubBookingData() {
 function renderAt(path: string, authProps: { readonly initialUser?: AuthUser | null } = {}) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
 
-  return render(
-    <ThemeProvider theme={theme} defaultMode="dark">
-      <QueryClientProvider client={createQueryClient()}>
-        <AuthProvider {...authProps}>
-          <RouterProvider router={router} />
-        </AuthProvider>
-      </QueryClientProvider>
-    </ThemeProvider>,
-  );
+  return {
+    router,
+    ...render(
+      <ThemeProvider theme={theme} defaultMode="dark">
+        <QueryClientProvider client={createQueryClient()}>
+          <AuthProvider {...authProps}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    ),
+  };
+}
+
+/** Member app bar: the only banner that hosts the account menu. */
+function getMemberHeader(): HTMLElement {
+  const header = screen
+    .getAllByRole('banner')
+    .find((candidate) => within(candidate).queryByRole('button', { name: 'Account menu' }));
+
+  if (!header) {
+    throw new Error('Member app bar not found');
+  }
+
+  return header;
 }
 
 afterEach(() => {
@@ -133,6 +150,62 @@ describe('lazy routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Mis Clases' })).toBeInTheDocument();
     expect(await screen.findByText('No classes yet')).toBeInTheDocument();
+  });
+
+  it('keeps the member shell chrome mounted when navigating to Mis Clases', async () => {
+    stubBookingData();
+    const user = userEvent.setup();
+
+    const { router } = renderAt('/member', { initialUser: member });
+
+    expect(await screen.findByRole('heading', { name: /Hi, Member/ })).toBeInTheDocument();
+    const header = getMemberHeader();
+    const navigation = screen.getByRole('navigation');
+    expect(screen.getByRole('button', { name: 'Reservar' })).toHaveClass('Mui-selected');
+
+    await user.click(screen.getByRole('button', { name: 'Mis Clases' }));
+
+    expect(await screen.findByRole('heading', { name: 'Mis Clases' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/member/mis-clases');
+    // Same DOM nodes: the chrome was not remounted across the route change.
+    expect(getMemberHeader()).toBe(header);
+    expect(screen.getByRole('navigation')).toBe(navigation);
+    expect(screen.getByRole('button', { name: 'Mis Clases' })).toHaveClass('Mui-selected');
+    expect(screen.getByRole('button', { name: 'Reservar' })).not.toHaveClass('Mui-selected');
+  });
+
+  it('reflects the active member route in the header subtitle', async () => {
+    stubBookingData();
+    const user = userEvent.setup();
+
+    renderAt('/member', { initialUser: member });
+
+    const header = getMemberHeader();
+    expect(within(header).getByText('Reservar')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mis Clases' }));
+
+    expect(await screen.findByRole('heading', { name: 'Mis Clases' })).toBeInTheDocument();
+    const updatedHeader = getMemberHeader();
+    expect(within(updatedHeader).getByText('Mis Clases')).toBeInTheDocument();
+    expect(within(updatedHeader).queryByText('Reservar')).toBeNull();
+  });
+
+  it.each([
+    ['/member/coach', 'Coach', 'Coach tools are coming soon.'],
+    ['/member/ayuda', 'Ayuda', 'Support resources are coming soon.'],
+  ])('renders the %s destination inside the member layout', async (path, label, description) => {
+    stubBookingData();
+
+    const { router } = renderAt(path, { initialUser: member });
+
+    expect(await screen.findByRole('heading', { name: label })).toBeInTheDocument();
+    expect(screen.getByText(description)).toBeInTheDocument();
+    expect(getMemberHeader()).toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(path);
+    expect(screen.getByRole('button', { name: label })).toHaveClass('Mui-selected');
+    expect(within(getMemberHeader()).getByText(label)).toBeInTheDocument();
   });
 
   it('does not render Mis Clases for a guest', async () => {

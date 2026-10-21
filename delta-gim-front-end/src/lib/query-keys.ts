@@ -14,6 +14,8 @@ export const queryKeys = {
   },
   activities: {
     all: () => [...root, 'activities'] as const,
+    /** Staff catalog list; `includeInactive` changes the payload. */
+    list: (includeInactive: boolean) => [...root, 'activities', 'list', includeInactive] as const,
   },
   sessions: {
     all: () => [...root, 'sessions'] as const,

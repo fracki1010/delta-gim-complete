@@ -19,3 +19,17 @@ export interface Activity {
   createdAt: string;
   updatedAt: string;
 }
+
+/** Writable catalog fields accepted by the activity endpoints. */
+export interface ActivityInput {
+  name: string;
+  category: ActivityCategory;
+  durationMinutes: number;
+  defaultCapacity: number;
+  description?: string;
+  location?: string;
+  zone?: string;
+  color?: string;
+  icon?: string;
+  isActive?: boolean;
+}

@@ -236,4 +236,20 @@ describe('lazy routes', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Sign in to delta-gim' })).toBeNull();
   });
+
+  it('loads the lazy staff activity catalog for an admin', async () => {
+    stubBookingData();
+    const admin: AuthUser = {
+      ...member,
+      id: 'user-admin',
+      email: 'admin@example.com',
+      displayName: 'Admin',
+      roles: ['admin'],
+    };
+
+    renderAt('/staff/activities', { initialUser: admin });
+
+    expect(await screen.findByRole('heading', { name: 'Activities' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Staff destinations' })).toBeInTheDocument();
+  });
 });

@@ -1,12 +1,15 @@
 import { Suspense, lazy } from 'react';
 import type { ReactNode } from 'react';
-import { createBrowserRouter } from 'react-router';
+import { Navigate, createBrowserRouter } from 'react-router';
 import type { RouteObject } from 'react-router';
 import { AuthLoading } from '../components/auth/AuthLoading';
 import { RequireAuth } from '../components/auth/RequireAuth';
 import { RequireGuest } from '../components/auth/RequireGuest';
 import { RequireRole } from '../components/auth/RequireRole';
 import { PlaceholderPage } from '../components/ui/PlaceholderPage';
+import { useAuth } from '../features/auth/hooks';
+import type { Role } from '../features/auth/types';
+import { staffHomeForRoles } from '../features/staff/nav';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { RootLayout } from '../layouts/RootLayout';
 
@@ -34,6 +37,48 @@ const MemberLayout = lazy(() =>
 const StaffLayout = lazy(() =>
   import('../layouts/StaffLayout').then((module) => ({ default: module.StaffLayout })),
 );
+const ActivitiesPage = lazy(() =>
+  import('../features/staff/pages/ActivitiesPage').then((module) => ({
+    default: module.ActivitiesPage,
+  })),
+);
+const DeskPage = lazy(() =>
+  import('../features/staff/pages/DeskPage').then((module) => ({ default: module.DeskPage })),
+);
+const SchedulePage = lazy(() =>
+  import('../features/staff/pages/SchedulePage').then((module) => ({
+    default: module.SchedulePage,
+  })),
+);
+const MySessionsPage = lazy(() =>
+  import('../features/staff/pages/MySessionsPage').then((module) => ({
+    default: module.MySessionsPage,
+  })),
+);
+const TeamPage = lazy(() =>
+  import('../features/staff/pages/TeamPage').then((module) => ({ default: module.TeamPage })),
+);
+
+/** `/staff` has no overview page: send the actor to their first destination. */
+function StaffHomeRedirect() {
+  const { roles } = useAuth();
+  return <Navigate to={staffHomeForRoles(roles)} replace />;
+}
+
+/** Per-destination staff gate; a forbidden URL falls back to the actor's home. */
+function StaffRoute({
+  allow,
+  children,
+}: {
+  readonly allow: readonly Role[];
+  readonly children: ReactNode;
+}) {
+  return (
+    <RequireRole allow={allow} fallback={<Navigate to="/staff" replace />}>
+      <DeferredRoute>{children}</DeferredRoute>
+    </RequireRole>
+  );
+}
 
 /** Suspense boundary for a lazy route element; never flashes a redirect. */
 function DeferredRoute({ children }: { readonly children: ReactNode }) {
@@ -129,7 +174,47 @@ export const routes: RouteObject[] = [
         children: [
           {
             index: true,
-            element: <PlaceholderPage title="Staff area" description="Staff routes land here." />,
+            element: <StaffHomeRedirect />,
+          },
+          {
+            path: 'desk',
+            element: (
+              <StaffRoute allow={['reception', 'admin']}>
+                <DeskPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'schedule',
+            element: (
+              <StaffRoute allow={['coach', 'admin']}>
+                <SchedulePage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'my-sessions',
+            element: (
+              <StaffRoute allow={['coach']}>
+                <MySessionsPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'activities',
+            element: (
+              <StaffRoute allow={['admin']}>
+                <ActivitiesPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'team',
+            element: (
+              <StaffRoute allow={['admin']}>
+                <TeamPage />
+              </StaffRoute>
+            ),
           },
         ],
       },

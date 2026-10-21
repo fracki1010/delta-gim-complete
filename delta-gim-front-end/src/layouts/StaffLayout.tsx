@@ -1,27 +1,173 @@
+import { useState } from 'react';
+import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
+import Drawer from '@mui/material/Drawer';
+import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
-import { Outlet } from 'react-router';
+import { useTheme } from '@mui/material/styles';
+import { Link, Outlet, useLocation } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
+import { MaterialSymbol } from '../components/ui/MaterialSymbol';
+import { useAuth } from '../features/auth/hooks';
+import {
+  resolveStaffDestination,
+  staffDestinationsForRoles,
+  type StaffDestination,
+} from '../features/staff/nav';
 
-/** Staff area shell. Access is gated by `RequireAuth`/`RequireRole` in the router. */
-export function StaffLayout() {
+const DRAWER_WIDTH = 248;
+
+interface StaffNavigationProps {
+  readonly destinations: readonly StaffDestination[];
+  readonly activePath?: string;
+  readonly onNavigate: () => void;
+}
+
+function StaffNavigation({ destinations, activePath, onNavigate }: StaffNavigationProps) {
+  const theme = useTheme();
+  const { color } = theme.tokens;
+
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }}>
-      <Box
+    <Box component="nav" aria-label="Staff destinations" sx={{ px: 1, py: 1 }}>
+      <List disablePadding>
+        {destinations.map((destination) => {
+          const isActive = destination.path === activePath;
+          return (
+            <ListItemButton
+              key={destination.path}
+              component={Link}
+              to={destination.path}
+              selected={isActive}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={onNavigate}
+              sx={{
+                borderRadius: 2,
+                mb: 0.5,
+                color: 'text.secondary',
+                '&.Mui-selected': { bgcolor: color.surfaceContainerHigh, color: color.onSurface },
+                '&.Mui-selected:hover': { bgcolor: color.surfaceContainerHighest },
+              }}
+            >
+              <ListItemIcon sx={{ minWidth: 36, color: 'inherit' }}>
+                <MaterialSymbol name={destination.icon} />
+              </ListItemIcon>
+              <ListItemText primary={destination.label} />
+            </ListItemButton>
+          );
+        })}
+      </List>
+    </Box>
+  );
+}
+
+/**
+ * Staff area shell. Owns the app bar and role-filtered drawer so both stay
+ * mounted across staff route changes. Access is gated by the router guards.
+ */
+export function StaffLayout() {
+  const theme = useTheme();
+  const { roles } = useAuth();
+  const { pathname } = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const destinations = staffDestinationsForRoles(roles);
+  const active = resolveStaffDestination(pathname);
+  const { color } = theme.tokens;
+
+  const closeMobile = () => setMobileOpen(false);
+
+  return (
+    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+      <AppBar
+        position="fixed"
+        elevation={0}
         sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 2,
-          mb: 2,
+          zIndex: theme.zIndex.drawer + 1,
+          bgcolor: color.surfaceContainerLowest,
+          backgroundImage: 'none',
+          borderBottom: 1,
+          borderColor: 'divider',
         }}
       >
-        <Typography variant="overline" color="text.secondary">
-          Staff area
-        </Typography>
-        <UserMenu />
+        <Toolbar sx={{ gap: 1 }}>
+          <IconButton
+            color="inherit"
+            edge="start"
+            aria-label="Open navigation"
+            onClick={() => setMobileOpen(true)}
+            sx={{ display: { md: 'none' } }}
+          >
+            <MaterialSymbol name="menu" />
+          </IconButton>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Typography variant="h6" component="p" noWrap>
+              delta-gim
+            </Typography>
+            <Typography variant="caption" component="p" color="text.secondary" noWrap>
+              {active?.subtitle ?? 'Staff area'}
+            </Typography>
+          </Box>
+          <UserMenu />
+        </Toolbar>
+      </AppBar>
+
+      <Drawer
+        variant="permanent"
+        sx={{
+          display: { xs: 'none', md: 'block' },
+          width: DRAWER_WIDTH,
+          flexShrink: 0,
+          '& .MuiDrawer-paper': {
+            width: DRAWER_WIDTH,
+            boxSizing: 'border-box',
+            bgcolor: color.surface,
+            borderRight: 1,
+            borderColor: 'divider',
+          },
+        }}
+      >
+        <Toolbar />
+        <StaffNavigation
+          destinations={destinations}
+          activePath={active?.path}
+          onNavigate={closeMobile}
+        />
+      </Drawer>
+
+      <Drawer
+        variant="temporary"
+        open={mobileOpen}
+        onClose={closeMobile}
+        sx={{
+          display: { xs: 'block', md: 'none' },
+          '& .MuiDrawer-paper': {
+            width: DRAWER_WIDTH,
+            boxSizing: 'border-box',
+            bgcolor: color.surface,
+          },
+        }}
+      >
+        <Toolbar />
+        <StaffNavigation
+          destinations={destinations}
+          activePath={active?.path}
+          onNavigate={closeMobile}
+        />
+      </Drawer>
+
+      <Box
+        component="main"
+        sx={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}
+      >
+        <Toolbar />
+        <Box sx={{ flexGrow: 1, p: { xs: 2, md: 4 } }}>
+          <Outlet />
+        </Box>
       </Box>
-      <Outlet />
     </Box>
   );
 }

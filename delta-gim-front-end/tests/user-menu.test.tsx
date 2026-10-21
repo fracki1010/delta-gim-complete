@@ -1,0 +1,52 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { UserMenu } from '../src/components/auth/UserMenu';
+import { AuthContext } from '../src/features/auth/context';
+import type { AuthUser } from '../src/features/auth/types';
+
+const user: AuthUser = {
+  id: 'user-1',
+  email: 'coach@example.com',
+  displayName: 'Coach',
+  avatarUrl: null,
+  roles: ['coach'],
+  tenantId: 'tenant-1',
+  status: 'active',
+};
+
+describe('UserMenu', () => {
+  it('calls logout and redirects to /login', async () => {
+    const logout = vi.fn().mockResolvedValue(undefined);
+    const router = createMemoryRouter(
+      [
+        { path: '/staff', element: <UserMenu /> },
+        { path: '/login', element: <div>login-screen</div> },
+      ],
+      { initialEntries: ['/staff'] },
+    );
+    const events = userEvent.setup();
+
+    render(
+      <AuthContext.Provider
+        value={{
+          user,
+          roles: user.roles,
+          isAuthenticated: true,
+          isLoading: false,
+          login: async () => user,
+          logout,
+        }}
+      >
+        <RouterProvider router={router} />
+      </AuthContext.Provider>,
+    );
+
+    await events.click(screen.getByRole('button', { name: 'Account menu' }));
+    await events.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('login-screen')).toBeInTheDocument();
+  });
+});

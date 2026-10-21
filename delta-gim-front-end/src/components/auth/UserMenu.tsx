@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import Avatar from '@mui/material/Avatar';
+import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
+import { useAuth } from '../../features/auth/hooks';
+
+/** Account affordance for authenticated layouts: identity plus logout. */
+export function UserMenu() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+
+  if (!user) {
+    return null;
+  }
+
+  const initials = user.displayName.trim().charAt(0).toUpperCase() || '?';
+
+  const handleClose = () => setAnchorEl(null);
+
+  const handleLogout = async () => {
+    handleClose();
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
+  return (
+    <Box>
+      <Tooltip title="Account">
+        <IconButton aria-label="Account menu" onClick={(event) => setAnchorEl(event.currentTarget)}>
+          {user.avatarUrl ? (
+            <Avatar src={user.avatarUrl} alt={user.displayName} sx={{ width: 32, height: 32 }} />
+          ) : (
+            <Avatar
+              sx={{ width: 32, height: 32, bgcolor: 'primary.main', color: 'primary.contrastText' }}
+            >
+              {initials}
+            </Avatar>
+          )}
+        </IconButton>
+      </Tooltip>
+      <Menu
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={handleClose}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <Box sx={{ px: 2, py: 1 }}>
+          <Typography variant="subtitle2">{user.displayName}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            {user.email}
+          </Typography>
+        </Box>
+        <MenuItem onClick={() => void handleLogout()}>
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ marginRight: 8 }}>
+            logout
+          </span>
+          Sign out
+        </MenuItem>
+      </Menu>
+    </Box>
+  );
+}

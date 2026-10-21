@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+
+import { createTokenService, hashToken, parseDuration } from '../../src/auth/tokens.js';
+import type { AccessTokenInput } from '../../src/auth/tokens.js';
+
+const accessSecret = 'a'.repeat(32);
+const refreshSecret = 'b'.repeat(32);
+
+const baseConfig = {
+  accessSecret,
+  refreshSecret,
+  accessTtlMs: 15 * 60 * 1_000,
+  refreshTtlMs: 7 * 24 * 60 * 60 * 1_000,
+};
+
+const accessInput: AccessTokenInput = {
+  userId: '507f1f77bcf86cd799439011',
+  email: 'coach@example.com',
+  name: 'Coach Carter',
+  avatarUrl: 'https://example.com/avatar.png',
+  tenantId: '507f1f77bcf86cd799439012',
+  role: 'coach',
+  roles: ['member', 'coach'],
+  status: 'active',
+};
+
+describe('parseDuration', () => {
+  it('converts supported units into milliseconds', () => {
+    expect(parseDuration('500ms')).toBe(500);
+    expect(parseDuration('30s')).toBe(30_000);
+    expect(parseDuration('15m')).toBe(900_000);
+    expect(parseDuration('1h')).toBe(3_600_000);
+    expect(parseDuration('7d')).toBe(604_800_000);
+  });
+
+  it('rejects unknown units and malformed values', () => {
+    expect(() => parseDuration('15 minutes')).toThrowError(RangeError);
+    expect(() => parseDuration('1w')).toThrowError(RangeError);
+    expect(() => parseDuration('')).toThrowError(RangeError);
+  });
+});
+
+describe('access tokens', () => {
+  const service = createTokenService(baseConfig);
+
+  it('round-trips actor claims for the access token type', async () => {
+    const token = await service.signAccessToken(accessInput);
+    const claims = await service.verifyAccessToken(token);
+
+    expect(claims).toMatchObject({
+      sub: accessInput.userId,
+      email: accessInput.email,
+      name: accessInput.name,
+      avatarUrl: accessInput.avatarUrl,
+      tenantId: accessInput.tenantId,
+      role: 'coach',
+      roles: ['member', 'coach'],
+      status: 'active',
+      typ: 'access',
+    });
+    expect(claims.jti).toHaveLength(36);
+    expect(claims.exp).toBeGreaterThan(claims.iat);
+  });
+
+  it('normalizes a missing tenant to null', async () => {
+    const token = await service.signAccessToken({ ...accessInput, tenantId: undefined });
+    const claims = await service.verifyAccessToken(token);
+
+    expect(claims.tenantId).toBeNull();
+  });
+
+  it('rejects a token signed with another secret', async () => {
+    const other = createTokenService({ ...baseConfig, accessSecret: 'z'.repeat(32) });
+    const token = await other.signAccessToken(accessInput);
+
+    await expect(service.verifyAccessToken(token)).rejects.toMatchObject({
+      status: 401,
+      code: 'AUTH_INVALID',
+    });
+  });
+
+  it('rejects a token from a different issuer', async () => {
+    const other = createTokenService({ ...baseConfig, issuer: 'another-issuer' });
+    const token = await other.signAccessToken(accessInput);
+
+    await expect(service.verifyAccessToken(token)).rejects.toMatchObject({
+      status: 401,
+      code: 'AUTH_INVALID',
+    });
+  });
+
+  it('rejects a malformed token', async () => {
+    await expect(service.verifyAccessToken('not-a-jwt')).rejects.toMatchObject({
+      status: 401,
+      code: 'AUTH_INVALID',
+    });
+  });
+
+  it('reports expiry with AUTH_EXPIRED', async () => {
+    const expired = createTokenService({ ...baseConfig, accessTtlMs: -60_000 });
+    const token = await expired.signAccessToken(accessInput);
+
+    await expect(service.verifyAccessToken(token)).rejects.toMatchObject({
+      status: 401,
+      code: 'AUTH_EXPIRED',
+    });
+  });
+});
+
+describe('refresh tokens', () => {
+  const service = createTokenService(baseConfig);
+
+  it('round-trips the rotation family', async () => {
+    const token = await service.signRefreshToken({
+      userId: accessInput.userId,
+      tenantId: accessInput.tenantId,
+      familyId: 'family-1',
+    });
+    const claims = await service.verifyRefreshToken(token);
+
+    expect(claims).toMatchObject({
+      sub: accessInput.userId,
+      tenantId: accessInput.tenantId,
+      familyId: 'family-1',
+      typ: 'refresh',
+    });
+    expect(claims.exp).toBeGreaterThan(claims.iat);
+  });
+
+  it('does not accept an access token as a refresh token', async () => {
+    const token = await service.signAccessToken(accessInput);
+
+    await expect(service.verifyRefreshToken(token)).rejects.toMatchObject({
+      status: 401,
+      code: 'REFRESH_INVALID',
+    });
+  });
+});
+
+describe('hashToken', () => {
+  it('produces a deterministic sha256 hex digest', () => {
+    const token = 'raw-refresh-token';
+    const first = hashToken(token);
+
+    expect(first).toHaveLength(64);
+    expect(first).toMatch(/^[0-9a-f]+$/);
+    expect(hashToken(token)).toBe(first);
+    expect(hashToken(`${token}-other`)).not.toBe(first);
+  });
+});

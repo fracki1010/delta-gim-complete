@@ -4,3 +4,13 @@ process.env.LOG_LEVEL = 'silent';
 process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/delta-gim-test';
 process.env.PORT ??= '4000';
 process.env.CORS_ORIGIN ??= 'http://localhost:5173';
+
+// Auth configuration. Secrets are test-only, deterministic, and >= 32 chars.
+process.env.GOOGLE_CLIENT_ID ??= 'test-google-client-id.apps.googleusercontent.com';
+process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-000000000000000000';
+process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-00000000000000000';
+process.env.CSRF_SECRET ??= 'test-csrf-secret-00000000000000000000';
+process.env.ACCESS_TOKEN_TTL ??= '15m';
+process.env.REFRESH_TOKEN_TTL ??= '7d';
+process.env.COOKIE_SECURE ??= 'false';
+process.env.SUPER_ADMIN_EMAILS ??= 'admin@example.com';

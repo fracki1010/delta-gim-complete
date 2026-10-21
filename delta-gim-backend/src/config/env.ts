@@ -4,6 +4,16 @@ import { z } from 'zod';
 
 import { logger } from '../lib/logger.js';
 
+/** Minimum length for every HMAC secret (HS256 keys and the CSRF key). */
+export const MIN_SECRET_LENGTH = 32;
+
+/** Duration accepted by the token TTL keys, e.g. `15m`, `7d`, `30s`, `500ms`. */
+const DURATION_PATTERN = /^\d+(ms|s|m|h|d)$/;
+
+const secret = z
+  .string()
+  .min(MIN_SECRET_LENGTH, `must be at least ${MIN_SECRET_LENGTH} characters`);
+
 /**
  * Environment contract. Every key is required: a missing or mistyped value must
  * stop the process before the server listens.
@@ -13,6 +23,31 @@ export const envSchema = z.object({
   PORT: z.coerce.number().int().positive(),
   MONGODB_URI: z.string().min(1),
   CORS_ORIGIN: z.string().min(1),
+
+  // Google Identity Services. Only the public client id is used server-side.
+  GOOGLE_CLIENT_ID: z.string().min(1),
+
+  // Session signing secrets (never logged, never committed).
+  JWT_ACCESS_SECRET: secret,
+  JWT_REFRESH_SECRET: secret,
+  CSRF_SECRET: secret,
+
+  // Token lifetimes, parsed by `parseDuration` at composition time.
+  ACCESS_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),
+  REFRESH_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),
+
+  // Cookies are Secure everywhere except local development over http.
+  COOKIE_SECURE: z.enum(['true', 'false']).transform((value) => value === 'true'),
+  COOKIE_DOMAIN: z.string().min(1).optional(),
+
+  // Bootstrap super admins: comma-separated, case-insensitive emails.
+  SUPER_ADMIN_EMAILS: z.string().transform((value) =>
+    value
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter((email) => email.length > 0),
+  ),
+  SUPER_ADMIN_DEFAULT_TENANT_ID: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

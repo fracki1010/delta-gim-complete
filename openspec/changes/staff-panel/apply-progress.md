@@ -5,12 +5,12 @@
 | Field | Value |
 |---|---|
 | Change | `staff-panel` |
-| Slice | S1 — staff shell + admin catalog (FE) · S2a — directory + enrichment + window (BE) · S2b — coach and reception consoles (FE) |
+| Slice | S1 — staff shell + admin catalog (FE) · S2a — directory + enrichment + window (BE) · S2b — coach and reception consoles (FE) · S3 — weekly schedule + invitations/team (FE) |
 | Artifact store | openspec |
 | Mode | Standard (Strict TDD disabled; tests additive) |
 | Delivery | force-chained · stacked-to-main · 800-line budget |
-| Branch | `feat/staff-panel-2b-consoles` (stacked on `feat/staff-panel-2a-users-window`, local only) |
-| Status | 24/24 tasks through S2b complete — S2b ready for verify |
+| Branch | `feat/staff-panel-3-schedule-team` (stacked on `feat/staff-panel-2b-consoles`, local only) |
+| Status | 32/32 tasks through S3 complete — S3 ready for verify |
 
 ## Completed Tasks
 
@@ -44,6 +44,17 @@
 - [x] 3.5 Placeholders replaced; `RequireRole` kept; page-level `403` → `ForbiddenState`; `409 SESSION_NOT_STARTED` surfaced without mutating.
 - [x] 3.6 Tests — `tests/coach-console.test.tsx` (5) and `tests/reception-console.test.tsx` (5).
 - [x] 3.7 Verified `npm test` (19 files / 114 tests) and `npm run build` (largest chunk 320.58 kB).
+
+### Slice S3 — Weekly schedule + invitations/team (frontend)
+
+- [x] 4.1 `sessions/*` gained detail/create/update/cancel/generate clients, an `activityId` agenda filter and `queryKeys.sessions.detail`; writes invalidate every agenda window and cached rosters.
+- [x] 4.2 `features/team/*` lists, creates (role fixed at invite time) and revokes invitations with `queryKeys.invitations.all`.
+- [x] 4.3 `SchedulePage` replaces the placeholder: week navigation, cancelled toggle, start-ordered table, create/edit dialogs and `CAPACITY_BELOW_BOOKED` surfaced in the dialog.
+- [x] 4.4 Recurrence dialog generates weekly rules, reports created/skipped counts, and an identical rerun reports every occurrence as skipped.
+- [x] 4.5 `TeamPage` replaces the placeholder: pending invitations with revoke, invite dialog without `super_admin`, and a staff-only directory with roles and status.
+- [x] 4.6 Placeholders replaced; existing `RequireRole` gates kept; both pages render `ForbiddenState` on `403`.
+- [x] 4.7 Tests — `tests/admin-schedule.test.tsx` (5) and `tests/admin-team.test.tsx` (6).
+- [x] 4.8 Verified `npm test` (21 files / 125 tests) and `npm run build` (largest chunk `vendor-mui` 320.58 kB); no `@mui/x-data-grid`, no `PATCH /users`.
 
 ## Files Changed
 
@@ -87,6 +98,15 @@
 | `tests/coach-console.test.tsx` | Created | Own sessions, cancelled opt-in, roster/waitlist, attendance, window `409`, `403`. |
 | `tests/reception-console.test.tsx` | Created | Today order, inline roster, lookup isolation, check-in, `403`. |
 | `tests/setup.ts` | Modified | Testing Library async timeout for lazy route chunks under parallel workers. |
+| `src/features/sessions/{api,hooks,types}.ts` | Modified | Detail/create/update/cancel/generate clients, `activityId` filter, write invalidation. |
+| `src/features/staff/lib/session-form.ts` | Created | Session and recurrence form values, validation and request mapping. |
+| `src/features/staff/pages/SchedulePage.tsx` | Modified | Week grid, create/edit/cancel dialogs, recurrence dialog with created/skipped report. |
+| `src/features/team/{types,api,hooks}.ts` | Created | Invitation types, `GET/POST/DELETE /invitations` client and query hooks. |
+| `src/features/staff/pages/TeamPage.tsx` | Modified | Invitations table, invite dialog (no `super_admin`), revoke, staff directory. |
+| `src/lib/query-keys.ts` | Modified | `sessions.detail`, invitation keys, agenda `activityId` segment. |
+| `tests/admin-schedule.test.tsx` | Created | Week order, cancelled toggle, create, capacity refusal, idempotent generation, `403`. |
+| `tests/admin-team.test.tsx` | Created | Invitation/staff lists, invite, role options, duplicate error, revoke, `403`. |
+| `vitest.config.ts` | Modified | 15 s per-test timeout for cold lazy route chunks under parallel jsdom workers. |
 
 ## Verification
 
@@ -97,6 +117,8 @@
 | `npm test` (frontend, S2b) | 19 files / 114 tests pass |
 | `npm run build` (frontend, S2b) | Pass; bundle check passes, largest chunk `vendor-mui` 320.58 kB raw |
 | `npm test` (backend, S2a) | 20 files / 199 tests pass |
+| `npm test` (frontend, S3) | 21 files / 125 tests pass |
+| `npm run build` (frontend, S3) | Pass; bundle check passes, largest chunk `vendor-mui` 320.58 kB raw |
 
 ## Deviations from Design
 
@@ -109,14 +131,19 @@
 - **Directory lookup filters client-side for status.** `GET /users` exposes `status` but does not filter inactive accounts; the desk hides anything not `active`, and tenant isolation stays server-side.
 - **Attendance responses are never merged.** The write returns `member: null`, so the mutation refetches the roster on settle instead of trusting the response identity.
 - **Test setup raises the async timeout.** Router tests lazy-load route modules; `tests/setup.ts` now waits up to 5 s for query resolution so the parallel suite no longer fails on a cold chunk.
+- **S3 also exceeded the line forecast.** The slice landed near 1,380 implementation lines (plus 573 additive test lines) versus the 600 estimate. Covering the week editor, session create/edit/cancel, recurrence generation and the invitation/team surfaces with MUI dialogs could not stay near 600; functionality follows the spec. The overrun is recorded for verify/archive.
+- **Router was already ready.** S1 created `SchedulePage` and `TeamPage` as individual lazy modules under the correct `RequireRole` gates, so S3 replaced their contents and left `app/router.tsx` untouched.
+- **Schedule is read-only for coaches.** The nav and route allow `coach` and `admin`, but session writes require `admin`/`reception`; the page hides create/edit/generate controls unless the actor holds `admin` (`super_admin` satisfies the helper).
+- **Invitation role changes stay deferred.** Team assigns a role only when creating an invitation; active users are read-only and no `PATCH /users` client exists.
+- **Staff directory filters pure members client-side.** `GET /users` is not role-filtered; Team keeps only actors with at least one non-member role so member accounts never appear in staff management.
 
 ## Workload / PR Boundary
 
 - Mode: chained PR slice (stacked-to-main).
-- Current work unit: S2b — coach and reception consoles, frontend only.
-- Boundary: starts from `feat/staff-panel-2a-users-window`; ends with `MySessionsPage`, `DeskPage`, the shared roster/attendance component, and the users/sessions/bookings clients. No weekly schedule or invitations/team (S3), no backend changes.
-- Review budget: S2b adds ~860 implementation lines plus ~600 additive test lines, above the 360 forecast and the 800 slice budget. It stays a single deliverable and no remote/PR was created; the overrun is a recorded risk for verify/archive.
-- Rollback: revert the S2b commits; the desk and my-sessions routes return to placeholders and the S1/S2a clients stay untouched.
+- Current work unit: S3 — weekly schedule and invitations/team, frontend only.
+- Boundary: starts from `feat/staff-panel-2b-consoles`; ends with the session write/recurrence clients, `features/team`, `SchedulePage`, `TeamPage`, shared form helpers and the admin suites. No backend changes, no role changes for active users, no `@mui/x-data-grid`.
+- Review budget: S3 adds ~1,380 implementation lines plus ~573 additive test lines, above the 600 forecast and the 800 slice budget. It stays one coherent deliverable (schedule + team) and no remote/PR was created; the overrun is a recorded risk for verify/archive.
+- Rollback: revert the S3 commits; `SchedulePage` and `TeamPage` return to placeholders and the S1/S2 clients stay untouched.
 
 ## Commits
 
@@ -131,7 +158,11 @@
 | `7345b93` | `feat(bookings): enrich rosters and waitlist with member identity` |
 | `aaf30f4` | `feat(staff): add roster, directory, and filtered agenda clients` |
 | `c475b86` | `feat(staff-consoles): add coach agenda and reception desk check-in` |
+| `388e8e0` | `feat(sessions): add staff session writes and recurrence client` |
+| `7b7a143` | `feat(team): add invitation client and hooks` |
+| `9578b38` | `feat(staff-schedule): add weekly schedule and recurrence management` |
+| `dc5864f` | `feat(staff-team): add invitation and staff directory management` |
 
 ## Remaining Tasks
 
-- [ ] S3 — weekly schedule and invitations/team (frontend).
+- None — all slices complete; ready for `sdd-verify`.

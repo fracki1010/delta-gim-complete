@@ -63,11 +63,11 @@ Guardrails: MUI `Table`/`Dialog`; `attendanceOpensAt()` owns the window; batched
 
 ## Slice S3 — Weekly schedule + invitations/team (FE)
 
-- [ ] 4.1 Extend `sessions/*`: list filters, create/update/cancel, `generate`; `queryKeys.sessions.detail`.
-- [ ] 4.2 Create `features/team/*` invitations; `queryKeys.invitations.all`.
-- [ ] 4.3 Create `features/staff/pages/SchedulePage.tsx`: week nav, cancelled toggle, table, dialogs, capacity error.
-- [ ] 4.4 Add recurrence dialog; report created/skipped; rerun reports all skipped.
-- [ ] 4.5 Create `features/staff/pages/TeamPage.tsx`: invitations, invite (no `super_admin`), revoke, staff list.
-- [ ] 4.6 Replace schedule/team placeholders in `router.tsx`; keep `RequireRole` + `ForbiddenState` on every page.
-- [ ] 4.7 Tests: `tests/admin-schedule.test.tsx`, `tests/admin-team.test.tsx`.
-- [ ] 4.8 Verify `npm test`, `npm run build`; no `@mui/x-data-grid`, no `PATCH /users`.
+- [x] 4.1 Extend `sessions/*`: list filters, create/update/cancel, `generate`; `queryKeys.sessions.detail`.
+- [x] 4.2 Create `features/team/*` invitations; `queryKeys.invitations.all`.
+- [x] 4.3 Create `features/staff/pages/SchedulePage.tsx`: week nav, cancelled toggle, table, dialogs, capacity error.
+- [x] 4.4 Add recurrence dialog; report created/skipped; rerun reports all skipped.
+- [x] 4.5 Create `features/staff/pages/TeamPage.tsx`: invitations, invite (no `super_admin`), revoke, staff list.
+- [x] 4.6 Replace schedule/team placeholders in `router.tsx`; keep `RequireRole` + `ForbiddenState` on every page.
+- [x] 4.7 Tests: `tests/admin-schedule.test.tsx`, `tests/admin-team.test.tsx`.
+- [x] 4.8 Verify `npm test`, `npm run build`; no `@mui/x-data-grid`, no `PATCH /users`.

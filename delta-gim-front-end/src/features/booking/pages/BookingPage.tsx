@@ -7,10 +7,14 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { Toast, describeMutationError } from '../../../components/ui/Toast';
+import type { ToastMessage } from '../../../components/ui/Toast';
 import { useAuth } from '../../auth/hooks';
 import { useActivities } from '../../activities/hooks';
 import type { ActivityCategory } from '../../activities/types';
+import { useBookSession, useMyBookings } from '../../bookings/hooks';
 import { useAgenda } from '../../sessions/hooks';
+import { useJoinWaitlist } from '../../waitlist/hooks';
 import { ActivityFilterPills } from '../components/ActivityFilterPills';
 import type { ActivityFilter, ActivityFilterOption } from '../components/ActivityFilterPills';
 import { ClassCard, ClassCardSkeleton } from '../components/ClassCard';
@@ -47,6 +51,10 @@ export function BookingPage() {
 
   const agenda = useAgenda(weekStart, weekEnd);
   const activitiesQuery = useActivities();
+  const myBookings = useMyBookings();
+  const bookMutation = useBookSession();
+  const waitlistMutation = useJoinWaitlist();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const sessions = useMemo(() => agenda.data ?? [], [agenda.data]);
   const activities = activitiesQuery.data ?? [];
@@ -54,6 +62,34 @@ export function BookingPage() {
     () => new Map(activities.map((activity) => [activity.id, activity])),
     [activities],
   );
+
+  const bookedSessionIds = useMemo(
+    () =>
+      new Set(
+        (myBookings.data ?? [])
+          .filter((booking) => booking.status === 'booked')
+          .map((booking) => booking.sessionId),
+      ),
+    [myBookings.data],
+  );
+
+  const bookSessionId = bookMutation.isPending ? bookMutation.variables : undefined;
+  const waitlistSessionId = waitlistMutation.isPending ? waitlistMutation.variables : undefined;
+
+  const handleBook = (sessionId: string) => {
+    bookMutation.mutate(sessionId, {
+      onSuccess: () => setToast({ severity: 'success', message: 'You are booked. See you there!' }),
+      onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
+    });
+  };
+
+  const handleJoinWaitlist = (sessionId: string) => {
+    waitlistMutation.mutate(sessionId, {
+      onSuccess: (result) =>
+        setToast({ severity: 'success', message: `You're #${result.position} on the waitlist.` }),
+      onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
+    });
+  };
 
   const timeZone = useMemo(() => resolveAgendaTimeZone(sessions), [sessions]);
   const grouped = useMemo(() => groupSessionsByDay(sessions, timeZone), [sessions, timeZone]);
@@ -160,12 +196,19 @@ export function BookingPage() {
               key={session.id}
               session={session}
               activity={activitiesById.get(session.activityId)}
+              isBooked={bookedSessionIds.has(session.id)}
+              isBooking={bookSessionId === session.id}
+              isJoiningWaitlist={waitlistSessionId === session.id}
+              onBook={handleBook}
+              onJoinWaitlist={handleJoinWaitlist}
             />
           ))}
         </Stack>
       )}
 
       <WhatsAppBanner />
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </Box>
   );
 }

@@ -1,17 +1,39 @@
 import type { RequestHandler } from 'express';
 
-/** Role catalogue for the multi-tenant gym domain. */
-export const ROLES = ['member', 'reception', 'coach', 'admin'] as const;
+import { ROLES, type Role } from '../auth/roles.js';
+import { AppError } from '../errors/app-error.js';
 
-export type Role = (typeof ROLES)[number];
+export { ROLES };
+export type { Role };
 
 /**
- * Route-level role-requirement contract.
+ * Enforce a route's role requirement against the token-derived context.
  *
- * Extension point only: it documents the roles a route expects but does NOT
- * enforce them in the scaffold. Enforcement arrives with the auth flow.
+ * - unauthenticated requests get `401 AUTH_REQUIRED`;
+ * - `super_admin` satisfies any tenant role gate;
+ * - otherwise the actor must hold at least one of the required roles, else
+ *   `403 FORBIDDEN`.
+ *
+ * Call `authenticate` first; this middleware never reads headers or cookies.
  */
-export function requireRole(...roles: Role[]): RequestHandler {
-  void roles;
-  return (_req, _res, next) => next();
+export function requireRole(...required: Role[]): RequestHandler {
+  return (req, _res, next) => {
+    const context = req.context;
+
+    if (!context?.authenticated) {
+      return next(new AppError(401, 'AUTH_REQUIRED', 'Authentication required'));
+    }
+
+    if (context.roles.includes('super_admin')) {
+      return next();
+    }
+
+    const allowed = required.length > 0 && required.some((role) => context.roles.includes(role));
+
+    if (!allowed) {
+      return next(new AppError(403, 'FORBIDDEN', 'Insufficient permissions'));
+    }
+
+    return next();
+  };
 }

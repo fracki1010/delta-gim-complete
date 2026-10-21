@@ -1,0 +1,28 @@
+import type { Role } from '../auth/types';
+
+/**
+ * Roles an admin may hand out. `super_admin` is a bootstrap role and is
+ * deliberately absent, mirroring the backend's invitation contract.
+ */
+export const INVITABLE_ROLES = ['member', 'reception', 'coach', 'admin'] as const;
+
+export type InvitableRole = (typeof INVITABLE_ROLES)[number];
+
+export type InvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
+
+/** Tenant-scoped pre-approval returned by `GET /invitations`. */
+export interface Invitation {
+  id: string;
+  email: string;
+  tenantId: string;
+  role: Role;
+  status: InvitationStatus;
+  expiresAt: string;
+}
+
+/** Body accepted by `POST /invitations`. */
+export interface CreateInvitationInput {
+  email: string;
+  role: InvitableRole;
+  expiresInDays?: number;
+}

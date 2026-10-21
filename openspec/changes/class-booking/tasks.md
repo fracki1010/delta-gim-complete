@@ -57,6 +57,6 @@ PR 2 → atomic booking, promotion, roster, attendance, cascade green. Verify 20
 
 ## Open Question Defaults (flag at apply)
 
-- [ ] 4.1 `@types/luxon`: pinned devDep beside `luxon`; confirm major in 2.1.
+- [x] 4.1 `@types/luxon`: pinned devDep beside `luxon`; confirm major in 2.1.
 - [ ] 4.2 `coachId:null` in unique key: accepted — one coach-less occurrence per `(tenantId,activityId,startAt)`.
 - [ ] 4.3 Cancelled roster rows excluded from `GET /sessions/:id/bookings`; no v1 history param.

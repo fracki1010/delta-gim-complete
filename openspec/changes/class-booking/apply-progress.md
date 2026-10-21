@@ -300,3 +300,55 @@ No behavioral deviations from the spec. Implementation notes:
   date filters by session start, that needs a populated join.
 - `EntitlementPort` is accepted by the service factory but intentionally not
   consulted; booking remains capacity-only until a passes slice exists.
+
+## Remediation — Verify FAIL Fixes
+
+- **Branch**: `feat/class-booking-3-bookings` (stacked-to-main; unchanged).
+- **Mode**: Standard (Strict TDD `false`; tests additive).
+- **Scope**: exactly the three items from the verify report. No production
+  behavior changed, no refactor, no passes/credits/payments, no frontend, and the
+  documented per-route guard mounting is untouched.
+
+### Completed
+
+- [x] CRITICAL — added the missing "in-flight booking is corrected" test
+  (`tests/integration/session-cascade.test.ts`). The test stubs
+  `BookingModel.create` so the session is flipped to `cancelled` after the seat
+  reservation but before the row is inserted, while `bookedCount` is left as
+  reserved. It asserts `409 SESSION_CANCELLED`, the single booking row is
+  `cancelled` with `cancelledBy: session_cancelled`, and `bookedCount` returns to
+  `0`. Disabling `bookings.service.ts:162` makes the test fail (`201` observed),
+  proving the post-insert re-check branch is genuinely covered.
+- [x] Formatting — ran `prettier --write` on the six flagged files (activity
+  controller/routes/schemas, sessions controller/schemas, `sessions.test.ts`).
+  Changes are whitespace/wrapping only.
+- [x] Closed stale task 4.1 in `tasks.md` (`@types/luxon` ^3.7.6 is pinned beside
+  `luxon` ^3.7.2; single `3.7.2` resolution in the lockfile).
+
+### Files Changed
+
+| File | Action | What Was Done |
+|------|--------|---------------|
+| `delta-gim-backend/tests/integration/session-cascade.test.ts` | Modified | Added the reservation-vs-cancellation race test. |
+| `delta-gim-backend/src/modules/activities/activity.controller.ts` | Modified | Prettier import wrapping. |
+| `delta-gim-backend/src/modules/activities/activity.routes.ts` | Modified | Prettier route call wrapping. |
+| `delta-gim-backend/src/modules/activities/activity.schemas.ts` | Modified | Prettier zod chain wrapping. |
+| `delta-gim-backend/src/modules/sessions/sessions.controller.ts` | Modified | Prettier argument wrapping. |
+| `delta-gim-backend/src/modules/sessions/sessions.schemas.ts` | Modified | Prettier regex assignment wrapping. |
+| `delta-gim-backend/tests/integration/sessions.test.ts` | Modified | Prettier formatting. |
+| `openspec/changes/class-booking/tasks.md` | Modified | Task 4.1 checked. |
+
+### Verification Evidence
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Backend tests | `npm test -w delta-gim-backend` | 18 files / 178 tests passed (was 177) |
+| Typecheck | `npm run typecheck` | Clean |
+| Lint | `npm run lint` | Clean |
+| Format | `npm run format:check` | All matched files use Prettier code style |
+
+### Deviations from Design
+
+None. The injected insert hook lives only in the test; production code is
+unchanged.
+

@@ -178,3 +178,125 @@ design passes an IANA `timezone` on every create/generate request.
 - The unique tuple cannot be partially enforced: a cancelled occurrence blocks a
   new manual occurrence at the same activity/coach/instant. Reopening requires an
   explicit update, matching the "never revive" policy.
+
+## Slice 3 — Bookings + Waitlist (PR 3)
+
+- **Branch**: `feat/class-booking-3-bookings` (stacked-to-main, created from
+  `feat/class-booking-2-sessions`).
+- **Mode**: Standard (Strict TDD `false`; tests additive per `openspec/config.yaml`).
+- **Boundary**: starts at the slice 2 head; ends with atomic capacity-only
+  bookings, self-scoped member lists, staff rosters, attendance, FIFO waitlist
+  with atomic promotion, the session cancellation cascade, and a green suite.
+  Passes/credits/payments and every frontend change are intentionally NOT
+  implemented.
+- **Commit model**: work-unit conventional commits, local only (no remote, no PR).
+- **Review budget**: ~2,500 changed lines including ~1,072 test lines. Split into
+  five local work-unit commits (models/core, booking API, waitlist API,
+  cascade, docs); see Risks.
+
+## Slice 3 — Completed Tasks
+
+- [x] 3.1 `booking.ts` + `waitlist-entry.ts`: status enums, unique
+  `{sessionId,userId}` on bookings, and the partial unique `{sessionId,userId}`
+  on `waiting` waitlist entries, plus roster/FIFO/member-history indexes.
+- [x] 3.2 `capacity.ts`: `reserveSeat` uses one `findOneAndUpdate` with
+  `$inc` + `$expr` guards; `releaseSeat` is guarded by `bookedCount > 0` and can
+  never go negative.
+- [x] 3.3 `ports.ts` no-op `NotificationPort`/`EntitlementPort` seams (no pass or
+  credit read) and `booking-core.ts` reactivate-in-place or insert.
+- [x] 3.4 `bookings.service.ts`: preload → duplicate precheck → reserve →
+  activate → post-insert re-read; maps `SESSION_FULL`, `SESSION_STARTED`,
+  `SESSION_CANCELLED`, `ALREADY_BOOKED`; releases on every downstream failure;
+  self-scoped `GET /bookings/me`.
+- [x] 3.5 `waitlist.service.ts` + `promotion.ts`: join/leave, derived position,
+  atomic FIFO claim, 10-attempt bound, `expired` for non-bookable candidates,
+  notification `try/catch`, and no dependency cycle with the booking service.
+- [x] 3.6 Booking/waitlist controllers + routes; auth + verified tenant; rosters
+  `reception|coach|admin`; owner-or-staff cancellation; attendance `PATCH`;
+  both routers mounted once on the API router.
+- [x] 3.7 Session cascade in `sessions.service.ts`: flip to cancelled with
+  `bookedCount: 0`, cancel `booked` rows as `session_cancelled`, and expire
+  `waiting` entries; the booking post-insert re-read covers the in-flight race.
+- [x] 3.8 `tests/integration/bookings.test.ts`, `concurrency.test.ts` (20 vs 5,
+  same-member race, concurrent promotions), `waitlist.test.ts`, and
+  `session-cascade.test.ts`; `tests/unit/models.test.ts` covers both new models.
+
+## Slice 3 — Files Changed
+
+| File | Action | What Was Done |
+|------|--------|---------------|
+| `delta-gim-backend/src/models/booking.ts` | Created | Tenant booking schema, statuses, cancel actors, unique/roster indexes. |
+| `delta-gim-backend/src/models/waitlist-entry.ts` | Created | Tenant FIFO schema, statuses, partial unique waiting index. |
+| `delta-gim-backend/src/modules/bookings/capacity.ts` | Created | Atomic `reserveSeat` / guarded `releaseSeat`. |
+| `delta-gim-backend/src/modules/bookings/ports.ts` | Created | No-op notification and entitlement seams. |
+| `delta-gim-backend/src/modules/bookings/booking-core.ts` | Created | Reactivate-or-insert booking activation shared by booking and promotion. |
+| `delta-gim-backend/src/modules/bookings/bookings.schemas.ts` | Created | Zod params/query/body and `BookingView` mapping. |
+| `delta-gim-backend/src/modules/bookings/bookings.service.ts` | Created | Booking lifecycle, cancellation/promotion trigger, rosters, attendance. |
+| `delta-gim-backend/src/modules/bookings/bookings.controller.ts` | Created | HTTP mapping for booking actions. |
+| `delta-gim-backend/src/modules/bookings/bookings.routes.ts` | Created | Per-route auth/tenant guards and staff gates. |
+| `delta-gim-backend/src/modules/waitlist/waitlist.schemas.ts` | Created | Zod params and `WaitlistEntryView` with derived position. |
+| `delta-gim-backend/src/modules/waitlist/waitlist.service.ts` | Created | Join/leave, FIFO positions, self-scoped list, staff roster. |
+| `delta-gim-backend/src/modules/waitlist/promotion.ts` | Created | Atomic claim, 10-attempt promotion, expiry, notification seam. |
+| `delta-gim-backend/src/modules/waitlist/waitlist.controller.ts` | Created | HTTP mapping for waitlist actions. |
+| `delta-gim-backend/src/modules/waitlist/waitlist.routes.ts` | Created | Per-route auth/tenant guards and staff gates. |
+| `delta-gim-backend/src/modules/sessions/sessions.service.ts` | Modified | Cancellation cascade and counter reset. |
+| `delta-gim-backend/src/app.ts` | Modified | Mounts the booking and waitlist routers once on the API router. |
+| `delta-gim-backend/tests/helpers/booking-fixtures.ts` | Created | Tenant/session/booking/waitlist seeding and cleanup. |
+| `delta-gim-backend/tests/unit/models.test.ts` | Modified | Booking and waitlist index/default tests. |
+| `delta-gim-backend/tests/integration/bookings.test.ts` | Created | Booking lifecycle, tenancy, RBAC, roster, attendance. |
+| `delta-gim-backend/tests/integration/concurrency.test.ts` | Created | 20-vs-5 oversell proof, same-member race, concurrent promotion. |
+| `delta-gim-backend/tests/integration/waitlist.test.ts` | Created | Join/leave rules, FIFO, promotion, skip, notification failure. |
+| `delta-gim-backend/tests/integration/session-cascade.test.ts` | Created | Cascade clearing and idempotent cancellation. |
+
+## Slice 3 — Verification Evidence
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Backend tests | `npm test` (`delta-gim-backend/`) | 18 files / 177 tests passed |
+| Typecheck | `npm run typecheck` | Clean |
+| Lint | `npm run lint` | Clean |
+| Build | `npm run build` | Clean |
+
+## Slice 3 — Deviations from Design
+
+No behavioral deviations from the spec. Implementation notes:
+
+- The booking and waitlist routers are mounted once at the API-router root
+  because each owns both session-scoped (`/sessions/:id/...`) and self-scoped
+  (`/bookings/me`, `/waitlist/me`) paths. Guards are attached per route instead
+  of `router.use` so unmatched paths still reach the structured `404` and
+  `/health` is not intercepted.
+- `booking-core` uses reactivate-then-insert rather than a blind upsert. A blind
+  upsert would let two concurrent same-member bookings share one row after both
+  reserved a seat; the insert attempt makes the unique index reject the loser so
+  its seat is released.
+- Promotion stops after one successful promotion per freed seat; the loop only
+  continues past `expired` candidates, bounded at 10 attempts. Promotion
+  pre-checks that the session is still scheduled and in the future, so a staff
+  cancellation after the start never expires waiters.
+- `GET /bookings/me` sorts and range-filters on `bookedAt` (newest first);
+  `createdAt` remains in the member-history index for status scans.
+- Leaving a waitlist entry that is no longer `waiting` is idempotent (`204`)
+  rather than inventing a new error code.
+- The cascade test lives in its own `session-cascade.test.ts` so the cascade can
+  land as a separate work-unit commit from the booking/waitlist API.
+
+## Slice 3 — Issues Found
+
+- Root-mounted routers with a shared `router.use(authenticate, requireTenant)`
+  initially intercepted every unmapped path (`401` instead of the structured
+  `404`, and `/health` broke under an empty API prefix). Guards are now declared
+  per route; the regression suites are green.
+
+## Slice 3 — Risks
+
+- **Review budget**: ~2,500 changed lines (14 production files plus ~1,072 test
+  lines). The slice is split into five local work-unit commits: models +
+  capacity/core, booking API, waitlist API, cascade, docs.
+- Promotion follows the design rule "failed reservation → `expired`". A direct
+  booking racing a cancellation can therefore expire a legitimate waiter; this
+  is bounded to 10 attempts and observable in the entry status.
+- `GET /bookings/me` range filtering uses `bookedAt`; if the product later wants
+  date filters by session start, that needs a populated join.
+- `EntitlementPort` is accepted by the service factory but intentionally not
+  consulted; booking remains capacity-only until a passes slice exists.

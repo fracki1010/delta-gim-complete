@@ -46,14 +46,14 @@ PR 1 → session CRUD, agenda, generation green. Verify defaults, 92/112-day gua
 
 PR 2 → atomic booking, promotion, roster, attendance, cascade green. Verify 20-vs-5 concurrency, reactivation, promotion once, skip, notification throw. Rollback: revert + cascade hunk, drop both collections.
 
-- [ ] 3.1 `booking.ts` + `waitlist-entry.ts`: unique `{sessionId,userId}`; partial unique on `waiting`.
-- [ ] 3.2 `capacity.ts`: atomic `reserveSeat` (`$inc`+`$expr` guards) + guarded `releaseSeat`.
-- [ ] 3.3 `ports.ts` no-ops (no passes/credits) + `booking-core.ts` upsert/reactivate.
-- [ ] 3.4 `bookings.service.ts`: precheck → reserve → upsert → post-insert re-read; `409` mapping; self-scoped list.
-- [ ] 3.5 `waitlist.service.ts` + `promotion.ts`: join/leave, position, 10-attempt FIFO, `expired`, port `try/catch`.
-- [ ] 3.6 Booking/waitlist controllers + routes; auth+tenant; rosters `reception|coach|admin`; owner/staff cancel; attendance `PATCH` (`reception|coach|admin`); mount both in `src/app.ts`.
-- [ ] 3.7 Session cascade in `sessions.service.ts`: zero count, cancel bookings, expire waiters.
-- [ ] 3.8 `tests/integration/{bookings,concurrency,waitlist}.test.ts`: 20/5, promotion, cascade, attendance, tenancy.
+- [x] 3.1 `booking.ts` + `waitlist-entry.ts`: unique `{sessionId,userId}`; partial unique on `waiting`.
+- [x] 3.2 `capacity.ts`: atomic `reserveSeat` (`$inc`+`$expr` guards) + guarded `releaseSeat`.
+- [x] 3.3 `ports.ts` no-ops (no passes/credits) + `booking-core.ts` upsert/reactivate.
+- [x] 3.4 `bookings.service.ts`: precheck → reserve → upsert → post-insert re-read; `409` mapping; self-scoped list.
+- [x] 3.5 `waitlist.service.ts` + `promotion.ts`: join/leave, position, 10-attempt FIFO, `expired`, port `try/catch`.
+- [x] 3.6 Booking/waitlist controllers + routes; auth+tenant; rosters `reception|coach|admin`; owner/staff cancel; attendance `PATCH` (`reception|coach|admin`); mount both in `src/app.ts`.
+- [x] 3.7 Session cascade in `sessions.service.ts`: zero count, cancel bookings, expire waiters.
+- [x] 3.8 `tests/integration/{bookings,concurrency,waitlist}.test.ts`: 20/5, promotion, cascade, attendance, tenancy.
 
 ## Open Question Defaults (flag at apply)
 

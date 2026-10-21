@@ -34,15 +34,15 @@ Verify: `npm test -w delta-gim-backend` + typecheck. Rollback: delete branch; no
 Start: slice 1 primitives. Finish: `/auth` + `/invitations` live, RBAC enforced, `x-tenant-id` dead.
 Verify: backend suite with `mongodb-memory-server`. Rollback: revert; scaffold seam restored.
 
-- [ ] 2.1 `middleware/request-context.ts` → null context, no header reads; add `authenticate.ts` (`401 AUTH_*`) and `require-tenant.ts`.
-- [ ] 2.2 Enforce `require-role.ts`: 401 unauthenticated, `super_admin` bypass, else `403 FORBIDDEN`.
-- [ ] 2.3 Add `middleware/csrf.ts`: Origin/Referer allowlist + double-submit; exempt `/auth/google`, `/auth/logout`.
-- [ ] 2.4 Create `modules/auth/` (routes, controller, service, zod) for `POST /google`, `GET /me`, `POST /refresh`, `POST /logout`.
-- [ ] 2.5 Add `provisioning.service.ts`: googleId → allowlist → invite → `pending`; `403` pending/disabled.
-- [ ] 2.6 Rotation: atomic `findOneAndUpdate({tokenHash,revokedAt:null})`; reuse revokes the family → `401 REFRESH_REUSED`.
-- [ ] 2.7 Create `modules/invitations/` (admin, tenant-scoped, `409` duplicates, `DELETE` revokes).
-- [ ] 2.8 Wire `app.ts`: `cookieParser`, credentialed CORS, `csrf`, `/auth`, `/invitations`.
-- [ ] 2.9 Integration: no tokens in body, invalid `401`, invite/expired/allowlist/pending, rotation+reuse, logout `204`, CSRF, ignored `x-tenant-id`, RBAC, `/auth/me`.
+- [x] 2.1 `middleware/request-context.ts` → null context, no header reads; add `authenticate.ts` (`401 AUTH_*`) and `require-tenant.ts`.
+- [x] 2.2 Enforce `require-role.ts`: 401 unauthenticated, `super_admin` bypass, else `403 FORBIDDEN`.
+- [x] 2.3 Add `middleware/csrf.ts`: Origin/Referer allowlist + double-submit; exempt `/auth/google`, `/auth/logout`.
+- [x] 2.4 Create `modules/auth/` (routes, controller, service, zod) for `POST /google`, `GET /me`, `POST /refresh`, `POST /logout`.
+- [x] 2.5 Add `provisioning.service.ts`: googleId → allowlist → invite → `pending`; `403` pending/disabled.
+- [x] 2.6 Rotation: atomic `findOneAndUpdate({tokenHash,revokedAt:null})`; reuse revokes the family → `401 REFRESH_REUSED`.
+- [x] 2.7 Create `modules/invitations/` (admin, tenant-scoped, `409` duplicates, `DELETE` revokes).
+- [x] 2.8 Wire `app.ts`: `cookieParser`, credentialed CORS, `csrf`, `/auth`, `/invitations`.
+- [x] 2.9 Integration: no tokens in body, invalid `401`, invite/expired/allowlist/pending, rotation+reuse, logout `204`, CSRF, ignored `x-tenant-id`, RBAC, `/auth/me`.
 
 ## Slice 3 — `feat/google-oauth-3-frontend-auth`
 

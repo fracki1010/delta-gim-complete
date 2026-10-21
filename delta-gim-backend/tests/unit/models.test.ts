@@ -1,6 +1,7 @@
 import type { Schema } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 
+import { ActivityModel } from '../../src/models/activity.js';
 import { InvitationModel } from '../../src/models/invitation.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
 import { UserModel } from '../../src/models/user.js';
@@ -63,6 +64,27 @@ describe('Invitation model', () => {
 
     expect(invitation.status).toBe('pending');
     expect(invitation.email).toBe('coach@example.com');
+  });
+});
+
+describe('Activity model', () => {
+  it('declares the catalog listing and name indexes', () => {
+    expect(
+      findIndex(ActivityModel.schema, { tenantId: 1, isActive: 1, category: 1 }),
+    ).toBeDefined();
+    expect(findIndex(ActivityModel.schema, { tenantId: 1, name: 1 })).toBeDefined();
+  });
+
+  it('defaults new activities to active', () => {
+    const activity = new ActivityModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      name: 'CrossFit',
+      category: 'cross',
+      durationMinutes: 60,
+      defaultCapacity: 12,
+    });
+
+    expect(activity.isActive).toBe(true);
   });
 });
 

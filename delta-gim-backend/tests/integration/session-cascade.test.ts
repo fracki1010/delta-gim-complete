@@ -1,6 +1,7 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { Types } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
@@ -120,5 +121,50 @@ describe('DELETE /api/sessions/:id cascade', () => {
 
     expect(response.status).toBe(204);
     expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+  });
+});
+
+describe('booking vs. session cancellation race', () => {
+  it('cancels an in-flight booking and releases its reserved seat', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 5 });
+
+    const tenant = new Types.ObjectId(TENANT_A);
+    const sessionObjectId = new Types.ObjectId(sessionId);
+    const originalCreate = BookingModel.create.bind(BookingModel);
+
+    // Force the race window: the seat has been reserved but the booking row
+    // does not exist yet. The session is flipped to cancelled at the insert
+    // boundary, while `bookedCount` is left untouched — so only the post-insert
+    // status re-check can cancel the row and release the reservation.
+    const createSpy = vi.spyOn(BookingModel, 'create').mockImplementationOnce((async (
+      ...args: unknown[]
+    ) => {
+      await ScheduledSessionModel.updateOne(
+        { _id: sessionObjectId, tenantId: tenant },
+        { $set: { status: 'cancelled', cancelledAt: new Date() } },
+      );
+      return (originalCreate as unknown as (...inner: unknown[]) => Promise<unknown>)(...args);
+    }) as unknown as typeof BookingModel.create);
+
+    try {
+      const response = await request(app)
+        .post(`/api/sessions/${sessionId}/bookings`)
+        .set(writeHeaders(memberA1));
+
+      expect(response.status).toBe(409);
+      expect(response.body.error.code).toBe('SESSION_CANCELLED');
+    } finally {
+      createSpy.mockRestore();
+    }
+
+    const session = await ScheduledSessionModel.findById(sessionId).lean();
+    expect(session?.status).toBe('cancelled');
+    expect(session?.bookedCount).toBe(0);
+
+    const bookings = await BookingModel.find({ sessionId }).lean();
+    expect(bookings).toHaveLength(1);
+    expect(bookings[0]?.status).toBe('cancelled');
+    expect(bookings[0]?.cancelledBy).toBe('session_cancelled');
   });
 });

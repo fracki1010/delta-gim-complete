@@ -376,11 +376,21 @@ describe('GET /api/sessions agenda', () => {
     const oversized = await request(app)
       .get('/api/sessions?from=2026-01-01&to=2026-04-03')
       .set(readHeaders(memberA));
+    const invalidDate = await request(app)
+      .get('/api/sessions?from=2026-02-31&to=2026-03-01')
+      .set(readHeaders(memberA));
+    const inverted = await request(app)
+      .get('/api/sessions?from=2026-02-01&to=2026-01-01')
+      .set(readHeaders(memberA));
 
     expect(missing.status).toBe(400);
     expect(missing.body.error.code).toBe('VALIDATION_ERROR');
     expect(oversized.status).toBe(400);
     expect(oversized.body.error.code).toBe('RANGE_TOO_LARGE');
+    expect(invalidDate.status).toBe(400);
+    expect(invalidDate.body.error.code).toBe('VALIDATION_ERROR');
+    expect(inverted.status).toBe(400);
+    expect(inverted.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('filters by activity and coach and ignores a spoofed tenant header', async () => {

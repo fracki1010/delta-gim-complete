@@ -105,6 +105,9 @@ async function assertCoach(
 export function createSessionService(): SessionService {
   return {
     async list(tenantId, query) {
+      if (query.to.getTime() < query.from.getTime()) {
+        throw new AppError(400, 'VALIDATION_ERROR', '`to` must be on or after `from`');
+      }
       if (query.to.getTime() - query.from.getTime() > MAX_AGENDA_DAYS * DAY_MS) {
         throw new AppError(
           400,

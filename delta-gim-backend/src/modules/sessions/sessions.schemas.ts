@@ -28,6 +28,14 @@ function isInstant(value: string): boolean {
   return INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
 }
 
+/** A boundary is either a real calendar date or an ISO instant. */
+function isBoundary(value: string): boolean {
+  if (DATE_ONLY_PATTERN.test(value)) {
+    return DateTime.fromISO(value, { zone: 'utc' }).isValid;
+  }
+  return isInstant(value);
+}
+
 const isoInstant = z
   .string()
   .refine(isInstant, 'must be an ISO-8601 instant with an explicit offset')
@@ -36,10 +44,7 @@ const isoInstant = z
 /** `from` includes the whole day when only a date is supplied. */
 const agendaFrom = z
   .string()
-  .refine(
-    (value) => DATE_ONLY_PATTERN.test(value) || isInstant(value),
-    'must be YYYY-MM-DD or an ISO-8601 instant',
-  )
+  .refine(isBoundary, 'must be a valid YYYY-MM-DD date or ISO-8601 instant')
   .transform((value) =>
     DATE_ONLY_PATTERN.test(value)
       ? DateTime.fromISO(value, { zone: 'utc' }).startOf('day').toJSDate()
@@ -49,10 +54,7 @@ const agendaFrom = z
 /** `to` includes the whole day when only a date is supplied. */
 const agendaTo = z
   .string()
-  .refine(
-    (value) => DATE_ONLY_PATTERN.test(value) || isInstant(value),
-    'must be YYYY-MM-DD or an ISO-8601 instant',
-  )
+  .refine(isBoundary, 'must be a valid YYYY-MM-DD date or ISO-8601 instant')
   .transform((value) =>
     DATE_ONLY_PATTERN.test(value)
       ? DateTime.fromISO(value, { zone: 'utc' }).endOf('day').toJSDate()

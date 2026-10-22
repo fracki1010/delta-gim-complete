@@ -186,9 +186,7 @@ describe('GET /api/users', () => {
   });
 
   it('rejects unknown role filters', async () => {
-    const response = await request(app)
-      .get('/api/users?roles=wizard')
-      .set(readHeaders(receptionA));
+    const response = await request(app).get('/api/users?roles=wizard').set(readHeaders(receptionA));
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');

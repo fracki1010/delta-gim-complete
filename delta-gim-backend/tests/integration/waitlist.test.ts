@@ -301,7 +301,9 @@ describe('GET /api/sessions/:id/waitlist', () => {
       email: 'member2@tenant-a.test',
     });
 
-    const roster = await request(app).get(`/api/sessions/${sessionId}/waitlist`).set(readHeaders(receptionA));
+    const roster = await request(app)
+      .get(`/api/sessions/${sessionId}/waitlist`)
+      .set(readHeaders(receptionA));
 
     expect(roster.status).toBe(200);
     expect(roster.body.waitlist.map((entry: { userId: string }) => entry.userId)).toEqual([
@@ -311,10 +313,9 @@ describe('GET /api/sessions/:id/waitlist', () => {
     expect(roster.body.waitlist.map((entry: { position: number }) => entry.position)).toEqual([
       1, 2,
     ]);
-    expect(roster.body.waitlist.map((entry: { member: { name: string } }) => entry.member.name)).toEqual([
-      'Member One',
-      'Member Two',
-    ]);
+    expect(
+      roster.body.waitlist.map((entry: { member: { name: string } }) => entry.member.name),
+    ).toEqual(['Member One', 'Member Two']);
   });
 });
 

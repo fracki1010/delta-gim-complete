@@ -10,16 +10,8 @@ import { ApiError } from '../../../lib/api-client';
 import { roleLabel } from '../../auth/roles';
 import { useUsers } from '../../users/hooks';
 import type { UserSummary } from '../../users/types';
-import {
-  useCreateInvitation,
-  useInvitations,
-  useRevokeInvitation,
-} from '../../team/hooks';
-import {
-  INVITABLE_ROLES,
-  type InvitableRole,
-  type Invitation,
-} from '../../team/types';
+import { useCreateInvitation, useInvitations, useRevokeInvitation } from '../../team/hooks';
+import { INVITABLE_ROLES, type InvitableRole, type Invitation } from '../../team/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { ForbiddenState } from '../components/ForbiddenState';
@@ -136,10 +128,7 @@ export function TeamPage() {
       id: 'status',
       header: 'Status',
       render: (invitation) => (
-        <StatusChip
-          label={invitation.status}
-          tone={invitationTone(invitation.status)}
-        />
+        <StatusChip label={invitation.status} tone={invitationTone(invitation.status)} />
       ),
     },
     {

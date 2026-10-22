@@ -153,7 +153,9 @@ function stubSchedule() {
       const visible = includeCancelled
         ? sessions
         : sessions.filter((session) => session.status === 'scheduled');
-      return Promise.resolve(json({ sessions: [...visible].sort((a, b) => a.startAt.localeCompare(b.startAt)) }));
+      return Promise.resolve(
+        json({ sessions: [...visible].sort((a, b) => a.startAt.localeCompare(b.startAt)) }),
+      );
     }
 
     if (path.includes('/activities')) {
@@ -254,7 +256,9 @@ describe('admin weekly schedule', () => {
     renderSchedule();
 
     await screen.findByText('Pilates', {}, WAIT);
-    await user.click(within(scheduleRows()[0] as HTMLElement).getByRole('button', { name: 'Edit' }));
+    await user.click(
+      within(scheduleRows()[0] as HTMLElement).getByRole('button', { name: 'Edit' }),
+    );
 
     const dialog = await screen.findByRole('dialog');
     const capacity = within(dialog).getByLabelText('Capacity');

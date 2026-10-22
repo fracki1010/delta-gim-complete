@@ -99,12 +99,12 @@ describe('ATTENDANCE_WINDOW_MINUTES', () => {
   });
 
   it('accepts a non-negative override including zero', () => {
-    expect(parseEnv({ ...validSource, ATTENDANCE_WINDOW_MINUTES: '45' }).ATTENDANCE_WINDOW_MINUTES).toBe(
-      45,
-    );
-    expect(parseEnv({ ...validSource, ATTENDANCE_WINDOW_MINUTES: '0' }).ATTENDANCE_WINDOW_MINUTES).toBe(
-      0,
-    );
+    expect(
+      parseEnv({ ...validSource, ATTENDANCE_WINDOW_MINUTES: '45' }).ATTENDANCE_WINDOW_MINUTES,
+    ).toBe(45);
+    expect(
+      parseEnv({ ...validSource, ATTENDANCE_WINDOW_MINUTES: '0' }).ATTENDANCE_WINDOW_MINUTES,
+    ).toBe(0);
   });
 
   it('rejects negative, fractional, and non-numeric values naming the key', () => {

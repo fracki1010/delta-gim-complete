@@ -10,10 +10,7 @@ import { listUsersQuery } from './users.schemas.js';
  * `/users` directory routes. Staff-only and always tenant-scoped: the tenant
  * comes from the verified token, never from the request.
  */
-export function createUserRouter(
-  controller: UserController,
-  authenticate: RequestHandler,
-): Router {
+export function createUserRouter(controller: UserController, authenticate: RequestHandler): Router {
   const router = Router();
 
   router.use(authenticate, requireTenant);

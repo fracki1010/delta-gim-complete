@@ -71,4 +71,3 @@ export function useGenerateSessions() {
   const invalidate = useSessionInvalidation();
   return useMutation({ mutationFn: generateSessions, onSuccess: invalidate });
 }
-

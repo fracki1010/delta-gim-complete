@@ -18,7 +18,7 @@ const roleFilter = z
 
     const invalid = entries.filter((entry) => !isRole(entry));
     if (invalid.length > 0) {
-      ctx.addIssue({ code: 'custom', message: `unknown roles: ${invalid.join(', ')}` });
+      ctx.addIssue({ code: 'custom', message: `roles desconocidos: ${invalid.join(', ')}` });
       return z.NEVER;
     }
 

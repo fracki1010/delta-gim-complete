@@ -48,23 +48,31 @@ const activities: Activity[] = [
   },
 ];
 
-function sessionFixture(id: string, activityId: string, hour: number): Session {
+function sessionFixture(
+  id: string,
+  activityId: string,
+  hour: number,
+  overrides: Partial<Session> = {},
+): Session {
   const startAt = `2030-01-07T${String(hour).padStart(2, '0')}:00:00.000Z`;
   return {
     id,
     tenantId: 'tenant-1',
     activityId,
     coachId: null,
+    coach: null,
     startAt,
     endAt: `2030-01-07T${String(hour + 1).padStart(2, '0')}:00:00.000Z`,
     timezone: 'UTC',
     capacity: 10,
     bookedCount: 6,
     availableSpots: 4,
+    waitingCount: 0,
     status: 'scheduled',
     source: 'manual',
     createdAt: startAt,
     updatedAt: startAt,
+    ...overrides,
   };
 }
 
@@ -97,7 +105,9 @@ function waitlistFixture(id: string, sessionId: string): WaitlistEntry {
 }
 
 const sessions: Session[] = [
-  sessionFixture('session-1', 'activity-cross', 15),
+  sessionFixture('session-1', 'activity-cross', 15, {
+    coach: { id: 'coach-1', name: 'Coach Ana', avatarUrl: null },
+  }),
   sessionFixture('session-2', 'activity-cycle', 17),
 ];
 
@@ -173,6 +183,7 @@ describe('MisClasesPage', () => {
 
     expect(await screen.findByText('CrossFit')).toBeInTheDocument();
     expect(screen.getByText('Cycling')).toBeInTheDocument();
+    expect(screen.getByText('Coach Ana')).toBeInTheDocument();
     expect(screen.getByText('Booked')).toBeInTheDocument();
     expect(screen.getByText('Waiting')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument();

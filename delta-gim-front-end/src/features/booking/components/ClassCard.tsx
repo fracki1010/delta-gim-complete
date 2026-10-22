@@ -11,6 +11,7 @@ import type { Activity } from '../../activities/types';
 import type { Session } from '../../sessions/types';
 import { getAvailabilityState } from '../lib/availability';
 import { AvailabilityBadge } from './AvailabilityBadge';
+import { CoachBadge } from './CoachBadge';
 
 export interface ClassCardProps {
   readonly session: Session;
@@ -101,16 +102,12 @@ export function ClassCard({
             <Typography variant="body2" color="text.secondary">
               {formatTimeRange(session)} · {formatPlace(session)}
             </Typography>
-            <Stack
-              direction="row"
-              spacing={0.5}
-              sx={{ alignItems: 'center', color: 'text.secondary' }}
-            >
-              <MaterialSymbol name="person" size={16} />
-              <Typography variant="caption">Coach to be announced</Typography>
-            </Stack>
+            <CoachBadge coach={session.coach} />
           </Stack>
-          <AvailabilityBadge availableSpots={session.availableSpots} />
+          <AvailabilityBadge
+            availableSpots={session.availableSpots}
+            waitingCount={session.waitingCount}
+          />
         </Stack>
       </CardContent>
 

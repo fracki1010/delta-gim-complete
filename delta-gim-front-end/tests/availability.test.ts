@@ -26,4 +26,11 @@ describe('availability', () => {
     expect(describeAvailability(2)).toBe('Last 2 spots');
     expect(describeAvailability(5)).toBe('5 spots free');
   });
+
+  it('appends the waitlist depth only when the session is sold out', () => {
+    expect(describeAvailability(0, 0)).toBe('Sold out');
+    expect(describeAvailability(0, 3)).toBe('Sold out · 3 waiting');
+    expect(describeAvailability(2, 3)).toBe('Last 2 spots');
+    expect(describeAvailability(5, 3)).toBe('5 spots free');
+  });
 });

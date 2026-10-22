@@ -4,10 +4,12 @@ import { describeAvailability, getAvailabilityState } from '../lib/availability'
 
 export interface AvailabilityBadgeProps {
   readonly availableSpots: number;
+  /** Queue depth when the session is sold out. */
+  readonly waitingCount?: number;
 }
 
 /** Availability pill derived from the server's free-spot count. */
-export function AvailabilityBadge({ availableSpots }: AvailabilityBadgeProps) {
+export function AvailabilityBadge({ availableSpots, waitingCount = 0 }: AvailabilityBadgeProps) {
   const theme = useTheme();
   const state = getAvailabilityState(availableSpots);
   const { color } = theme.tokens;
@@ -21,7 +23,7 @@ export function AvailabilityBadge({ availableSpots }: AvailabilityBadgeProps) {
   return (
     <Chip
       size="small"
-      label={describeAvailability(availableSpots)}
+      label={describeAvailability(availableSpots, waitingCount)}
       sx={{ fontWeight: 600, ...palette[state] }}
     />
   );

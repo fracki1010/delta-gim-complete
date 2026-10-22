@@ -51,22 +51,26 @@ function sessionFixture(
   activityId: string,
   startAt: string,
   availableSpots: number,
+  overrides: Partial<Session> = {},
 ): Session {
   return {
     id,
     tenantId: 'tenant-1',
     activityId,
     coachId: null,
+    coach: null,
     startAt,
     endAt: new Date(Date.parse(startAt) + 3_600_000).toISOString(),
     timezone: 'UTC',
     capacity: 10,
     bookedCount: 10 - availableSpots,
     availableSpots,
+    waitingCount: 0,
     status: 'scheduled',
     source: 'manual',
     createdAt: startAt,
     updatedAt: startAt,
+    ...overrides,
   };
 }
 
@@ -150,6 +154,20 @@ describe('BookingPage', () => {
     renderWithProviders(<BookingPage />, { initialUser: member });
 
     expect(await screen.findByText('No classes scheduled')).toBeInTheDocument();
+  });
+
+  it('shows the resolved coach and the waitlist depth when sold out', async () => {
+    stubAgenda([
+      sessionFixture('monday-cross', 'activity-cross', `${monday}T15:00:00.000Z`, 0, {
+        coach: { id: 'coach-1', name: 'Coach Ana', avatarUrl: null },
+        waitingCount: 3,
+      }),
+    ]);
+
+    renderWithProviders(<BookingPage />, { initialUser: member });
+
+    expect(await screen.findByText('Coach Ana')).toBeInTheDocument();
+    expect(await screen.findByText('Sold out · 3 waiting')).toBeInTheDocument();
   });
 
   it('renders a retryable error when the agenda fails', async () => {

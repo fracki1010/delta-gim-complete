@@ -15,9 +15,11 @@ export function getAvailabilityState(availableSpots: number): AvailabilityState 
 }
 
 /** Copy for the availability badge, derived from the same threshold. */
-export function describeAvailability(availableSpots: number): string {
+export function describeAvailability(availableSpots: number, waitingCount = 0): string {
   const state = getAvailabilityState(availableSpots);
-  if (state === 'sold-out') return 'Sold out';
+  if (state === 'sold-out') {
+    return waitingCount > 0 ? `Sold out · ${waitingCount} waiting` : 'Sold out';
+  }
   if (state === 'last-spots') return `Last ${availableSpots} spots`;
   return `${availableSpots} spots free`;
 }

@@ -17,6 +17,7 @@ import type { ToastMessage } from '../../../components/ui/Toast';
 import { useActivities } from '../../activities/hooks';
 import type { Activity } from '../../activities/types';
 import { ClassCardSkeleton } from '../../booking/components/ClassCard';
+import { CoachBadge } from '../../booking/components/CoachBadge';
 import { addDaysToKey, startOfWeek } from '../../booking/lib/dates';
 import { useCancelBooking, useMyBookings } from '../../bookings/hooks';
 import type { Booking } from '../../bookings/types';
@@ -96,14 +97,7 @@ function ClassRow({
             <Typography variant="body2" color="text.secondary">
               {session ? formatWhen(session) : 'Time will appear once the schedule is published.'}
             </Typography>
-            <Stack
-              direction="row"
-              spacing={0.5}
-              sx={{ alignItems: 'center', color: 'text.secondary' }}
-            >
-              <MaterialSymbol name="person" size={16} />
-              <Typography variant="caption">Coach to be announced</Typography>
-            </Stack>
+            <CoachBadge coach={session?.coach ?? null} />
           </Stack>
           <Chip size="small" label={statusLabel} sx={{ fontWeight: 600 }} />
         </Stack>

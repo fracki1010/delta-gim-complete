@@ -4,18 +4,29 @@ export type SessionStatus = 'scheduled' | 'cancelled';
 /** `manual` sessions are created one by one; `generated` ones come from a recurrence rule. */
 export type SessionSource = 'manual' | 'generated';
 
+/** Display identity the agenda attaches to a scheduled session. */
+export interface SessionCoach {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
 /** Public session shape returned by the backend agenda. Instants are ISO-8601 UTC. */
 export interface Session {
   id: string;
   tenantId: string;
   activityId: string;
   coachId: string | null;
+  /** Resolved coach identity, or `null` when the session has no coach. */
+  coach: SessionCoach | null;
   startAt: string;
   endAt: string;
   timezone: string;
   capacity: number;
   bookedCount: number;
   availableSpots: number;
+  /** Number of members currently waiting for a seat. */
+  waitingCount: number;
   location?: string;
   zone?: string;
   status: SessionStatus;

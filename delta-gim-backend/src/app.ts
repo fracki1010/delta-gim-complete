@@ -27,6 +27,9 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { createInvitationController } from './modules/invitations/invitation.controller.js';
 import { createInvitationRouter } from './modules/invitations/invitation.routes.js';
 import { createInvitationService } from './modules/invitations/invitation.service.js';
+import { createPassController } from './modules/passes/passes.controller.js';
+import { createPassRouter } from './modules/passes/passes.routes.js';
+import { createPassService } from './modules/passes/passes.service.js';
 import { createSessionController } from './modules/sessions/sessions.controller.js';
 import { createSessionRouter } from './modules/sessions/sessions.routes.js';
 import { createSessionService } from './modules/sessions/sessions.service.js';
@@ -70,8 +73,11 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const verifier = options.verifier ?? createGoogleTokenVerifier(env.GOOGLE_CLIENT_ID);
   const authenticate = createAuthenticate(tokens);
 
+  const passService = createPassService();
+
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
   const activityController = createActivityController(createActivityService());
+  const passController = createPassController(passService);
   const sessionController = createSessionController(createSessionService());
   const bookingController = createBookingController(createBookingService());
   const waitlistController = createWaitlistController(createWaitlistService());
@@ -96,6 +102,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const api = Router();
   api.use('/auth', createAuthRouter(authController, authenticate));
   api.use('/activities', createActivityRouter(activityController, authenticate));
+  api.use('/passes', createPassRouter(passController, authenticate));
   api.use('/sessions', createSessionRouter(sessionController, authenticate));
   // Booking and waitlist routers own both the session-scoped and self-scoped
   // paths, so each is mounted exactly once at the API-router root.

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { InvitationModel } from '../../src/models/invitation.js';
+import { PassModel } from '../../src/models/pass.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
@@ -179,6 +180,30 @@ describe('Booking model', () => {
 
     expect(booking.status).toBe('booked');
     expect(booking.bookedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('Pass model', () => {
+  it('declares the active-pass lookup and member-history indexes', () => {
+    expect(findIndex(PassModel.schema, { tenantId: 1, userId: 1, expiresAt: 1 })).toBeDefined();
+    expect(findIndex(PassModel.schema, { tenantId: 1, userId: 1, createdAt: -1 })).toBeDefined();
+  });
+
+  it('defaults to a pack and rejects a negative balance', async () => {
+    const pass = new PassModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      userId: '64b7f0c2f1a2b3c4d5e6f702',
+      remaining: 5,
+      granted: 5,
+      expiresAt: new Date('2030-01-01T00:00:00.000Z'),
+      grantedBy: '64b7f0c2f1a2b3c4d5e6f703',
+    });
+
+    expect(pass.type).toBe('pack');
+    await expect(pass.validate()).resolves.toBeUndefined();
+
+    pass.remaining = -1;
+    await expect(pass.validate()).rejects.toBeDefined();
   });
 });
 

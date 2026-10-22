@@ -1,0 +1,266 @@
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { buildApp } from '../../src/app.js';
+import { connect, disconnect } from '../../src/lib/db.js';
+import { PassModel } from '../../src/models/pass.js';
+import { UserModel } from '../../src/models/user.js';
+import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
+import {
+  clearBookingData,
+  futureDate,
+  pastDate,
+  seedPass,
+  seedUser,
+  TENANT_A,
+  TENANT_B,
+} from '../helpers/booking-fixtures.js';
+
+const app = buildApp({ apiBasePath: '/api' });
+
+let mongo: MongoMemoryServer;
+let memberA1: TestSession;
+let memberA2: TestSession;
+let receptionA: TestSession;
+let adminA: TestSession;
+let coachA: TestSession;
+let memberB: TestSession;
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  await connect(mongo.getUri());
+  await Promise.all([PassModel.init(), UserModel.init()]);
+
+  memberA1 = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f811',
+    email: 'member1@tenant-a.test',
+    name: 'Member One',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+  memberA2 = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f812',
+    email: 'member2@tenant-a.test',
+    name: 'Member Two',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+  receptionA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f813',
+    email: 'reception@tenant-a.test',
+    name: 'Reception A',
+    tenantId: TENANT_A,
+    roles: ['reception'],
+  });
+  adminA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f814',
+    email: 'admin@tenant-a.test',
+    name: 'Admin A',
+    tenantId: TENANT_A,
+    roles: ['admin'],
+  });
+  coachA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f815',
+    email: 'coach@tenant-a.test',
+    name: 'Coach A',
+    tenantId: TENANT_A,
+    roles: ['coach'],
+  });
+  memberB = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f821',
+    email: 'member@tenant-b.test',
+    name: 'Member B',
+    tenantId: TENANT_B,
+    roles: ['member'],
+  });
+});
+
+afterAll(async () => {
+  await disconnect();
+  await mongo.stop();
+});
+
+beforeEach(async () => {
+  await clearBookingData();
+  await Promise.all([
+    seedUser(memberA1.actor.userId, {
+      tenantId: TENANT_A,
+      name: 'Member One',
+      email: 'member1@tenant-a.test',
+    }),
+    seedUser(memberA2.actor.userId, {
+      tenantId: TENANT_A,
+      name: 'Member Two',
+      email: 'member2@tenant-a.test',
+    }),
+    seedUser(memberB.actor.userId, {
+      tenantId: TENANT_B,
+      name: 'Member B',
+      email: 'member@tenant-b.test',
+    }),
+  ]);
+});
+
+function grantRequest(session: TestSession, body: Record<string, unknown>) {
+  return request(app).post('/api/passes').set(writeHeaders(session)).send(body);
+}
+
+function listMine(session: TestSession) {
+  return request(app).get('/api/passes/me').set(readHeaders(session));
+}
+
+function listForUser(session: TestSession, userId: string) {
+  return request(app).get(`/api/passes/user/${userId}`).set(readHeaders(session));
+}
+
+describe('POST /api/passes', () => {
+  it('lets reception grant a pass scoped to the token tenant', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 10,
+      expiresAt: futureDate(30).toISOString(),
+      type: 'pack',
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.pass).toMatchObject({
+      tenantId: TENANT_A,
+      userId: memberA1.actor.userId,
+      remaining: 10,
+      granted: 10,
+      type: 'pack',
+      grantedBy: receptionA.actor.userId,
+      active: true,
+    });
+    expect(response.body.pass.expiresAt).toBeTruthy();
+  });
+
+  it('defaults the bundle type to pack', async () => {
+    const response = await grantRequest(adminA, {
+      userId: memberA1.actor.userId,
+      credits: 3,
+      expiresAt: futureDate(10).toISOString(),
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.pass.type).toBe('pack');
+  });
+
+  it('forbids members and coaches from granting', async () => {
+    const member = await grantRequest(memberA1, {
+      userId: memberA2.actor.userId,
+      credits: 1,
+      expiresAt: futureDate().toISOString(),
+    });
+    const coach = await grantRequest(coachA, {
+      userId: memberA2.actor.userId,
+      credits: 1,
+      expiresAt: futureDate().toISOString(),
+    });
+
+    expect(member.status).toBe(403);
+    expect(coach.status).toBe(403);
+  });
+
+  it('does not grant to a member of another tenant', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberB.actor.userId,
+      credits: 5,
+      expiresAt: futureDate().toISOString(),
+    });
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('MEMBER_NOT_FOUND');
+  });
+
+  it('rejects a non-positive balance, a missing expiry, and a past expiry', async () => {
+    const zero = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 0,
+      expiresAt: futureDate().toISOString(),
+    });
+    const missing = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 2,
+    });
+    const past = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 2,
+      expiresAt: pastDate().toISOString(),
+    });
+
+    expect(zero.status).toBe(400);
+    expect(zero.body.error.code).toBe('VALIDATION_ERROR');
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.code).toBe('VALIDATION_ERROR');
+    expect(past.status).toBe(400);
+    expect(past.body.error.code).toBe('PASS_EXPIRY_INVALID');
+  });
+});
+
+describe('GET /api/passes/me', () => {
+  it('returns the member history and a summary of usable credits only', async () => {
+    const activeId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 5 });
+    const expiredId = await seedPass(TENANT_A, memberA1.actor.userId, {
+      credits: 3,
+      expiresAt: pastDate(),
+    });
+    const exhaustedId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 1 });
+    await PassModel.updateOne({ _id: exhaustedId }, { $set: { remaining: 0 } });
+
+    const response = await listMine(memberA1);
+
+    expect(response.status).toBe(200);
+    expect(response.body.passes.map((pass: { id: string }) => pass.id).sort()).toEqual(
+      [activeId, expiredId, exhaustedId].sort(),
+    );
+    expect(response.body.summary).toEqual({
+      availableCredits: 5,
+      activePasses: 1,
+      nextExpiresAt: expect.any(String),
+    });
+    expect(
+      response.body.passes.find((pass: { id: string }) => pass.id === expiredId).active,
+    ).toBe(false);
+    expect(
+      response.body.passes.find((pass: { id: string }) => pass.id === exhaustedId).active,
+    ).toBe(false);
+  });
+
+  it('never leaks passes from another tenant', async () => {
+    await seedPass(TENANT_A, memberA1.actor.userId, { credits: 2 });
+    await seedPass(TENANT_B, memberA1.actor.userId, { credits: 99 });
+
+    const response = await listMine(memberA1);
+
+    expect(response.status).toBe(200);
+    expect(response.body.passes).toHaveLength(1);
+    expect(response.body.summary.availableCredits).toBe(2);
+  });
+});
+
+describe('GET /api/passes/user/:userId', () => {
+  it('lets staff inspect a member bundle within the tenant', async () => {
+    const passId = await seedPass(TENANT_A, memberA2.actor.userId, { credits: 4 });
+
+    const response = await listForUser(receptionA, memberA2.actor.userId);
+
+    expect(response.status).toBe(200);
+    expect(response.body.passes.map((pass: { id: string }) => pass.id)).toEqual([passId]);
+    expect(response.body.summary.availableCredits).toBe(4);
+  });
+
+  it('forbids members from inspecting another member', async () => {
+    const response = await listForUser(memberA1, memberA2.actor.userId);
+
+    expect(response.status).toBe(403);
+  });
+
+  it('does not enumerate a member of another tenant', async () => {
+    const response = await listForUser(receptionA, memberB.actor.userId);
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('MEMBER_NOT_FOUND');
+  });
+});

@@ -1,0 +1,110 @@
+import type { Types } from 'mongoose';
+import { z } from 'zod';
+
+import { PASS_TYPES, type PassType } from '../../models/pass.js';
+
+const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
+const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const objectId = z.string().regex(OBJECT_ID_PATTERN, 'debe ser un ObjectId de Mongo');
+
+function isInstant(value: string): boolean {
+  return INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+const isoInstant = z
+  .string()
+  .refine(isInstant, 'debe ser un instante ISO-8601 con zona horaria explícita')
+  .transform((value) => new Date(value));
+
+/** Staff list a member's passes by the member id from the path. */
+export const userPassesParams = z.object({ userId: objectId });
+
+/** One grant: a positive integer balance that expires at a concrete instant. */
+export const grantPassBody = z.object({
+  userId: objectId,
+  credits: z.coerce.number().int().min(1).max(1000),
+  expiresAt: isoInstant,
+  type: z.enum(PASS_TYPES).optional(),
+});
+
+export type GrantPassBody = z.infer<typeof grantPassBody>;
+
+/** Public pass shape; ids are strings and instants are ISO-8601. */
+export interface PassView {
+  id: string;
+  tenantId: string;
+  userId: string;
+  remaining: number;
+  granted: number;
+  type: PassType;
+  expiresAt: string;
+  grantedBy: string;
+  /** Whether the pass can be consumed right now. */
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Aggregate the UI needs to show a member's usable balance. */
+export interface PassSummary {
+  availableCredits: number;
+  activePasses: number;
+  /** Soonest expiry among usable passes; `null` when none are usable. */
+  nextExpiresAt: string | null;
+}
+
+export interface PassLike {
+  _id: Types.ObjectId;
+  tenantId: Types.ObjectId;
+  userId: Types.ObjectId;
+  remaining: number;
+  granted: number;
+  type: PassType;
+  expiresAt: Date;
+  grantedBy: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export function isUsablePass(pass: PassLike, now: Date): boolean {
+  return pass.remaining > 0 && pass.expiresAt.getTime() > now.getTime();
+}
+
+export function toPassView(pass: PassLike, now: Date = new Date()): PassView {
+  return {
+    id: String(pass._id),
+    tenantId: String(pass.tenantId),
+    userId: String(pass.userId),
+    remaining: pass.remaining,
+    granted: pass.granted,
+    type: pass.type,
+    expiresAt: pass.expiresAt.toISOString(),
+    grantedBy: String(pass.grantedBy),
+    active: isUsablePass(pass, now),
+    createdAt: pass.createdAt.toISOString(),
+    updatedAt: pass.updatedAt.toISOString(),
+  };
+}
+
+export function summarizePasses(passes: readonly PassLike[], now: Date = new Date()): PassSummary {
+  let availableCredits = 0;
+  let activePasses = 0;
+  let nextExpiresAt: Date | null = null;
+
+  for (const pass of passes) {
+    if (!isUsablePass(pass, now)) continue;
+
+    availableCredits += pass.remaining;
+    activePasses += 1;
+    if (nextExpiresAt === null || pass.expiresAt.getTime() < nextExpiresAt.getTime()) {
+      nextExpiresAt = pass.expiresAt;
+    }
+  }
+
+  return {
+    availableCredits,
+    activePasses,
+    nextExpiresAt: nextExpiresAt ? nextExpiresAt.toISOString() : null,
+  };
+}

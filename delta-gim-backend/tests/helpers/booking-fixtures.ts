@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import type { Role, UserStatus } from '../../src/auth/roles.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { PassModel, type PassType } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
@@ -124,9 +125,36 @@ export async function seedWaitlistEntry(
   return String(entry._id);
 }
 
+export interface SeedPassOptions {
+  credits?: number;
+  expiresAt?: Date;
+  type?: PassType;
+  grantedBy?: string;
+}
+
+/** Persist a usable pass bundle for a member. */
+export async function seedPass(
+  tenantId: string,
+  userId: string,
+  options: SeedPassOptions = {},
+): Promise<string> {
+  const credits = options.credits ?? 10;
+  const pass = await PassModel.create({
+    tenantId: new Types.ObjectId(tenantId),
+    userId: new Types.ObjectId(userId),
+    remaining: credits,
+    granted: credits,
+    type: options.type ?? 'pack',
+    expiresAt: options.expiresAt ?? futureDate(30),
+    grantedBy: new Types.ObjectId(options.grantedBy ?? new Types.ObjectId().toString()),
+  });
+  return String(pass._id);
+}
+
 /** Remove every class-booking document between cases. */
 export async function clearBookingData(): Promise<void> {
   await Promise.all([
+    PassModel.deleteMany({}),
     BookingModel.deleteMany({}),
     WaitlistEntryModel.deleteMany({}),
     ScheduledSessionModel.deleteMany({}),

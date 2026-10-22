@@ -46,13 +46,13 @@ import {
 } from '../lib/session-form';
 
 const WEEKDAYS = [
-  { value: 1, label: 'Mon' },
-  { value: 2, label: 'Tue' },
-  { value: 3, label: 'Wed' },
-  { value: 4, label: 'Thu' },
-  { value: 5, label: 'Fri' },
-  { value: 6, label: 'Sat' },
-  { value: 7, label: 'Sun' },
+  { value: 1, label: 'Lun' },
+  { value: 2, label: 'Mar' },
+  { value: 3, label: 'Mié' },
+  { value: 4, label: 'Jue' },
+  { value: 5, label: 'Vie' },
+  { value: 6, label: 'Sáb' },
+  { value: 7, label: 'Dom' },
 ] as const;
 
 function isForbidden(error: unknown): boolean {
@@ -151,12 +151,12 @@ export function SchedulePage() {
       }
       setFormOpen(false);
       setToast({
-        message: editing ? 'Session updated.' : 'Session created.',
+        message: editing ? 'Sesión actualizada.' : 'Sesión creada.',
         severity: 'success',
       });
     } catch (error) {
       // Capacity and conflict failures stay inside the dialog with the values intact.
-      setFormError(messageOf(error, 'Could not save the session.'));
+      setFormError(messageOf(error, 'No se pudo guardar la sesión.'));
     }
   };
 
@@ -170,11 +170,11 @@ export function SchedulePage() {
       const result = await generateMutation.mutateAsync(toGenerationInput(recurrence));
       setRecurrenceOpen(false);
       setToast({
-        message: `Created ${result.created}, skipped ${result.skipped}.`,
+        message: `Se crearon ${result.created} y se omitieron ${result.skipped}.`,
         severity: result.created > 0 ? 'success' : 'info',
       });
     } catch (error) {
-      setRecurrenceError(messageOf(error, 'Could not generate the schedule.'));
+      setRecurrenceError(messageOf(error, 'No se pudo generar la programación.'));
     }
   };
 
@@ -186,53 +186,53 @@ export function SchedulePage() {
       await cancelMutation.mutateAsync({ id: cancelTarget.id, reason: cancelReason });
       setCancelTarget(null);
       setCancelReason('');
-      setToast({ message: 'Session cancelled.', severity: 'success' });
+      setToast({ message: 'Sesión cancelada.', severity: 'success' });
     } catch (error) {
-      setCancelError(messageOf(error, 'Could not cancel the session.'));
+      setCancelError(messageOf(error, 'No se pudo cancelar la sesión.'));
     }
   };
 
   const columns: readonly DataTableColumn<Session>[] = [
     {
       id: 'activity',
-      header: 'Activity',
+      header: 'Actividad',
       render: (session) => (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {activityNames.get(session.activityId) ?? 'Unnamed activity'}
+            {activityNames.get(session.activityId) ?? 'Actividad sin nombre'}
           </Typography>
-          {session.status === 'cancelled' ? <StatusChip label="Cancelled" tone="error" /> : null}
+          {session.status === 'cancelled' ? <StatusChip label="Cancelada" tone="error" /> : null}
         </Stack>
       ),
     },
     {
       id: 'when',
-      header: 'When',
+      header: 'Cuándo',
       render: (session) => formatSessionTime(session.startAt, session.timezone),
     },
     {
       id: 'coach',
       header: 'Coach',
       render: (session) =>
-        session.coachId ? (coachNames.get(session.coachId) ?? 'Coach') : 'Unassigned',
+        session.coachId ? (coachNames.get(session.coachId) ?? 'Coach') : 'Sin asignar',
     },
     {
       id: 'seats',
-      header: 'Seats',
+      header: 'Lugares',
       align: 'right',
       render: (session) =>
-        `${session.bookedCount}/${session.capacity} booked · ${session.availableSpots} left`,
+        `${session.bookedCount}/${session.capacity} reservados · ${session.availableSpots} disponibles`,
     },
     ...(canManage
       ? [
           {
             id: 'actions',
-            header: 'Actions',
+            header: 'Acciones',
             align: 'right' as const,
             render: (session: Session) => (
               <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
                 <Button size="small" onClick={() => openEdit(session)}>
-                  Edit
+                  Editar
                 </Button>
                 <Button
                   size="small"
@@ -244,7 +244,7 @@ export function SchedulePage() {
                     setCancelTarget(session);
                   }}
                 >
-                  Cancel
+                  Cancelar
                 </Button>
               </Stack>
             ),
@@ -258,17 +258,17 @@ export function SchedulePage() {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Box sx={{ flexGrow: 1, minWidth: 220 }}>
           <Typography variant="h4" component="h1">
-            Schedule
+            Horario
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Plan the week, adjust capacity and materialize recurring classes.
+            Planifica la semana, ajusta la capacidad y genera clases recurrentes.
           </Typography>
         </Box>
         {canManage ? (
           <Stack direction="row" spacing={1}>
-            <Button onClick={openRecurrence}>Generate week</Button>
+            <Button onClick={openRecurrence}>Generar semana</Button>
             <Button variant="contained" onClick={openCreate}>
-              New session
+              Nueva sesión
             </Button>
           </Stack>
         ) : null}
@@ -276,11 +276,11 @@ export function SchedulePage() {
 
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Button onClick={() => setAnchor((current) => shiftAnchor('week', current, -1))}>
-          Previous
+          Anterior
         </Button>
         <Typography variant="subtitle2">{formatRange('week', from, to)}</Typography>
         <Button onClick={() => setAnchor((current) => shiftAnchor('week', current, 1))}>
-          Next
+          Siguiente
         </Button>
         <FormControlLabel
           control={
@@ -289,7 +289,7 @@ export function SchedulePage() {
               onChange={(event) => setIncludeCancelled(event.target.checked)}
             />
           }
-          label="Show cancelled"
+          label="Mostrar canceladas"
         />
       </Stack>
 
@@ -299,18 +299,18 @@ export function SchedulePage() {
         onRetry={() => void sessionsQuery.refetch()}
       >
         <DataTable
-          label="Weekly schedule"
+          label="Horario semanal"
           columns={columns}
           rows={sessions}
           getRowKey={(session) => session.id}
-          emptyMessage="No sessions in this week."
+          emptyMessage="No hay sesiones esta semana."
         />
       </QueryStateBoundary>
 
       <FormDialog
         open={formOpen}
-        title={editing ? 'Edit session' : 'New session'}
-        submitLabel={editing ? 'Save changes' : 'Create session'}
+        title={editing ? 'Editar sesión' : 'Nueva sesión'}
+        submitLabel={editing ? 'Guardar cambios' : 'Crear sesión'}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         error={formError}
         onClose={() => setFormOpen(false)}
@@ -320,7 +320,7 @@ export function SchedulePage() {
           {editing ? null : (
             <TextField
               select
-              label="Activity"
+              label="Actividad"
               value={form.activityId}
               onChange={(event) =>
                 setForm((current) => ({ ...current, activityId: event.target.value }))
@@ -347,7 +347,7 @@ export function SchedulePage() {
             }
             fullWidth
           >
-            <MenuItem value="">Unassigned</MenuItem>
+            <MenuItem value="">Sin asignar</MenuItem>
             {(coachesQuery.data ?? []).map((coach) => (
               <MenuItem key={coach.id} value={coach.id}>
                 {coach.name || coach.email}
@@ -356,7 +356,7 @@ export function SchedulePage() {
           </TextField>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
             <TextField
-              label="Date"
+              label="Fecha"
               type="date"
               value={form.date}
               onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))}
@@ -366,7 +366,7 @@ export function SchedulePage() {
               fullWidth
             />
             <TextField
-              label="Start time"
+              label="Hora de inicio"
               type="time"
               value={form.time}
               onChange={(event) => setForm((current) => ({ ...current, time: event.target.value }))}
@@ -377,30 +377,32 @@ export function SchedulePage() {
             />
             {editing ? null : (
               <TextField
-                label="Duration (minutes)"
+                label="Duración (minutos)"
                 type="number"
                 value={form.durationMinutes}
                 onChange={(event) =>
                   setForm((current) => ({ ...current, durationMinutes: event.target.value }))
                 }
                 error={Boolean(formErrors.durationMinutes)}
-                helperText={formErrors.durationMinutes ?? 'Defaults to the activity duration'}
+                helperText={
+                  formErrors.durationMinutes ?? 'Se usa la duración de la actividad por defecto'
+                }
                 fullWidth
               />
             )}
             <TextField
-              label="Capacity"
+              label="Capacidad"
               type="number"
               value={form.capacity}
               onChange={(event) =>
                 setForm((current) => ({ ...current, capacity: event.target.value }))
               }
               error={Boolean(formErrors.capacity)}
-              helperText={formErrors.capacity ?? 'Defaults to the activity capacity'}
+              helperText={formErrors.capacity ?? 'Se usa la capacidad de la actividad por defecto'}
               fullWidth
             />
             <TextField
-              label="Location"
+              label="Ubicación"
               value={form.location}
               onChange={(event) =>
                 setForm((current) => ({ ...current, location: event.target.value }))
@@ -408,7 +410,7 @@ export function SchedulePage() {
               fullWidth
             />
             <TextField
-              label="Zone"
+              label="Zona"
               value={form.zone}
               onChange={(event) => setForm((current) => ({ ...current, zone: event.target.value }))}
               fullWidth
@@ -419,8 +421,8 @@ export function SchedulePage() {
 
       <FormDialog
         open={recurrenceOpen}
-        title="Generate week"
-        submitLabel="Generate"
+        title="Generar semana"
+        submitLabel="Generar"
         isSubmitting={generateMutation.isPending}
         error={recurrenceError}
         onClose={() => setRecurrenceOpen(false)}
@@ -429,7 +431,7 @@ export function SchedulePage() {
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField
             select
-            label="Activity"
+            label="Actividad"
             value={recurrence.activityId}
             onChange={(event) =>
               setRecurrence((current) => ({ ...current, activityId: event.target.value }))
@@ -455,7 +457,7 @@ export function SchedulePage() {
             }
             fullWidth
           >
-            <MenuItem value="">Unassigned</MenuItem>
+            <MenuItem value="">Sin asignar</MenuItem>
             {(coachesQuery.data ?? []).map((coach) => (
               <MenuItem key={coach.id} value={coach.id}>
                 {coach.name || coach.email}
@@ -465,7 +467,7 @@ export function SchedulePage() {
           <Box>
             <ToggleButtonGroup
               value={recurrence.weekdays}
-              aria-label="Weekdays"
+              aria-label="Días de la semana"
               onChange={(_event, next: number[]) =>
                 setRecurrence((current) => ({ ...current, weekdays: next }))
               }
@@ -484,7 +486,7 @@ export function SchedulePage() {
           </Box>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
             <TextField
-              label="Start time"
+              label="Hora de inicio"
               type="time"
               value={recurrence.startTime}
               onChange={(event) =>
@@ -496,7 +498,7 @@ export function SchedulePage() {
               fullWidth
             />
             <TextField
-              label="Timezone"
+              label="Zona horaria"
               value={recurrence.timezone}
               onChange={(event) =>
                 setRecurrence((current) => ({ ...current, timezone: event.target.value }))
@@ -506,7 +508,7 @@ export function SchedulePage() {
               fullWidth
             />
             <TextField
-              label="From"
+              label="Desde"
               type="date"
               value={recurrence.from}
               onChange={(event) =>
@@ -518,7 +520,7 @@ export function SchedulePage() {
               fullWidth
             />
             <TextField
-              label="To"
+              label="Hasta"
               type="date"
               value={recurrence.to}
               onChange={(event) =>
@@ -530,48 +532,49 @@ export function SchedulePage() {
               fullWidth
             />
             <TextField
-              label="Duration (minutes)"
+              label="Duración (minutos)"
               type="number"
               value={recurrence.durationMinutes}
               onChange={(event) =>
                 setRecurrence((current) => ({ ...current, durationMinutes: event.target.value }))
               }
               error={Boolean(recurrenceErrors.durationMinutes)}
-              helperText={recurrenceErrors.durationMinutes ?? 'Optional override'}
+              helperText={recurrenceErrors.durationMinutes ?? 'Sobrescritura opcional'}
               fullWidth
             />
             <TextField
-              label="Capacity"
+              label="Capacidad"
               type="number"
               value={recurrence.capacity}
               onChange={(event) =>
                 setRecurrence((current) => ({ ...current, capacity: event.target.value }))
               }
               error={Boolean(recurrenceErrors.capacity)}
-              helperText={recurrenceErrors.capacity ?? 'Optional override'}
+              helperText={recurrenceErrors.capacity ?? 'Sobrescritura opcional'}
               fullWidth
             />
           </Box>
           <TextField
-            label="Exception dates"
+            label="Fechas de excepción"
             value={recurrence.exceptions}
             onChange={(event) =>
               setRecurrence((current) => ({ ...current, exceptions: event.target.value }))
             }
             error={Boolean(recurrenceErrors.exceptions)}
-            helperText={recurrenceErrors.exceptions ?? 'Comma-separated YYYY-MM-DD dates'}
+            helperText={recurrenceErrors.exceptions ?? 'Fechas YYYY-MM-DD separadas por comas'}
             fullWidth
           />
           <Alert severity="info">
-            Re-running the same rule is safe: existing occurrences are reported as skipped.
+            Volver a ejecutar la misma regla es seguro: las ocurrencias existentes se informan como
+            omitidas.
           </Alert>
         </Stack>
       </FormDialog>
 
       <FormDialog
         open={cancelTarget !== null}
-        title="Cancel session?"
-        submitLabel="Cancel session"
+        title="¿Cancelar sesión?"
+        submitLabel="Cancelar sesión"
         isSubmitting={cancelMutation.isPending}
         error={cancelError}
         onClose={() => setCancelTarget(null)}
@@ -580,14 +583,14 @@ export function SchedulePage() {
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2">
             {cancelTarget
-              ? `${activityNames.get(cancelTarget.activityId) ?? 'This session'} on ${formatSessionTime(
+              ? `${activityNames.get(cancelTarget.activityId) ?? 'Esta sesión'} del ${formatSessionTime(
                   cancelTarget.startAt,
                   cancelTarget.timezone,
-                )} will be marked as cancelled.`
+                )} se marcará como cancelada.`
               : ''}
           </Typography>
           <TextField
-            label="Reason (optional)"
+            label="Motivo (opcional)"
             value={cancelReason}
             onChange={(event) => setCancelReason(event.target.value)}
             multiline

@@ -9,7 +9,7 @@ export function AuthLoading() {
       aria-live="polite"
       sx={{ minHeight: '40vh', display: 'grid', placeItems: 'center' }}
     >
-      <CircularProgress size={28} aria-label="Loading" />
+      <CircularProgress size={28} aria-label="Cargando" />
     </Box>
   );
 }

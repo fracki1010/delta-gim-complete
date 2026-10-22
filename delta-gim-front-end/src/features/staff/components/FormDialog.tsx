@@ -46,7 +46,7 @@ export function FormDialog({
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose} disabled={isSubmitting}>
-            Cancel
+            Cancelar
           </Button>
           <Button type="submit" variant="contained" disabled={isSubmitting}>
             {submitLabel}

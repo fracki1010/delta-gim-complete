@@ -63,27 +63,27 @@ export function MySessionsPage() {
   const columns: readonly DataTableColumn<Session>[] = [
     {
       id: 'activity',
-      header: 'Activity',
+      header: 'Actividad',
       render: (session) => (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {activityNames.get(session.activityId) ?? 'Unnamed activity'}
+            {activityNames.get(session.activityId) ?? 'Actividad sin nombre'}
           </Typography>
-          {session.status === 'cancelled' ? <StatusChip label="Cancelled" tone="error" /> : null}
+          {session.status === 'cancelled' ? <StatusChip label="Cancelada" tone="error" /> : null}
         </Stack>
       ),
     },
     {
       id: 'when',
-      header: 'When',
+      header: 'Cuándo',
       render: (session) => formatSessionTime(session.startAt, session.timezone),
     },
     {
       id: 'seats',
-      header: 'Seats',
+      header: 'Lugares',
       align: 'right',
       render: (session) =>
-        `${session.bookedCount}/${session.capacity} booked · ${session.availableSpots} left`,
+        `${session.bookedCount}/${session.capacity} reservados · ${session.availableSpots} disponibles`,
     },
     {
       id: 'actions',
@@ -91,7 +91,7 @@ export function MySessionsPage() {
       align: 'right',
       render: (session) => (
         <Button size="small" onClick={() => setSelectedId(session.id)}>
-          Roster
+          Inscriptos
         </Button>
       ),
     },
@@ -101,32 +101,34 @@ export function MySessionsPage() {
     <Stack spacing={2}>
       <Box>
         <Typography variant="h4" component="h1">
-          My sessions
+          Mis sesiones
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Your coaching agenda, rosters, and attendance.
+          Tu agenda como coach, inscriptos y asistencia.
         </Typography>
       </Box>
 
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Button onClick={() => setAnchor((current) => shiftAnchor(mode, current, -1))}>
-          Previous
+          Anterior
         </Button>
         <Typography variant="subtitle2">{formatRange(mode, from, to)}</Typography>
-        <Button onClick={() => setAnchor((current) => shiftAnchor(mode, current, 1))}>Next</Button>
+        <Button onClick={() => setAnchor((current) => shiftAnchor(mode, current, 1))}>
+          Siguiente
+        </Button>
         <ToggleButtonGroup
           size="small"
           exclusive
           value={mode}
-          aria-label="Agenda range"
+          aria-label="Rango de la agenda"
           onChange={(_event, next: AgendaMode | null) => {
             if (next) {
               setMode(next);
             }
           }}
         >
-          <ToggleButton value="day">Day</ToggleButton>
-          <ToggleButton value="week">Week</ToggleButton>
+          <ToggleButton value="day">Día</ToggleButton>
+          <ToggleButton value="week">Semana</ToggleButton>
         </ToggleButtonGroup>
         <FormControlLabel
           control={
@@ -135,7 +137,7 @@ export function MySessionsPage() {
               onChange={(event) => setIncludeCancelled(event.target.checked)}
             />
           }
-          label="Show cancelled"
+          label="Mostrar canceladas"
         />
       </Stack>
 
@@ -145,27 +147,25 @@ export function MySessionsPage() {
         onRetry={() => void sessionsQuery.refetch()}
       >
         <DataTable
-          label="My sessions"
+          label="Mis sesiones"
           columns={columns}
           rows={sessions}
           getRowKey={(session) => session.id}
-          emptyMessage="No sessions assigned in this range."
+          emptyMessage="No hay sesiones asignadas en este rango."
         />
       </QueryStateBoundary>
 
       {selected ? (
         <Box>
-          <Typography variant="h6">
-            {activityNames.get(selected.activityId) ?? 'Session'}
-          </Typography>
+          <Typography variant="h6">{activityNames.get(selected.activityId) ?? 'Sesión'}</Typography>
           <Typography variant="body2" color="text.secondary">
             {formatSessionTime(selected.startAt, selected.timezone)} · {selected.bookedCount}/
-            {selected.capacity} booked
+            {selected.capacity} reservados
           </Typography>
           <SessionRoster sessionId={selected.id} onFeedback={setToast} />
         </Box>
       ) : (
-        <Alert severity="info">Select a session to view its roster.</Alert>
+        <Alert severity="info">Selecciona una sesión para ver sus inscriptos.</Alert>
       )}
 
       <Toast toast={toast} onClose={() => setToast(null)} />

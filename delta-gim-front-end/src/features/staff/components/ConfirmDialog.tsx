@@ -40,7 +40,7 @@ export function ConfirmDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={isSubmitting}>
-          Cancel
+          Cancelar
         </Button>
         <Button color="error" variant="contained" onClick={onConfirm} disabled={isSubmitting}>
           {confirmLabel}

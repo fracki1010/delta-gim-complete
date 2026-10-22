@@ -22,15 +22,15 @@ describe('availability', () => {
   });
 
   it('describes each bucket', () => {
-    expect(describeAvailability(0)).toBe('Sold out');
-    expect(describeAvailability(2)).toBe('Last 2 spots');
-    expect(describeAvailability(5)).toBe('5 spots free');
+    expect(describeAvailability(0)).toBe('Agotado');
+    expect(describeAvailability(2)).toBe('Últimos 2 lugares');
+    expect(describeAvailability(5)).toBe('5 lugares disponibles');
   });
 
   it('appends the waitlist depth only when the session is sold out', () => {
-    expect(describeAvailability(0, 0)).toBe('Sold out');
-    expect(describeAvailability(0, 3)).toBe('Sold out · 3 waiting');
-    expect(describeAvailability(2, 3)).toBe('Last 2 spots');
-    expect(describeAvailability(5, 3)).toBe('5 spots free');
+    expect(describeAvailability(0, 0)).toBe('Agotado');
+    expect(describeAvailability(0, 3)).toBe('Agotado · 3 en espera');
+    expect(describeAvailability(2, 3)).toBe('Últimos 2 lugares');
+    expect(describeAvailability(5, 3)).toBe('5 lugares disponibles');
   });
 });

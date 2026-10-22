@@ -193,12 +193,12 @@ function renderSchedule() {
 }
 
 function scheduleRows(): HTMLElement[] {
-  const table = screen.getByRole('table', { name: 'Weekly schedule' });
+  const table = screen.getByRole('table', { name: 'Horario semanal' });
   return within(table).getAllByRole('row').slice(1);
 }
 
 async function chooseActivity(name = 'Pilates') {
-  const trigger = screen.getByRole('combobox', { name: 'Activity' });
+  const trigger = screen.getByRole('combobox', { name: 'Actividad' });
   await userEvent.setup().click(trigger);
   await userEvent.setup().click(await screen.findByRole('option', { name }, WAIT));
 }
@@ -216,9 +216,9 @@ describe('admin weekly schedule', () => {
     expect(await screen.findByText('Pilates', {}, WAIT)).toBeInTheDocument();
     expect(scheduleRows()).toHaveLength(1);
 
-    await user.click(screen.getByRole('switch', { name: 'Show cancelled' }));
+    await user.click(screen.getByRole('switch', { name: 'Mostrar canceladas' }));
 
-    expect(await screen.findByText('Cancelled', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Cancelada', {}, WAIT)).toBeInTheDocument();
     const rows = scheduleRows();
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Pilates');
@@ -231,16 +231,16 @@ describe('admin weekly schedule', () => {
     renderSchedule();
 
     await screen.findByText('Pilates', {}, WAIT);
-    await user.click(screen.getByRole('button', { name: 'New session' }));
+    await user.click(screen.getByRole('button', { name: 'Nueva sesión' }));
 
     const dialog = await screen.findByRole('dialog');
-    const activity = within(dialog).getByRole('combobox', { name: 'Activity' });
+    const activity = within(dialog).getByRole('combobox', { name: 'Actividad' });
     await user.click(activity);
     await user.click(await screen.findByRole('option', { name: 'Pilates' }, WAIT));
-    await user.type(within(dialog).getByLabelText('Capacity'), '10');
-    await user.click(within(dialog).getByRole('button', { name: 'Create session' }));
+    await user.type(within(dialog).getByLabelText('Capacidad'), '10');
+    await user.click(within(dialog).getByRole('button', { name: 'Crear sesión' }));
 
-    expect(await screen.findByText('Session created.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Sesión creada.', {}, WAIT)).toBeInTheDocument();
 
     const postCall = fetchMock.mock.calls.find(
       ([input, init]) =>
@@ -259,14 +259,14 @@ describe('admin weekly schedule', () => {
 
     await screen.findByText('Pilates', {}, WAIT);
     await user.click(
-      within(scheduleRows()[0] as HTMLElement).getByRole('button', { name: 'Edit' }),
+      within(scheduleRows()[0] as HTMLElement).getByRole('button', { name: 'Editar' }),
     );
 
     const dialog = await screen.findByRole('dialog');
-    const capacity = within(dialog).getByLabelText('Capacity');
+    const capacity = within(dialog).getByLabelText('Capacidad');
     await user.clear(capacity);
     await user.type(capacity, '3');
-    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
 
     expect(
       await screen.findByText('Capacity cannot be lower than the booked count', {}, WAIT),
@@ -281,21 +281,21 @@ describe('admin weekly schedule', () => {
     renderSchedule();
 
     await screen.findByText('Pilates', {}, WAIT);
-    await user.click(screen.getByRole('button', { name: 'Generate week' }));
+    await user.click(screen.getByRole('button', { name: 'Generar semana' }));
 
     let dialog = await screen.findByRole('dialog');
     await chooseActivity();
-    await user.click(within(dialog).getByRole('button', { name: 'Generate' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Generar' }));
 
-    expect(await screen.findByText('Created 6, skipped 0.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Se crearon 6 y se omitieron 0.', {}, WAIT)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    await user.click(screen.getByRole('button', { name: 'Generate week' }));
+    await user.click(screen.getByRole('button', { name: 'Generar semana' }));
     dialog = await screen.findByRole('dialog');
     await chooseActivity();
-    await user.click(within(dialog).getByRole('button', { name: 'Generate' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Generar' }));
 
-    expect(await screen.findByText('Created 0, skipped 6.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Se crearon 0 y se omitieron 6.', {}, WAIT)).toBeInTheDocument();
 
     const generateCalls = fetchMock.mock.calls.filter(([input]) =>
       String(input).includes('/sessions/generate'),
@@ -316,7 +316,7 @@ describe('admin weekly schedule', () => {
     );
     renderSchedule();
 
-    expect(await screen.findByText('Access denied', {}, WAIT)).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Weekly schedule' })).toBeNull();
+    expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Horario semanal' })).toBeNull();
   });
 });

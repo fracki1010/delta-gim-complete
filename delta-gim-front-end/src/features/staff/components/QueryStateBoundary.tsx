@@ -25,7 +25,7 @@ export function QueryStateBoundary({
   isLoading,
   error,
   isEmpty = false,
-  emptyMessage = 'No records yet.',
+  emptyMessage = 'Aún no hay registros.',
   onRetry,
   children,
 }: QueryStateBoundaryProps) {
@@ -34,7 +34,7 @@ export function QueryStateBoundary({
       <Stack role="status" spacing={1.5} sx={{ py: 6, alignItems: 'center' }}>
         <CircularProgress size={28} />
         <Typography variant="body2" color="text.secondary">
-          Loading…
+          Cargando…
         </Typography>
       </Stack>
     );
@@ -51,13 +51,13 @@ export function QueryStateBoundary({
         action={
           onRetry ? (
             <Button color="inherit" size="small" onClick={onRetry}>
-              Retry
+              Reintentar
             </Button>
           ) : undefined
         }
       >
-        <AlertTitle>Could not load data</AlertTitle>
-        {error instanceof Error ? error.message : 'Something went wrong. Try again.'}
+        <AlertTitle>No se pudieron cargar los datos</AlertTitle>
+        {error instanceof Error ? error.message : 'Algo salió mal. Inténtalo de nuevo.'}
       </Alert>
     );
   }

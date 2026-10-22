@@ -33,7 +33,7 @@ import {
 const CATEGORY_LABELS: Record<ActivityCategory, string> = {
   cross: 'Cross',
   cycle: 'Cycle',
-  other: 'Other',
+  other: 'Otras',
 };
 const CATEGORY_ORDER: readonly ActivityCategory[] = ['cross', 'cycle', 'other'];
 
@@ -78,7 +78,8 @@ export function BookingPage() {
 
   const handleBook = (sessionId: string) => {
     bookMutation.mutate(sessionId, {
-      onSuccess: () => setToast({ severity: 'success', message: 'You are booked. See you there!' }),
+      onSuccess: () =>
+        setToast({ severity: 'success', message: 'Reserva confirmada. ¡Nos vemos allí!' }),
       onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
     });
   };
@@ -86,7 +87,10 @@ export function BookingPage() {
   const handleJoinWaitlist = (sessionId: string) => {
     waitlistMutation.mutate(sessionId, {
       onSuccess: (result) =>
-        setToast({ severity: 'success', message: `You're #${result.position} on the waitlist.` }),
+        setToast({
+          severity: 'success',
+          message: `Estás en el puesto #${result.position} de la lista de espera.`,
+        }),
       onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
     });
   };
@@ -110,7 +114,7 @@ export function BookingPage() {
     }
 
     return [
-      { value: 'all', label: 'All', count: sessions.length },
+      { value: 'all', label: 'Todas', count: sessions.length },
       ...CATEGORY_ORDER.filter((value) => counts.has(value)).map((value) => ({
         value,
         label: CATEGORY_LABELS[value],
@@ -140,7 +144,7 @@ export function BookingPage() {
       }}
     >
       <GreetingCard
-        displayName={user?.displayName ?? 'there'}
+        displayName={user?.displayName ?? 'amigo'}
         monthLabel={formatMonthLabel(selectedDay)}
       />
 
@@ -159,11 +163,11 @@ export function BookingPage() {
           severity="error"
           action={
             <Button color="inherit" size="small" onClick={() => void agenda.refetch()}>
-              Retry
+              Reintentar
             </Button>
           }
         >
-          We could not load the agenda.
+          No pudimos cargar la agenda.
         </Alert>
       ) : showSkeletons ? (
         <Stack spacing={1.5}>
@@ -185,10 +189,10 @@ export function BookingPage() {
         >
           <MaterialSymbol name="event_busy" size={32} />
           <Typography variant="h6" sx={{ mt: 1 }}>
-            No classes scheduled
+            No hay clases programadas
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Try another day, switch the filter, or check back soon.
+            Prueba otro día, cambia el filtro o vuelve a consultar pronto.
           </Typography>
         </Paper>
       ) : (

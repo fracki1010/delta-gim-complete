@@ -30,6 +30,12 @@ import { FormDialog } from '../components/FormDialog';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip } from '../components/StatusChip';
 
+const CATEGORY_LABELS: Record<ActivityCategory, string> = {
+  cross: 'Cross',
+  cycle: 'Cycle',
+  other: 'Otras',
+};
+
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -89,12 +95,12 @@ export function ActivitiesPage() {
       }
       setFormOpen(false);
       setToast({
-        message: editing ? 'Activity updated.' : 'Activity created.',
+        message: editing ? 'Actividad actualizada.' : 'Actividad creada.',
         severity: 'success',
       });
     } catch (error) {
       // Keep the dialog open so the entered values survive the failure.
-      setFormError(messageOf(error, 'Could not save the activity.'));
+      setFormError(messageOf(error, 'No se pudo guardar la actividad.'));
     }
   };
 
@@ -107,53 +113,57 @@ export function ActivitiesPage() {
     try {
       await deactivateMutation.mutateAsync(pendingDeactivate.id);
       setPendingDeactivate(null);
-      setToast({ message: 'Activity deactivated.', severity: 'success' });
+      setToast({ message: 'Actividad desactivada.', severity: 'success' });
     } catch (error) {
-      setConfirmError(messageOf(error, 'Could not deactivate the activity.'));
+      setConfirmError(messageOf(error, 'No se pudo desactivar la actividad.'));
     }
   };
 
   const columns: readonly DataTableColumn<Activity>[] = [
     {
       id: 'name',
-      header: 'Name',
+      header: 'Nombre',
       render: (activity) => (
         <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {activity.name}
         </Typography>
       ),
     },
-    { id: 'category', header: 'Category', render: (activity) => activity.category },
+    {
+      id: 'category',
+      header: 'Categoría',
+      render: (activity) => CATEGORY_LABELS[activity.category],
+    },
     {
       id: 'duration',
-      header: 'Duration',
+      header: 'Duración',
       align: 'right',
       render: (activity) => `${activity.durationMinutes} min`,
     },
     {
       id: 'capacity',
-      header: 'Capacity',
+      header: 'Capacidad',
       align: 'right',
       render: (activity) => activity.defaultCapacity,
     },
     {
       id: 'status',
-      header: 'Status',
+      header: 'Estado',
       render: (activity) => (
         <StatusChip
-          label={activity.isActive ? 'Active' : 'Inactive'}
+          label={activity.isActive ? 'Activa' : 'Inactiva'}
           tone={activity.isActive ? 'success' : 'default'}
         />
       ),
     },
     {
       id: 'actions',
-      header: 'Actions',
+      header: 'Acciones',
       align: 'right',
       render: (activity) => (
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
           <Button size="small" onClick={() => openEdit(activity)}>
-            Edit
+            Editar
           </Button>
           <Button
             size="small"
@@ -164,7 +174,7 @@ export function ActivitiesPage() {
               setPendingDeactivate(activity);
             }}
           >
-            Deactivate
+            Desactivar
           </Button>
         </Stack>
       ),
@@ -176,10 +186,10 @@ export function ActivitiesPage() {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Box sx={{ flexGrow: 1, minWidth: 200 }}>
           <Typography variant="h4" component="h1">
-            Activities
+            Actividades
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Create and maintain the templates members book from.
+            Crea y mantén las plantillas desde las que reservan los socios.
           </Typography>
         </Box>
         <FormControlLabel
@@ -189,10 +199,10 @@ export function ActivitiesPage() {
               onChange={(event) => setIncludeInactive(event.target.checked)}
             />
           }
-          label="Show inactive"
+          label="Mostrar inactivas"
         />
         <Button variant="contained" onClick={openCreate}>
-          New activity
+          Nueva actividad
         </Button>
       </Box>
 
@@ -202,20 +212,22 @@ export function ActivitiesPage() {
         onRetry={() => void activitiesQuery.refetch()}
       >
         <DataTable
-          label="Activity catalog"
+          label="Catálogo de actividades"
           columns={columns}
           rows={activities}
           getRowKey={(activity) => activity.id}
           emptyMessage={
-            includeInactive ? 'No activities yet.' : 'No active activities. Create one to start.'
+            includeInactive
+              ? 'Aún no hay actividades.'
+              : 'No hay actividades activas. Crea una para empezar.'
           }
         />
       </QueryStateBoundary>
 
       <FormDialog
         open={formOpen}
-        title={editing ? 'Edit activity' : 'New activity'}
-        submitLabel={editing ? 'Save changes' : 'Create activity'}
+        title={editing ? 'Editar actividad' : 'Nueva actividad'}
+        submitLabel={editing ? 'Guardar cambios' : 'Crear actividad'}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         error={formError}
         onClose={closeForm}
@@ -223,7 +235,7 @@ export function ActivitiesPage() {
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField
-            label="Name"
+            label="Nombre"
             value={formValues.name}
             onChange={(event) =>
               setFormValues((current) => ({ ...current, name: event.target.value }))
@@ -235,7 +247,7 @@ export function ActivitiesPage() {
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
             <TextField
               select
-              label="Category"
+              label="Categoría"
               value={formValues.category}
               onChange={(event) =>
                 setFormValues((current) => ({
@@ -249,7 +261,7 @@ export function ActivitiesPage() {
             >
               {ACTIVITY_CATEGORIES.map((category) => (
                 <MenuItem key={category} value={category}>
-                  {category}
+                  {CATEGORY_LABELS[category]}
                 </MenuItem>
               ))}
             </TextField>
@@ -260,11 +272,11 @@ export function ActivitiesPage() {
                 setFormValues((current) => ({ ...current, color: event.target.value }))
               }
               error={Boolean(formErrors.color)}
-              helperText={formErrors.color ?? 'Hex color, for example #FF6B00'}
+              helperText={formErrors.color ?? 'Color hexadecimal, por ejemplo #FF6B00'}
               fullWidth
             />
             <TextField
-              label="Duration (minutes)"
+              label="Duración (minutos)"
               type="number"
               value={formValues.durationMinutes}
               onChange={(event) =>
@@ -275,7 +287,7 @@ export function ActivitiesPage() {
               fullWidth
             />
             <TextField
-              label="Capacity"
+              label="Capacidad"
               type="number"
               value={formValues.defaultCapacity}
               onChange={(event) =>
@@ -286,7 +298,7 @@ export function ActivitiesPage() {
               fullWidth
             />
             <TextField
-              label="Location"
+              label="Ubicación"
               value={formValues.location}
               onChange={(event) =>
                 setFormValues((current) => ({ ...current, location: event.target.value }))
@@ -294,7 +306,7 @@ export function ActivitiesPage() {
               fullWidth
             />
             <TextField
-              label="Zone"
+              label="Zona"
               value={formValues.zone}
               onChange={(event) =>
                 setFormValues((current) => ({ ...current, zone: event.target.value }))
@@ -302,12 +314,12 @@ export function ActivitiesPage() {
               fullWidth
             />
             <TextField
-              label="Icon"
+              label="Ícono"
               value={formValues.icon}
               onChange={(event) =>
                 setFormValues((current) => ({ ...current, icon: event.target.value }))
               }
-              helperText="Material Symbols name"
+              helperText="Nombre en Material Symbols"
               fullWidth
             />
           </Box>
@@ -316,13 +328,13 @@ export function ActivitiesPage() {
 
       <ConfirmDialog
         open={pendingDeactivate !== null}
-        title="Deactivate activity?"
+        title="¿Desactivar actividad?"
         description={
           pendingDeactivate
-            ? `"${pendingDeactivate.name}" stays available for existing sessions but will no longer appear in the member catalog.`
+            ? `"${pendingDeactivate.name}" seguirá disponible para las sesiones existentes, pero dejará de aparecer en el catálogo para socios.`
             : ''
         }
-        confirmLabel="Deactivate"
+        confirmLabel="Desactivar"
         isSubmitting={deactivateMutation.isPending}
         error={confirmError}
         onConfirm={() => void confirmDeactivate()}

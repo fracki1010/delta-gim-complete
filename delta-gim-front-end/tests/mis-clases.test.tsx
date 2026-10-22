@@ -184,10 +184,10 @@ describe('MisClasesPage', () => {
     expect(await screen.findByText('CrossFit')).toBeInTheDocument();
     expect(screen.getByText('Cycling')).toBeInTheDocument();
     expect(screen.getByText('Coach Ana')).toBeInTheDocument();
-    expect(screen.getByText('Booked')).toBeInTheDocument();
-    expect(screen.getByText('Waiting')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Leave waitlist' })).toBeInTheDocument();
+    expect(screen.getByText('Reservada')).toBeInTheDocument();
+    expect(screen.getByText('En espera')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Salir de la lista de espera' })).toBeInTheDocument();
     expect(screen.queryByTestId('my-classes-empty')).toBeNull();
   });
 
@@ -196,8 +196,8 @@ describe('MisClasesPage', () => {
 
     renderPage();
 
-    expect(await screen.findByText('No classes yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Book a class' })).toBeInTheDocument();
+    expect(await screen.findByText('Aún no tienes clases')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reservar una clase' })).toBeInTheDocument();
   });
 
   it('cancels a booking and updates the list plus agenda cache', async () => {
@@ -214,10 +214,10 @@ describe('MisClasesPage', () => {
 
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Cancel booking' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancelar reserva' }));
 
-    expect(await screen.findByText('Booking cancelled.')).toBeInTheDocument();
-    expect(await screen.findByText('No classes yet')).toBeInTheDocument();
+    expect(await screen.findByText('Reserva cancelada.')).toBeInTheDocument();
+    expect(await screen.findByText('Aún no tienes clases')).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(
         ([input, init]) =>
@@ -238,15 +238,15 @@ describe('MisClasesPage', () => {
 
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Leave waitlist' }));
+    await user.click(await screen.findByRole('button', { name: 'Salir de la lista de espera' }));
 
-    expect(await screen.findByRole('button', { name: 'Leaving…' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Saliendo…' })).toBeDisabled();
 
     state.waitlist = [];
     pending.resolve(noContent());
 
-    expect(await screen.findByText('You left the waitlist.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText('No classes yet')).toBeInTheDocument());
+    expect(await screen.findByText('Saliste de la lista de espera.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Aún no tienes clases')).toBeInTheDocument());
   });
 
   it('renders a retryable error when the lists fail', async () => {
@@ -265,7 +265,7 @@ describe('MisClasesPage', () => {
 
     renderPage(queryClient);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load your classes.');
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar tus clases.');
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 });

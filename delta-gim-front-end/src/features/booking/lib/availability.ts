@@ -18,8 +18,10 @@ export function getAvailabilityState(availableSpots: number): AvailabilityState 
 export function describeAvailability(availableSpots: number, waitingCount = 0): string {
   const state = getAvailabilityState(availableSpots);
   if (state === 'sold-out') {
-    return waitingCount > 0 ? `Sold out · ${waitingCount} waiting` : 'Sold out';
+    return waitingCount > 0 ? `Agotado · ${waitingCount} en espera` : 'Agotado';
   }
-  if (state === 'last-spots') return `Last ${availableSpots} spots`;
-  return `${availableSpots} spots free`;
+  if (state === 'last-spots') {
+    return availableSpots === 1 ? 'Último lugar' : `Últimos ${availableSpots} lugares`;
+  }
+  return availableSpots === 1 ? '1 lugar disponible' : `${availableSpots} lugares disponibles`;
 }

@@ -33,9 +33,9 @@ export function WhatsAppBanner() {
     >
       <MaterialSymbol name="chat" size={22} />
       <Box sx={{ flexGrow: 1 }}>
-        <Typography variant="subtitle2">Need help?</Typography>
+        <Typography variant="subtitle2">¿Necesitas ayuda?</Typography>
         <Typography variant="body2" color="text.secondary">
-          Chat with our team on WhatsApp.
+          Conversa con nuestro equipo por WhatsApp.
         </Typography>
       </Box>
       <MaterialSymbol name="open_in_new" size={18} />

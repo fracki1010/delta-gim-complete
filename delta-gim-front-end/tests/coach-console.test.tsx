@@ -209,17 +209,17 @@ describe('coach console', () => {
     renderCoach();
 
     expect(await screen.findByText('Pilates', {}, WAIT)).toBeInTheDocument();
-    expect(screen.queryByText('Unnamed activity')).toBeNull();
+    expect(screen.queryByText('Actividad sin nombre')).toBeNull();
 
     const sessionCall = fetchMock.mock.calls.find(([input]) =>
       String(input).includes('/sessions?'),
     );
     expect(String(sessionCall?.[0])).toContain('coachId=coach-1');
 
-    await user.click(screen.getByRole('switch', { name: 'Show cancelled' }));
+    await user.click(screen.getByRole('switch', { name: 'Mostrar canceladas' }));
 
-    expect(await screen.findByText('Unnamed activity', {}, WAIT)).toBeInTheDocument();
-    expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(await screen.findByText('Actividad sin nombre', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByText('Cancelada')).toBeInTheDocument();
   });
 
   it('shows an explicit empty state when the coach has no sessions', async () => {
@@ -227,9 +227,9 @@ describe('coach console', () => {
     renderCoach();
 
     expect(
-      await screen.findByText('No sessions assigned in this range.', {}, WAIT),
+      await screen.findByText('No hay sesiones asignadas en este rango.', {}, WAIT),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Access denied')).toBeNull();
+    expect(screen.queryByText('Acceso denegado')).toBeNull();
   });
 
   it('opens the roster with member identity and the FIFO waitlist', async () => {
@@ -237,13 +237,13 @@ describe('coach console', () => {
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Roster' }, WAIT));
+    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
 
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
     expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
     expect(screen.getByText('#1')).toBeInTheDocument();
-    expect(screen.getByText('1 booked')).toBeInTheDocument();
+    expect(screen.getByText('1 reservado')).toBeInTheDocument();
   });
 
   it('checks a member in optimistically and confirms the change', async () => {
@@ -251,12 +251,12 @@ describe('coach console', () => {
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Roster' }, WAIT));
-    const roster = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Check in' }));
+    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
+    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Registrar ingreso' }));
 
-    expect(await screen.findByText('Member checked in.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('Attended', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Ingreso registrado.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Asistió', {}, WAIT)).toBeInTheDocument();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(String(attendanceCall?.[0])).toContain(
@@ -270,12 +270,12 @@ describe('coach console', () => {
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Roster' }, WAIT));
-    const roster = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'No show' }));
+    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
+    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Marcar ausente' }));
 
-    expect(await screen.findByText('Member marked as no-show.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('No-show', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Socio marcado como ausente.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('No asistió', {}, WAIT)).toBeInTheDocument();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
@@ -286,15 +286,17 @@ describe('coach console', () => {
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Roster' }, WAIT));
-    const roster = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Check in' }));
+    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
+    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Registrar ingreso' }));
 
-    expect(await screen.findByText(/Attendance is not open yet/, {}, WAIT)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/La asistencia aún no está abierta/, {}, WAIT),
+    ).toBeInTheDocument();
 
-    const rosterAfter = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
-    expect(within(rosterAfter).getByText('Booked')).toBeInTheDocument();
-    expect(within(rosterAfter).queryByText('Attended')).toBeNull();
+    const rosterAfter = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
+    expect(within(rosterAfter).getByText('Reservada')).toBeInTheDocument();
+    expect(within(rosterAfter).queryByText('Asistió')).toBeNull();
   });
 
   it('renders a forbidden state instead of the agenda on a 403', async () => {
@@ -306,7 +308,7 @@ describe('coach console', () => {
     );
     renderCoach();
 
-    expect(await screen.findByText('Access denied', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

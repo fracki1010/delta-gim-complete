@@ -38,6 +38,6 @@ describe('app shell', () => {
   it('renders the not-found placeholder for an unknown route', async () => {
     renderAt('/does-not-exist');
 
-    expect(await screen.findByText('This route does not exist.')).toBeInTheDocument();
+    expect(await screen.findByText('Esta ruta no existe.')).toBeInTheDocument();
   });
 });

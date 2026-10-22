@@ -257,7 +257,7 @@ describe('reception console', () => {
 
     expect(first).toHaveTextContent('Pilates');
     expect(second).toHaveTextContent('Yoga Flow');
-    expect(within(second).getByText('Cancelled')).toBeInTheDocument();
+    expect(within(second).getByText('Cancelada')).toBeInTheDocument();
     expect(first).toHaveTextContent('Coach Ana');
   });
 
@@ -271,7 +271,9 @@ describe('reception console', () => {
     if (!first) throw new Error('Session rail is empty');
     await user.click(first);
 
-    expect(await screen.findByRole('table', { name: 'Session roster' }, WAIT)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT),
+    ).toBeInTheDocument();
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
     expect(screen.getByText('#1')).toBeInTheDocument();
@@ -283,12 +285,12 @@ describe('reception console', () => {
     const user = userEvent.setup();
     renderDesk();
 
-    const field = await screen.findByLabelText('Find a member', {}, WAIT);
+    const field = await screen.findByLabelText('Buscar un socio', {}, WAIT);
     await user.type(field, 'example.com');
 
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Member')).toBeInTheDocument();
+    expect(screen.getByText('Socio')).toBeInTheDocument();
     expect(screen.queryByText('Nina Inactive')).toBeNull();
 
     const lookupCall = fetchMock.mock.calls.find(([input]) =>
@@ -303,9 +305,11 @@ describe('reception console', () => {
     renderDesk();
 
     await screen.findByText('Pilates', {}, WAIT);
-    await user.type(screen.getByLabelText('Find a member'), 'zzz');
+    await user.type(screen.getByLabelText('Buscar un socio'), 'zzz');
 
-    expect(await screen.findByText('No members match that search.', {}, WAIT)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Ningún socio coincide con la búsqueda.', {}, WAIT),
+    ).toBeInTheDocument();
   });
 
   it('shows a retryable error when the member lookup fails', async () => {
@@ -314,15 +318,17 @@ describe('reception console', () => {
     renderDesk();
 
     await screen.findByText('Pilates', {}, WAIT);
-    await user.type(screen.getByLabelText('Find a member'), 'ada');
+    await user.type(screen.getByLabelText('Buscar un socio'), 'ada');
 
-    expect(await screen.findByText('Could not load data', {}, WAIT)).toBeInTheDocument();
+    expect(
+      await screen.findByText('No se pudieron cargar los datos', {}, WAIT),
+    ).toBeInTheDocument();
 
     const searchCalls = () =>
       fetchMock.mock.calls.filter(([input]) => String(input).includes('search=ada')).length;
     const before = searchCalls();
 
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
 
     await waitFor(() => expect(searchCalls()).toBeGreaterThan(before));
   });
@@ -337,11 +343,11 @@ describe('reception console', () => {
     if (!first) throw new Error('Session rail is empty');
     await user.click(first);
 
-    const roster = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'No show' }));
+    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Marcar ausente' }));
 
-    expect(await screen.findByText('Member marked as no-show.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('No-show', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Socio marcado como ausente.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('No asistió', {}, WAIT)).toBeInTheDocument();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
@@ -357,11 +363,11 @@ describe('reception console', () => {
     if (!first) throw new Error('Session rail is empty');
     await user.click(first);
 
-    const roster = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Check in' }));
+    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Registrar ingreso' }));
 
-    expect(await screen.findByText('Member checked in.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('Attended', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Ingreso registrado.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Asistió', {}, WAIT)).toBeInTheDocument();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'attended' });
@@ -376,7 +382,7 @@ describe('reception console', () => {
     );
     renderDesk();
 
-    expect(await screen.findByText('Access denied', {}, WAIT)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Find a member')).toBeNull();
+    expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Buscar un socio')).toBeNull();
   });
 });

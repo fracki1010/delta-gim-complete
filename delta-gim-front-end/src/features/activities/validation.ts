@@ -47,25 +47,25 @@ export function validateActivityForm(values: ActivityFormValues): ActivityFormEr
   const errors: ActivityFormErrors = {};
 
   if (!values.name.trim()) {
-    errors.name = 'Name is required';
+    errors.name = 'El nombre es obligatorio';
   }
 
   if (!ACTIVITY_CATEGORIES.includes(values.category)) {
-    errors.category = 'Choose a category';
+    errors.category = 'Elige una categoría';
   }
 
   const duration = Number(values.durationMinutes);
   if (!Number.isInteger(duration) || duration < 1) {
-    errors.durationMinutes = 'Duration must be a whole number of at least 1';
+    errors.durationMinutes = 'La duración debe ser un número entero de al menos 1';
   }
 
   const capacity = Number(values.defaultCapacity);
   if (!Number.isInteger(capacity) || capacity < 1) {
-    errors.defaultCapacity = 'Capacity must be a whole number of at least 1';
+    errors.defaultCapacity = 'La capacidad debe ser un número entero de al menos 1';
   }
 
   if (values.color.trim() && !COLOR_PATTERN.test(values.color.trim())) {
-    errors.color = 'Use a #RRGGBB color';
+    errors.color = 'Usa un color #RRGGBB';
   }
 
   return errors;

@@ -43,8 +43,8 @@ describe('UserMenu', () => {
       </AuthContext.Provider>,
     );
 
-    await events.click(screen.getByRole('button', { name: 'Account menu' }));
-    await events.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+    await events.click(screen.getByRole('button', { name: 'Menú de cuenta' }));
+    await events.click(await screen.findByRole('menuitem', { name: 'Cerrar sesión' }));
 
     expect(logout).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('login-screen')).toBeInTheDocument();

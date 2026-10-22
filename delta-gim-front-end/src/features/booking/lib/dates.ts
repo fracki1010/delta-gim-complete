@@ -127,14 +127,14 @@ export function groupSessionsByDay(
 export function formatDayChip(key: string): { weekday: string; day: string } {
   const date = toUtcDate(key);
   return {
-    weekday: new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(date),
-    day: new Intl.DateTimeFormat('en-US', { day: 'numeric', timeZone: 'UTC' }).format(date),
+    weekday: new Intl.DateTimeFormat('es-AR', { weekday: 'short', timeZone: 'UTC' }).format(date),
+    day: new Intl.DateTimeFormat('es-AR', { day: 'numeric', timeZone: 'UTC' }).format(date),
   };
 }
 
 /** Full accessible label for a day chip. */
 export function formatDayAriaLabel(key: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('es-AR', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -144,7 +144,7 @@ export function formatDayAriaLabel(key: string): string {
 
 /** Month and year label for the selected day. */
 export function formatMonthLabel(key: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('es-AR', {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

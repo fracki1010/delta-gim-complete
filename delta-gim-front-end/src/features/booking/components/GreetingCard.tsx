@@ -13,7 +13,7 @@ export interface GreetingCardProps {
 /** Greeting plus the month of the selected day. */
 export function GreetingCard({ displayName, monthLabel }: GreetingCardProps) {
   const theme = useTheme();
-  const firstName = displayName.trim().split(/\s+/)[0] || 'there';
+  const firstName = displayName.trim().split(/\s+/)[0] || 'amigo';
 
   return (
     <Paper
@@ -33,10 +33,10 @@ export function GreetingCard({ displayName, monthLabel }: GreetingCardProps) {
       >
         <Box>
           <Typography variant="h4" component="h1">
-            Hi, {firstName}
+            ¡Hola, {firstName}!
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Ready to book your next class?
+            ¿Listo para reservar tu próxima clase?
           </Typography>
         </Box>
         <Stack

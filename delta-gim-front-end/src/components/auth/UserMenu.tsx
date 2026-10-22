@@ -31,8 +31,11 @@ export function UserMenu() {
 
   return (
     <Box>
-      <Tooltip title="Account">
-        <IconButton aria-label="Account menu" onClick={(event) => setAnchorEl(event.currentTarget)}>
+      <Tooltip title="Cuenta">
+        <IconButton
+          aria-label="Menú de cuenta"
+          onClick={(event) => setAnchorEl(event.currentTarget)}
+        >
           {user.avatarUrl ? (
             <Avatar src={user.avatarUrl} alt={user.displayName} sx={{ width: 32, height: 32 }} />
           ) : (
@@ -61,7 +64,7 @@ export function UserMenu() {
           <span className="material-symbols-outlined" aria-hidden="true" style={{ marginRight: 8 }}>
             logout
           </span>
-          Sign out
+          Cerrar sesión
         </MenuItem>
       </Menu>
     </Box>

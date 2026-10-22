@@ -9,13 +9,16 @@ export function HealthPage() {
   const { data, isPending, isError, error } = useHealth();
 
   return (
-    <PlaceholderPage title="Backend health" description="Live probe of the API health endpoint.">
+    <PlaceholderPage
+      title="Estado del backend"
+      description="Comprobación en vivo del endpoint de estado de la API."
+    >
       {isPending ? <CircularProgress size={20} /> : null}
-      {isError ? <Alert severity="error">{error?.message ?? 'Request failed'}</Alert> : null}
+      {isError ? <Alert severity="error">{error?.message ?? 'La solicitud falló'}</Alert> : null}
       {data ? (
         <Stack spacing={0.5}>
-          <Typography variant="body2">status: {data.status}</Typography>
-          <Typography variant="body2">database: {data.database}</Typography>
+          <Typography variant="body2">estado: {data.status}</Typography>
+          <Typography variant="body2">base de datos: {data.database}</Typography>
         </Stack>
       ) : null}
     </PlaceholderPage>

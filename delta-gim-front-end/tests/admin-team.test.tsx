@@ -151,12 +151,12 @@ describe('admin team and invitations', () => {
     stubTeam();
     renderTeam();
 
-    const invitations = await screen.findByRole('table', { name: 'Invitations' }, WAIT);
+    const invitations = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
     expect(within(invitations).getByText('ana@example.com')).toBeInTheDocument();
     expect(within(invitations).getByText('Coach')).toBeInTheDocument();
-    expect(within(invitations).getByText('pending')).toBeInTheDocument();
+    expect(within(invitations).getByText('Pendiente')).toBeInTheDocument();
 
-    const staff = await screen.findByRole('table', { name: 'Staff directory' }, WAIT);
+    const staff = await screen.findByRole('table', { name: 'Directorio del personal' }, WAIT);
     expect(within(staff).getByText('Admin User')).toBeInTheDocument();
     expect(within(staff).getByText('Coach Ana')).toBeInTheDocument();
     expect(within(staff).queryByText('Ada Lovelace')).toBeNull();
@@ -167,14 +167,14 @@ describe('admin team and invitations', () => {
     const user = userEvent.setup();
     renderTeam();
 
-    await screen.findByRole('table', { name: 'Invitations' }, WAIT);
-    await user.click(screen.getByRole('button', { name: 'Invite staff' }));
+    await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Invitar personal' }));
 
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Email'), 'newcoach@example.com');
-    await user.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
+    await user.type(within(dialog).getByLabelText('Correo'), 'newcoach@example.com');
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }));
 
-    expect(await screen.findByText('Invitation sent.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Invitación enviada.', {}, WAIT)).toBeInTheDocument();
     expect(invitations.at(-1)).toMatchObject({ email: 'newcoach@example.com', role: 'coach' });
 
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
@@ -183,7 +183,7 @@ describe('admin team and invitations', () => {
       role: 'coach',
     });
 
-    const table = await screen.findByRole('table', { name: 'Invitations' }, WAIT);
+    const table = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
     expect(within(table).getByText('newcoach@example.com')).toBeInTheDocument();
   });
 
@@ -192,18 +192,18 @@ describe('admin team and invitations', () => {
     const user = userEvent.setup();
     renderTeam();
 
-    await screen.findByRole('table', { name: 'Invitations' }, WAIT);
-    await user.click(screen.getByRole('button', { name: 'Invite staff' }));
+    await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Invitar personal' }));
 
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('combobox', { name: 'Role' }));
+    await user.click(within(dialog).getByRole('combobox', { name: 'Rol' }));
 
-    expect(screen.queryByRole('option', { name: 'Super admin' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Superadministrador' })).toBeNull();
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Member',
-      'Reception',
+      'Socio',
+      'Recepción',
       'Coach',
-      'Admin',
+      'Administrador',
     ]);
   });
 
@@ -212,12 +212,12 @@ describe('admin team and invitations', () => {
     const user = userEvent.setup();
     renderTeam();
 
-    await screen.findByRole('table', { name: 'Invitations' }, WAIT);
-    await user.click(screen.getByRole('button', { name: 'Invite staff' }));
+    await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Invitar personal' }));
 
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Email'), 'ana@example.com');
-    await user.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
+    await user.type(within(dialog).getByLabelText('Correo'), 'ana@example.com');
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar invitación' }));
 
     expect(
       await screen.findByText('Invitation already exists for this email', {}, WAIT),
@@ -230,15 +230,15 @@ describe('admin team and invitations', () => {
     const user = userEvent.setup();
     renderTeam();
 
-    const table = await screen.findByRole('table', { name: 'Invitations' }, WAIT);
-    await user.click(within(table).getByRole('button', { name: 'Revoke' }));
+    const table = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+    await user.click(within(table).getByRole('button', { name: 'Revocar' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Revoke invitation?')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+    expect(within(dialog).getByText('¿Revocar invitación?')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Revocar' }));
 
-    expect(await screen.findByText('Invitation revoked.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('revoked', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Invitación revocada.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Revocada', {}, WAIT)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
   });
 
@@ -251,7 +251,7 @@ describe('admin team and invitations', () => {
     );
     renderTeam();
 
-    expect(await screen.findByText('Access denied', {}, WAIT)).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Invitations' })).toBeNull();
+    expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Invitaciones' })).toBeNull();
   });
 });

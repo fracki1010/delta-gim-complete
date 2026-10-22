@@ -32,13 +32,13 @@ const AGENDA_WINDOW_DAYS = 91;
 function formatWhen(session: Session): string {
   const start = new Date(session.startAt);
   const end = new Date(session.endAt);
-  const day = new Intl.DateTimeFormat('en-US', {
+  const day = new Intl.DateTimeFormat('es-AR', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     timeZone: session.timezone,
   }).format(start);
-  const time = new Intl.DateTimeFormat('en-US', {
+  const time = new Intl.DateTimeFormat('es-AR', {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: session.timezone,
@@ -92,10 +92,10 @@ function ClassRow({
         >
           <Stack spacing={0.5} sx={{ minWidth: 0 }}>
             <Typography variant="h6" component="h3" noWrap>
-              {activity?.name ?? (session ? 'Class' : 'Class details unavailable')}
+              {activity?.name ?? (session ? 'Clase' : 'Detalles de la clase no disponibles')}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {session ? formatWhen(session) : 'Time will appear once the schedule is published.'}
+              {session ? formatWhen(session) : 'La hora aparecerá cuando se publique el horario.'}
             </Typography>
             <CoachBadge coach={session?.coach ?? null} />
           </Stack>
@@ -180,7 +180,7 @@ export function MisClasesPage() {
     cancelMutation.mutate(
       { bookingId: booking.id, sessionId: booking.sessionId },
       {
-        onSuccess: () => setToast({ severity: 'success', message: 'Booking cancelled.' }),
+        onSuccess: () => setToast({ severity: 'success', message: 'Reserva cancelada.' }),
         onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
       },
     );
@@ -188,7 +188,7 @@ export function MisClasesPage() {
 
   const handleLeave = (entry: WaitlistEntry) => {
     leaveMutation.mutate(entry.id, {
-      onSuccess: () => setToast({ severity: 'success', message: 'You left the waitlist.' }),
+      onSuccess: () => setToast({ severity: 'success', message: 'Saliste de la lista de espera.' }),
       onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
     });
   };
@@ -210,7 +210,7 @@ export function MisClasesPage() {
           Mis Clases
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Your upcoming bookings and waitlist.
+          Tus próximas reservas y lista de espera.
         </Typography>
       </Box>
 
@@ -219,11 +219,11 @@ export function MisClasesPage() {
           severity="error"
           action={
             <Button color="inherit" size="small" onClick={retry}>
-              Retry
+              Reintentar
             </Button>
           }
         >
-          We could not load your classes.
+          No pudimos cargar tus clases.
         </Alert>
       ) : showSkeletons ? (
         <Stack spacing={1.5}>
@@ -246,21 +246,21 @@ export function MisClasesPage() {
         >
           <MaterialSymbol name="event_available" size={32} />
           <Typography variant="h6" sx={{ mt: 1 }}>
-            No classes yet
+            Aún no tienes clases
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Book a class from the Reservar tab and it will show up here.
+            Reserva una clase desde la pestaña Reservar y aparecerá aquí.
           </Typography>
           <Button variant="contained" sx={{ mt: 2 }} onClick={() => navigate('/member')}>
-            Book a class
+            Reservar una clase
           </Button>
         </Paper>
       ) : (
         <>
           {bookings.length > 0 ? (
-            <Stack spacing={1.5} component="section" aria-label="Bookings">
+            <Stack spacing={1.5} component="section" aria-label="Reservas">
               <Typography variant="h6" component="h2">
-                Bookings
+                Reservas
               </Typography>
               {bookings.map((booking) => {
                 const session = sessionsById.get(booking.sessionId);
@@ -269,9 +269,9 @@ export function MisClasesPage() {
                     key={booking.id}
                     session={session}
                     activity={session ? activitiesById.get(session.activityId) : undefined}
-                    statusLabel="Booked"
-                    actionLabel="Cancel booking"
-                    pendingLabel="Cancelling…"
+                    statusLabel="Reservada"
+                    actionLabel="Cancelar reserva"
+                    pendingLabel="Cancelando…"
                     pending={cancellingId === booking.id}
                     onAction={() => handleCancel(booking)}
                   />
@@ -281,9 +281,9 @@ export function MisClasesPage() {
           ) : null}
 
           {waitlist.length > 0 ? (
-            <Stack spacing={1.5} component="section" aria-label="Waitlist">
+            <Stack spacing={1.5} component="section" aria-label="Lista de espera">
               <Typography variant="h6" component="h2">
-                Waitlist
+                Lista de espera
               </Typography>
               {waitlist.map((entry) => {
                 const session = sessionsById.get(entry.sessionId);
@@ -292,9 +292,9 @@ export function MisClasesPage() {
                     key={entry.id}
                     session={session}
                     activity={session ? activitiesById.get(session.activityId) : undefined}
-                    statusLabel="Waiting"
-                    actionLabel="Leave waitlist"
-                    pendingLabel="Leaving…"
+                    statusLabel="En espera"
+                    actionLabel="Salir de la lista de espera"
+                    pendingLabel="Saliendo…"
                     pending={leavingId === entry.id}
                     onAction={() => handleLeave(entry)}
                   />

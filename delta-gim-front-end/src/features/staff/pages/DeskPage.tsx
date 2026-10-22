@@ -51,14 +51,14 @@ function DeskSessionCard({
             <Typography variant="subtitle2" sx={{ flexGrow: 1, fontWeight: 600 }} noWrap>
               {activityName}
             </Typography>
-            {session.status === 'cancelled' ? <StatusChip label="Cancelled" tone="error" /> : null}
+            {session.status === 'cancelled' ? <StatusChip label="Cancelada" tone="error" /> : null}
           </Stack>
           <Typography variant="body2" color="text.secondary">
             {formatSessionTime(session.startAt, session.timezone)} · {session.bookedCount}/
-            {session.capacity} booked · {session.availableSpots} left
+            {session.capacity} reservados · {session.availableSpots} disponibles
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            {coachName ?? 'No coach assigned'}
+            {coachName ?? 'Sin coach asignado'}
           </Typography>
         </CardContent>
       </CardActionArea>
@@ -102,7 +102,7 @@ export function DeskPage() {
   const lookupColumns: readonly DataTableColumn<UserSummary>[] = [
     {
       id: 'name',
-      header: 'Name',
+      header: 'Nombre',
       render: (user) => (
         <Stack>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -125,10 +125,10 @@ export function DeskPage() {
     <Stack spacing={2}>
       <Box>
         <Typography variant="h4" component="h1">
-          Desk
+          Recepción
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Today's sessions, member lookup, and check-in.
+          Sesiones de hoy, búsqueda de socios y registro de ingreso.
         </Typography>
       </Box>
 
@@ -142,7 +142,7 @@ export function DeskPage() {
       >
         <Box>
           <Typography variant="subtitle1" sx={{ mb: 1 }}>
-            Today
+            Hoy
           </Typography>
           <QueryStateBoundary
             isLoading={sessionsQuery.isLoading}
@@ -150,14 +150,14 @@ export function DeskPage() {
             onRetry={() => void sessionsQuery.refetch()}
           >
             {sessions.length === 0 ? (
-              <Alert severity="info">No sessions scheduled today.</Alert>
+              <Alert severity="info">No hay sesiones programadas para hoy.</Alert>
             ) : (
               <Stack spacing={1}>
                 {sessions.map((session) => (
                   <DeskSessionCard
                     key={session.id}
                     session={session}
-                    activityName={activityNames.get(session.activityId) ?? 'Unnamed activity'}
+                    activityName={activityNames.get(session.activityId) ?? 'Actividad sin nombre'}
                     coachName={coachNames.get(session.coachId ?? '') ?? null}
                     selected={session.id === selectedId}
                     onSelect={() => setSelectedId(session.id)}
@@ -171,11 +171,11 @@ export function DeskPage() {
         <Stack spacing={2}>
           <Box>
             <Typography variant="subtitle1" sx={{ mb: 1 }}>
-              Member lookup
+              Búsqueda de socios
             </Typography>
             <TextField
-              label="Find a member"
-              placeholder="Name or email"
+              label="Buscar un socio"
+              placeholder="Nombre o correo"
               size="small"
               fullWidth
               value={search}
@@ -183,21 +183,21 @@ export function DeskPage() {
             />
             <Box sx={{ mt: 1.5 }}>
               {search.trim().length < MIN_SEARCH_LENGTH ? (
-                <Alert severity="info">Type at least two characters to search.</Alert>
+                <Alert severity="info">Escribe al menos dos caracteres para buscar.</Alert>
               ) : (
                 <QueryStateBoundary
                   isLoading={lookupQuery.isLoading}
                   error={lookupQuery.error}
                   isEmpty={matches.length === 0}
-                  emptyMessage="No members match that search."
+                  emptyMessage="Ningún socio coincide con la búsqueda."
                   onRetry={() => void lookupQuery.refetch()}
                 >
                   <DataTable
-                    label="Member lookup"
+                    label="Búsqueda de socios"
                     columns={lookupColumns}
                     rows={matches}
                     getRowKey={(user) => user.id}
-                    emptyMessage="No members match that search."
+                    emptyMessage="Ningún socio coincide con la búsqueda."
                   />
                 </QueryStateBoundary>
               )}
@@ -206,22 +206,22 @@ export function DeskPage() {
 
           <Box>
             <Typography variant="subtitle1" sx={{ mb: 1 }}>
-              Session roster
+              Inscriptos de la sesión
             </Typography>
             {selected ? (
               <Stack spacing={1}>
                 <Typography variant="h6">
-                  {activityNames.get(selected.activityId) ?? 'Session'}
+                  {activityNames.get(selected.activityId) ?? 'Sesión'}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {formatSessionTime(selected.startAt, selected.timezone)} · Coach{' '}
-                  {coachNames.get(selected.coachId ?? '') ?? 'unassigned'} · {selected.bookedCount}/
-                  {selected.capacity} booked · {selected.availableSpots} left
+                  {formatSessionTime(selected.startAt, selected.timezone)} · Coach:{' '}
+                  {coachNames.get(selected.coachId ?? '') ?? 'sin asignar'} · {selected.bookedCount}
+                  /{selected.capacity} reservados · {selected.availableSpots} disponibles
                 </Typography>
                 <SessionRoster sessionId={selected.id} onFeedback={setToast} />
               </Stack>
             ) : (
-              <Alert severity="info">Select a session to view its roster.</Alert>
+              <Alert severity="info">Selecciona una sesión para ver sus inscriptos.</Alert>
             )}
           </Box>
         </Stack>

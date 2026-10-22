@@ -18,7 +18,7 @@ export function CoachBadge({ coach }: CoachBadgeProps) {
     return (
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary' }}>
         <MaterialSymbol name="person" size={16} />
-        <Typography variant="caption">Coach to be announced</Typography>
+        <Typography variant="caption">Coach por confirmar</Typography>
       </Stack>
     );
   }

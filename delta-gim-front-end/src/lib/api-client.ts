@@ -191,7 +191,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       await refreshSession();
     } catch {
       notifyAuthExpired();
-      throw new ApiError(401, 'AUTH_EXPIRED', 'Session expired');
+      throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
     }
 
     try {
@@ -199,7 +199,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     } catch (retryError) {
       if (retryError instanceof ApiError && retryError.status === 401) {
         notifyAuthExpired();
-        throw new ApiError(401, 'AUTH_EXPIRED', 'Session expired');
+        throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
       }
       throw retryError;
     }

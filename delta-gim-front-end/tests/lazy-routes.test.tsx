@@ -78,7 +78,7 @@ function renderAt(path: string, authProps: { readonly initialUser?: AuthUser | n
 function getMemberHeader(): HTMLElement {
   const header = screen
     .getAllByRole('banner')
-    .find((candidate) => within(candidate).queryByRole('button', { name: 'Account menu' }));
+    .find((candidate) => within(candidate).queryByRole('button', { name: 'Menú de cuenta' }));
 
   if (!header) {
     throw new Error('Member app bar not found');
@@ -111,7 +111,7 @@ describe('lazy routes', () => {
     renderAt('/login', { initialUser: null });
 
     expect(
-      await screen.findByRole('heading', { name: 'Sign in to delta-gim' }),
+      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
     ).toBeInTheDocument();
   });
 
@@ -129,8 +129,8 @@ describe('lazy routes', () => {
 
     renderAt('/health', { initialUser: null });
 
-    expect(await screen.findByRole('heading', { name: 'Backend health' })).toBeInTheDocument();
-    expect(await screen.findByText('status: ok')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Estado del backend' })).toBeInTheDocument();
+    expect(await screen.findByText('estado: ok')).toBeInTheDocument();
   });
 
   it('loads the guarded member tree with the booking agenda for a member', async () => {
@@ -138,9 +138,9 @@ describe('lazy routes', () => {
 
     renderAt('/member', { initialUser: member });
 
-    expect(await screen.findByRole('heading', { name: /Hi, Member/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Hola, Member/ })).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Next week' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Semana siguiente' })).toBeInTheDocument();
   });
 
   it('loads the lazy Mis Clases route for a member', async () => {
@@ -149,7 +149,7 @@ describe('lazy routes', () => {
     renderAt('/member/mis-clases', { initialUser: member });
 
     expect(await screen.findByRole('heading', { name: 'Mis Clases' })).toBeInTheDocument();
-    expect(await screen.findByText('No classes yet')).toBeInTheDocument();
+    expect(await screen.findByText('Aún no tienes clases')).toBeInTheDocument();
   });
 
   it('keeps the member shell chrome mounted when navigating to Mis Clases', async () => {
@@ -158,7 +158,7 @@ describe('lazy routes', () => {
 
     const { router } = renderAt('/member', { initialUser: member });
 
-    expect(await screen.findByRole('heading', { name: /Hi, Member/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Hola, Member/ })).toBeInTheDocument();
     const header = getMemberHeader();
     const navigation = screen.getByRole('navigation');
     expect(screen.getByRole('button', { name: 'Reservar' })).toHaveClass('Mui-selected');
@@ -192,8 +192,8 @@ describe('lazy routes', () => {
   });
 
   it.each([
-    ['/member/coach', 'Coach', 'Coach tools are coming soon.'],
-    ['/member/ayuda', 'Ayuda', 'Support resources are coming soon.'],
+    ['/member/coach', 'Coach', 'Las herramientas para entrenadores estarán disponibles pronto.'],
+    ['/member/ayuda', 'Ayuda', 'Los recursos de ayuda estarán disponibles pronto.'],
   ])('renders the %s destination inside the member layout', async (path, label, description) => {
     stubBookingData();
 
@@ -214,7 +214,7 @@ describe('lazy routes', () => {
     renderAt('/member/mis-clases', { initialUser: null });
 
     expect(
-      await screen.findByRole('heading', { name: 'Sign in to delta-gim' }),
+      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Mis Clases' })).toBeNull();
   });
@@ -225,16 +225,16 @@ describe('lazy routes', () => {
     renderAt('/member', { initialUser: null });
 
     expect(
-      await screen.findByRole('heading', { name: 'Sign in to delta-gim' }),
+      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Hi, Member/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Hola, Member/ })).toBeNull();
   });
 
   it('does not redirect while the session is still bootstrapping', () => {
     renderAt('/member');
 
     expect(screen.getByRole('status')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Sign in to delta-gim' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Iniciar sesión en delta-gim' })).toBeNull();
   });
 
   it('loads the lazy staff activity catalog for an admin', async () => {
@@ -249,7 +249,7 @@ describe('lazy routes', () => {
 
     renderAt('/staff/activities', { initialUser: admin });
 
-    expect(await screen.findByRole('heading', { name: 'Activities' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Staff destinations' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Actividades' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Destinos del personal' })).toBeInTheDocument();
   });
 });

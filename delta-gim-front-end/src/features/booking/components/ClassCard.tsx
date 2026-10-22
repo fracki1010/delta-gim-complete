@@ -31,7 +31,7 @@ const timeFormatters = new Map<string, Intl.DateTimeFormat>();
 function timeFormatter(timeZone: string): Intl.DateTimeFormat {
   let formatter = timeFormatters.get(timeZone);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-US', {
+    formatter = new Intl.DateTimeFormat('es-AR', {
       hour: 'numeric',
       minute: '2-digit',
       timeZone,
@@ -47,7 +47,7 @@ function formatTimeRange(session: Session): string {
 }
 
 function formatPlace(session: Session): string {
-  return [session.location, session.zone].filter(Boolean).join(' · ') || 'Location TBA';
+  return [session.location, session.zone].filter(Boolean).join(' · ') || 'Ubicación por confirmar';
 }
 
 /** Class card with a single action: book, or join the waitlist when sold out. */
@@ -71,11 +71,11 @@ export function ClassCard({
   const showBooked = isBooked && !isBooking;
   const actionLabel = soldOut
     ? pending
-      ? 'Joining…'
-      : 'Join waitlist'
+      ? 'Uniéndote…'
+      : 'Unirse a la lista de espera'
     : pending
-      ? 'Booking…'
-      : 'Book';
+      ? 'Reservando…'
+      : 'Reservar';
 
   return (
     <Card
@@ -97,7 +97,7 @@ export function ClassCard({
         >
           <Stack spacing={0.5} sx={{ minWidth: 0 }}>
             <Typography variant="h6" component="h2" noWrap>
-              {activity?.name ?? 'Class'}
+              {activity?.name ?? 'Clase'}
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {formatTimeRange(session)} · {formatPlace(session)}
@@ -121,7 +121,7 @@ export function ClassCard({
               disabled
               startIcon={<MaterialSymbol name="check" size={16} />}
             >
-              Booked
+              Reservada
             </Button>
           ) : (
             <Button

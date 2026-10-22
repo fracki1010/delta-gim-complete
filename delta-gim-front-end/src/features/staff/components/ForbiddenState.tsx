@@ -13,8 +13,8 @@ export interface ForbiddenStateProps {
  * a `403` distinguishable from a successful query with zero rows.
  */
 export function ForbiddenState({
-  title = 'Access denied',
-  description = 'You do not have permission to view this content.',
+  title = 'Acceso denegado',
+  description = 'No tienes permiso para ver este contenido.',
   onRetry,
 }: ForbiddenStateProps) {
   return (
@@ -23,7 +23,7 @@ export function ForbiddenState({
       action={
         onRetry ? (
           <Button color="inherit" size="small" onClick={onRetry}>
-            Retry
+            Reintentar
           </Button>
         ) : undefined
       }

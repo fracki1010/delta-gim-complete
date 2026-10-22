@@ -10,12 +10,12 @@ export interface ToastMessage {
 
 /** Member-facing copy for the booking/waitlist error codes we can recover from. */
 const ERROR_MESSAGES: Record<string, string> = {
-  SESSION_FULL: 'This class just filled up.',
-  ALREADY_BOOKED: "You're already booked for this class.",
-  SESSION_STARTED: 'This class has already started.',
-  SESSION_CANCELLED: 'This class was cancelled.',
-  SESSION_AVAILABLE: 'A spot opened up — book instead.',
-  ALREADY_WAITLISTED: "You're already on the waitlist.",
+  SESSION_FULL: 'Esta clase acaba de llenarse.',
+  ALREADY_BOOKED: 'Ya tienes una reserva para esta clase.',
+  SESSION_STARTED: 'Esta clase ya comenzó.',
+  SESSION_CANCELLED: 'Esta clase fue cancelada.',
+  SESSION_AVAILABLE: 'Se liberó un lugar: reserva en lugar de esperar.',
+  ALREADY_WAITLISTED: 'Ya estás en la lista de espera.',
 };
 
 /** Map a mutation failure to member-facing copy; unknown errors stay generic. */
@@ -23,7 +23,7 @@ export function describeMutationError(error: unknown): string {
   if (error instanceof ApiError) {
     return ERROR_MESSAGES[error.code] ?? error.message;
   }
-  return 'Something went wrong. Please try again.';
+  return 'Algo salió mal. Inténtalo de nuevo.';
 }
 
 export interface ToastProps {

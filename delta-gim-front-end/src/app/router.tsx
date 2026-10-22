@@ -96,9 +96,7 @@ export const routes: RouteObject[] = [
         children: [
           {
             index: true,
-            element: (
-              <PlaceholderPage title="delta-gim" description="Public landing placeholder." />
-            ),
+            element: <PlaceholderPage title="delta-gim" description="Página pública de inicio." />,
           },
           {
             path: 'login',
@@ -150,12 +148,20 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'coach',
-            element: <PlaceholderPage title="Coach" description="Coach tools are coming soon." />,
+            element: (
+              <PlaceholderPage
+                title="Coach"
+                description="Las herramientas para entrenadores estarán disponibles pronto."
+              />
+            ),
           },
           {
             path: 'ayuda',
             element: (
-              <PlaceholderPage title="Ayuda" description="Support resources are coming soon." />
+              <PlaceholderPage
+                title="Ayuda"
+                description="Los recursos de ayuda estarán disponibles pronto."
+              />
             ),
           },
         ],
@@ -220,7 +226,9 @@ export const routes: RouteObject[] = [
       },
       {
         path: '*',
-        element: <PlaceholderPage title="Not found" description="This route does not exist." />,
+        element: (
+          <PlaceholderPage title="Página no encontrada" description="Esta ruta no existe." />
+        ),
       },
     ],
   },

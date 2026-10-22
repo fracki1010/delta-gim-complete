@@ -4,11 +4,11 @@ import type { Role, UserStatus } from './types';
 export const ROLE_ORDER: readonly Role[] = ['member', 'reception', 'coach', 'admin', 'super_admin'];
 
 const ROLE_LABELS: Record<Role, string> = {
-  member: 'Member',
-  reception: 'Reception',
+  member: 'Socio',
+  reception: 'Recepción',
   coach: 'Coach',
-  admin: 'Admin',
-  super_admin: 'Super admin',
+  admin: 'Administrador',
+  super_admin: 'Superadministrador',
 };
 
 export function isSuperAdmin(roles: readonly Role[]): boolean {

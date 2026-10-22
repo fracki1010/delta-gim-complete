@@ -33,7 +33,7 @@ export function formatRange(mode: AgendaMode, from: string, to: string): string 
 
 /** Weekday, date and start time in the session's own IANA zone. */
 export function formatSessionTime(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('es-AR', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',

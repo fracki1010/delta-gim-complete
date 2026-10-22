@@ -19,10 +19,10 @@ export interface SessionRosterProps {
 }
 
 const STATUS: Record<BookingStatus, { label: string; tone: StatusTone }> = {
-  booked: { label: 'Booked', tone: 'info' },
-  attended: { label: 'Attended', tone: 'success' },
-  no_show: { label: 'No-show', tone: 'error' },
-  cancelled: { label: 'Cancelled', tone: 'default' },
+  booked: { label: 'Reservada', tone: 'info' },
+  attended: { label: 'Asistió', tone: 'success' },
+  no_show: { label: 'No asistió', tone: 'error' },
+  cancelled: { label: 'Cancelada', tone: 'default' },
 };
 
 /** Roster identity is resolved server-side; writes intentionally omit it. */
@@ -30,10 +30,10 @@ function MemberCell({ member }: { readonly member?: MemberSummary | null }) {
   return (
     <Stack>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        {member?.name ?? 'Unknown member'}
+        {member?.name ?? 'Socio desconocido'}
       </Typography>
       <Typography variant="caption" color="text.secondary">
-        {member?.email ?? 'Identity unavailable'}
+        {member?.email ?? 'Identidad no disponible'}
       </Typography>
     </Stack>
   );
@@ -41,11 +41,11 @@ function MemberCell({ member }: { readonly member?: MemberSummary | null }) {
 
 function attendanceError(error: unknown): string {
   if (error instanceof ApiError && error.code === 'SESSION_NOT_STARTED') {
-    return 'Attendance is not open yet. Check-in opens shortly before the session starts.';
+    return 'La asistencia aún no está abierta. El registro se habilita poco antes de que comience la sesión.';
   }
   return error instanceof Error && error.message
     ? error.message
-    : 'Could not update attendance. Try again.';
+    : 'No se pudo actualizar la asistencia. Inténtalo de nuevo.';
 }
 
 /**
@@ -65,7 +65,7 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
     try {
       await attendance.mutateAsync({ sessionId, bookingId, status });
       onFeedback({
-        message: status === 'attended' ? 'Member checked in.' : 'Member marked as no-show.',
+        message: status === 'attended' ? 'Ingreso registrado.' : 'Socio marcado como ausente.',
         severity: 'success',
       });
     } catch (error) {
@@ -74,17 +74,17 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
   };
 
   const bookedColumns: readonly DataTableColumn<Booking>[] = [
-    { id: 'member', header: 'Member', render: (booking) => <MemberCell member={booking.member} /> },
+    { id: 'member', header: 'Socio', render: (booking) => <MemberCell member={booking.member} /> },
     {
       id: 'status',
-      header: 'Attendance',
+      header: 'Asistencia',
       render: (booking) => (
         <StatusChip label={STATUS[booking.status].label} tone={STATUS[booking.status].tone} />
       ),
     },
     {
       id: 'actions',
-      header: 'Actions',
+      header: 'Acciones',
       align: 'right',
       render: (booking) =>
         booking.status === 'booked' ? (
@@ -94,7 +94,7 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
               disabled={attendance.isPending}
               onClick={() => void mark(booking.id, 'attended')}
             >
-              Check in
+              Registrar ingreso
             </Button>
             <Button
               size="small"
@@ -102,7 +102,7 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
               disabled={attendance.isPending}
               onClick={() => void mark(booking.id, 'no_show')}
             >
-              No show
+              Marcar ausente
             </Button>
           </Stack>
         ) : null,
@@ -112,20 +112,24 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
   const waitlistColumns: readonly DataTableColumn<WaitlistEntry>[] = [
     {
       id: 'position',
-      header: 'Position',
+      header: 'Puesto',
       align: 'right',
       render: (entry) => (entry.position !== undefined ? `#${entry.position}` : '—'),
     },
-    { id: 'member', header: 'Member', render: (entry) => <MemberCell member={entry.member} /> },
-    { id: 'status', header: 'Status', render: () => <StatusChip label="Waiting" tone="warning" /> },
+    { id: 'member', header: 'Socio', render: (entry) => <MemberCell member={entry.member} /> },
+    {
+      id: 'status',
+      header: 'Estado',
+      render: () => <StatusChip label="En espera" tone="warning" />,
+    },
   ];
 
   return (
     <Stack spacing={2}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
-        <Typography variant="subtitle1">Roster</Typography>
+        <Typography variant="subtitle1">Asistentes</Typography>
         <Typography variant="caption" color="text.secondary">
-          {bookings.length} booked
+          {bookings.length} {bookings.length === 1 ? 'reservado' : 'reservados'}
         </Typography>
       </Stack>
 
@@ -135,26 +139,26 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
         onRetry={() => void rosterQuery.refetch()}
       >
         <DataTable
-          label="Session roster"
+          label="Inscriptos de la sesión"
           columns={bookedColumns}
           rows={bookings}
           getRowKey={(booking) => booking.id}
-          emptyMessage="No members booked yet."
+          emptyMessage="Aún no hay socios con reserva."
         />
       </QueryStateBoundary>
 
-      <Typography variant="subtitle2">Waitlist</Typography>
+      <Typography variant="subtitle2">Lista de espera</Typography>
       <QueryStateBoundary
         isLoading={waitlistQuery.isLoading}
         error={waitlistQuery.error}
         onRetry={() => void waitlistQuery.refetch()}
       >
         <DataTable
-          label="Session waitlist"
+          label="Lista de espera de la sesión"
           columns={waitlistColumns}
           rows={waitlist}
           getRowKey={(entry) => entry.id}
-          emptyMessage="No one is waiting for this session."
+          emptyMessage="Nadie está esperando esta sesión."
         />
       </QueryStateBoundary>
     </Stack>

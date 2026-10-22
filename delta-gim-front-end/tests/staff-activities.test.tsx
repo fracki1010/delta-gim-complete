@@ -137,7 +137,7 @@ describe('staff activity catalog', () => {
     expect(await screen.findByText('Cross training', {}, WAIT)).toBeInTheDocument();
     expect(screen.queryByText('Old cycle')).toBeNull();
 
-    await user.click(screen.getByRole('switch', { name: 'Show inactive' }));
+    await user.click(screen.getByRole('switch', { name: 'Mostrar inactivas' }));
 
     expect(await screen.findByText('Old cycle', {}, WAIT)).toBeInTheDocument();
   });
@@ -148,16 +148,16 @@ describe('staff activity catalog', () => {
     renderActivities();
 
     expect(
-      await screen.findByText('No active activities. Create one to start.', {}, WAIT),
+      await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'New activity' }));
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Name'), 'Pilates');
-    await user.click(within(dialog).getByRole('button', { name: 'Create activity' }));
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Pilates');
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
 
     expect(await screen.findByText('Pilates', {}, WAIT)).toBeInTheDocument();
-    expect(screen.getByText('Activity created.')).toBeInTheDocument();
+    expect(screen.getByText('Actividad creada.')).toBeInTheDocument();
 
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(postCall).toBeTruthy();
@@ -174,17 +174,17 @@ describe('staff activity catalog', () => {
     const user = userEvent.setup();
     renderActivities();
 
-    await screen.findByText('No active activities. Create one to start.', {}, WAIT);
-    await user.click(screen.getByRole('button', { name: 'New activity' }));
+    await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Name'), 'Pilates');
-    const duration = within(dialog).getByLabelText('Duration (minutes)');
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Pilates');
+    const duration = within(dialog).getByLabelText('Duración (minutos)');
     await user.clear(duration);
     await user.type(duration, '0');
-    await user.click(within(dialog).getByRole('button', { name: 'Create activity' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
 
     expect(
-      within(dialog).getByText('Duration must be a whole number of at least 1'),
+      within(dialog).getByText('La duración debe ser un número entero de al menos 1'),
     ).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
@@ -197,13 +197,13 @@ describe('staff activity catalog', () => {
     const name = await screen.findByText('Pilates', {}, WAIT);
     const row = name.closest('tr');
     if (!row) throw new Error('Activity row not found');
-    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await user.click(within(row).getByRole('button', { name: 'Editar' }));
 
     const dialog = await screen.findByRole('dialog');
-    const nameField = within(dialog).getByLabelText('Name');
+    const nameField = within(dialog).getByLabelText('Nombre');
     await user.clear(nameField);
     await user.type(nameField, 'Reformer');
-    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
 
     expect(await screen.findByText('Reformer', {}, WAIT)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true);
@@ -217,13 +217,13 @@ describe('staff activity catalog', () => {
     const name = await screen.findByText('Pilates', {}, WAIT);
     const row = name.closest('tr');
     if (!row) throw new Error('Activity row not found');
-    await user.click(within(row).getByRole('button', { name: 'Deactivate' }));
+    await user.click(within(row).getByRole('button', { name: 'Desactivar' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Deactivate activity?')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+    expect(within(dialog).getByText('¿Desactivar actividad?')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Desactivar' }));
 
-    expect(await screen.findByText('Activity deactivated.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('Actividad desactivada.', {}, WAIT)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
   });
 
@@ -236,8 +236,8 @@ describe('staff activity catalog', () => {
     );
     renderActivities();
 
-    expect(await screen.findByText('Access denied', {}, WAIT)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

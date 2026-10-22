@@ -104,19 +104,19 @@ export function validateSessionForm(
   const errors: SessionFormErrors = {};
 
   if (options.requireActivity && !values.activityId) {
-    errors.activityId = 'Choose an activity';
+    errors.activityId = 'Elige una actividad';
   }
   if (!DATE_PATTERN.test(values.date)) {
-    errors.date = 'Choose a date';
+    errors.date = 'Elige una fecha';
   }
   if (!TIME_PATTERN.test(values.time)) {
-    errors.time = 'Use HH:mm';
+    errors.time = 'Usa HH:mm';
   }
   if (values.durationMinutes.trim() && positiveInteger(values.durationMinutes) === null) {
-    errors.durationMinutes = 'Duration must be a whole number of at least 1';
+    errors.durationMinutes = 'La duración debe ser un número entero de al menos 1';
   }
   if (positiveInteger(values.capacity) === null) {
-    errors.capacity = 'Capacity must be a whole number of at least 1';
+    errors.capacity = 'La capacidad debe ser un número entero de al menos 1';
   }
 
   return errors;
@@ -178,31 +178,31 @@ export function validateRecurrenceForm(values: RecurrenceFormValues): Recurrence
   const errors: RecurrenceFormErrors = {};
 
   if (!values.activityId) {
-    errors.activityId = 'Choose an activity';
+    errors.activityId = 'Elige una actividad';
   }
   if (values.weekdays.length === 0) {
-    errors.weekdays = 'Pick at least one weekday';
+    errors.weekdays = 'Elige al menos un día de la semana';
   }
   if (!TIME_PATTERN.test(values.startTime)) {
-    errors.startTime = 'Use HH:mm';
+    errors.startTime = 'Usa HH:mm';
   }
   if (!DATE_PATTERN.test(values.from)) {
-    errors.from = 'Choose a start date';
+    errors.from = 'Elige una fecha de inicio';
   }
   if (!DATE_PATTERN.test(values.to)) {
-    errors.to = 'Choose an end date';
+    errors.to = 'Elige una fecha de fin';
   }
   if (DATE_PATTERN.test(values.from) && DATE_PATTERN.test(values.to) && values.to < values.from) {
-    errors.to = 'The end date must be on or after the start date';
+    errors.to = 'La fecha de fin debe ser igual o posterior a la fecha de inicio';
   }
   if (values.durationMinutes.trim() && positiveInteger(values.durationMinutes) === null) {
-    errors.durationMinutes = 'Duration must be a whole number of at least 1';
+    errors.durationMinutes = 'La duración debe ser un número entero de al menos 1';
   }
   if (values.capacity.trim() && positiveInteger(values.capacity) === null) {
-    errors.capacity = 'Capacity must be a whole number of at least 1';
+    errors.capacity = 'La capacidad debe ser un número entero de al menos 1';
   }
   if (!values.timezone.trim()) {
-    errors.timezone = 'Timezone is required';
+    errors.timezone = 'La zona horaria es obligatoria';
   }
 
   const exceptions = values.exceptions
@@ -210,7 +210,7 @@ export function validateRecurrenceForm(values: RecurrenceFormValues): Recurrence
     .map((value) => value.trim())
     .filter(Boolean);
   if (exceptions.some((value) => !DATE_PATTERN.test(value))) {
-    errors.exceptions = 'Use comma-separated YYYY-MM-DD dates';
+    errors.exceptions = 'Usa fechas YYYY-MM-DD separadas por comas';
   }
 
   return errors;

@@ -18,17 +18,17 @@ interface LoginLocationState {
 function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'ACCOUNT_PENDING') {
-      return 'Your account is pending approval by an administrator.';
+      return 'Tu cuenta está pendiente de aprobación por un administrador.';
     }
     if (error.code === 'ACCOUNT_DISABLED') {
-      return 'Your account has been disabled. Contact an administrator.';
+      return 'Tu cuenta está deshabilitada. Contacta a un administrador.';
     }
     if (error.status === 401) {
-      return 'Google sign-in failed. Please try again.';
+      return 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
     }
     return error.message;
   }
-  return 'Google sign-in failed. Please try again.';
+  return 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
 }
 
 /**
@@ -83,10 +83,10 @@ export function LoginPage() {
         <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
           <Stack spacing={0.5}>
             <Typography variant="h4" component="h1">
-              Sign in to delta-gim
+              Iniciar sesión en delta-gim
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Use your Google account. Access is granted by invitation.
+              Usa tu cuenta de Google. El acceso se otorga por invitación.
             </Typography>
           </Stack>
 
@@ -104,7 +104,7 @@ export function LoginPage() {
                     void handleCredential(response.credential);
                   }
                 }}
-                onError={() => setError('Google sign-in was cancelled or failed.')}
+                onError={() => setError('El inicio de sesión con Google se canceló o falló.')}
                 theme="filled_black"
                 shape="pill"
                 text="continue_with"
@@ -112,17 +112,18 @@ export function LoginPage() {
               />
               {isSubmitting ? (
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <CircularProgress size={16} aria-label="Signing in" />
+                  <CircularProgress size={16} aria-label="Iniciando sesión" />
                   <Typography variant="caption" color="text.secondary">
-                    Signing in…
+                    Iniciando sesión…
                   </Typography>
                 </Stack>
               ) : null}
             </Box>
           ) : (
             <Alert severity="error" sx={{ width: '100%' }}>
-              Configuration error: `VITE_GOOGLE_CLIENT_ID` is not configured for this build, so
-              Google sign-in is disabled. Rebuild with the client ID to enable login.
+              Error de configuración: `VITE_GOOGLE_CLIENT_ID` no está configurado para esta
+              compilación, por lo que el inicio de sesión con Google está deshabilitado. Vuelve a
+              compilar con el ID de cliente para habilitar el inicio de sesión.
             </Alert>
           )}
         </Stack>

@@ -62,7 +62,7 @@ describe('agenda dates', () => {
   });
 
   it('formats a day chip', () => {
-    expect(formatDayChip('2026-03-08')).toEqual({ weekday: 'Sun', day: '8' });
+    expect(formatDayChip('2026-03-08')).toEqual({ weekday: 'dom', day: '8' });
   });
 
   it('groups sessions by local day and sorts by start instant', () => {

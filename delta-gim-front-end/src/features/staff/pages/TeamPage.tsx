@@ -21,6 +21,19 @@ import { StatusChip } from '../components/StatusChip';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const INVITATION_STATUS_LABELS: Record<Invitation['status'], string> = {
+  pending: 'Pendiente',
+  accepted: 'Aceptada',
+  revoked: 'Revocada',
+  expired: 'Vencida',
+};
+
+const USER_STATUS_LABELS: Record<UserSummary['status'], string> = {
+  active: 'Activo',
+  pending: 'Pendiente',
+  disabled: 'Deshabilitado',
+};
+
 interface InviteFormErrors {
   email?: string;
   role?: string;
@@ -89,10 +102,10 @@ export function TeamPage() {
   const submitInvite = async () => {
     const errors: InviteFormErrors = {};
     if (!EMAIL_PATTERN.test(email.trim())) {
-      errors.email = 'Enter a valid email address';
+      errors.email = 'Ingresa un correo electrónico válido';
     }
     if (!INVITABLE_ROLES.includes(role)) {
-      errors.role = 'Choose a role';
+      errors.role = 'Elige un rol';
     }
     setInviteErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -101,10 +114,10 @@ export function TeamPage() {
     try {
       await createMutation.mutateAsync({ email: email.trim(), role });
       setInviteOpen(false);
-      setToast({ message: 'Invitation sent.', severity: 'success' });
+      setToast({ message: 'Invitación enviada.', severity: 'success' });
     } catch (error) {
       // Duplicate pending invitations and other failures stay in the dialog.
-      setInviteError(messageOf(error, 'Could not send the invitation.'));
+      setInviteError(messageOf(error, 'No se pudo enviar la invitación.'));
     }
   };
 
@@ -115,30 +128,33 @@ export function TeamPage() {
     try {
       await revokeMutation.mutateAsync(pendingRevoke.id);
       setPendingRevoke(null);
-      setToast({ message: 'Invitation revoked.', severity: 'success' });
+      setToast({ message: 'Invitación revocada.', severity: 'success' });
     } catch (error) {
-      setRevokeError(messageOf(error, 'Could not revoke the invitation.'));
+      setRevokeError(messageOf(error, 'No se pudo revocar la invitación.'));
     }
   };
 
   const invitationColumns: readonly DataTableColumn<Invitation>[] = [
-    { id: 'email', header: 'Email', render: (invitation) => invitation.email },
-    { id: 'role', header: 'Role', render: (invitation) => roleLabel(invitation.role) },
+    { id: 'email', header: 'Correo', render: (invitation) => invitation.email },
+    { id: 'role', header: 'Rol', render: (invitation) => roleLabel(invitation.role) },
     {
       id: 'status',
-      header: 'Status',
+      header: 'Estado',
       render: (invitation) => (
-        <StatusChip label={invitation.status} tone={invitationTone(invitation.status)} />
+        <StatusChip
+          label={INVITATION_STATUS_LABELS[invitation.status]}
+          tone={invitationTone(invitation.status)}
+        />
       ),
     },
     {
       id: 'expires',
-      header: 'Expires',
-      render: (invitation) => new Date(invitation.expiresAt).toLocaleDateString(),
+      header: 'Vence',
+      render: (invitation) => new Date(invitation.expiresAt).toLocaleDateString('es-AR'),
     },
     {
       id: 'actions',
-      header: 'Actions',
+      header: 'Acciones',
       align: 'right',
       render: (invitation) => (
         <Button
@@ -150,7 +166,7 @@ export function TeamPage() {
             setPendingRevoke(invitation);
           }}
         >
-          Revoke
+          Revocar
         </Button>
       ),
     },
@@ -159,14 +175,14 @@ export function TeamPage() {
   const staffColumns: readonly DataTableColumn<UserSummary>[] = [
     {
       id: 'name',
-      header: 'Name',
+      header: 'Nombre',
       render: (user) => (
         <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {user.name}
         </Typography>
       ),
     },
-    { id: 'email', header: 'Email', render: (user) => user.email },
+    { id: 'email', header: 'Correo', render: (user) => user.email },
     {
       id: 'roles',
       header: 'Roles',
@@ -174,8 +190,10 @@ export function TeamPage() {
     },
     {
       id: 'status',
-      header: 'Status',
-      render: (user) => <StatusChip label={user.status} tone={staffTone(user.status)} />,
+      header: 'Estado',
+      render: (user) => (
+        <StatusChip label={USER_STATUS_LABELS[user.status]} tone={staffTone(user.status)} />
+      ),
     },
   ];
 
@@ -184,20 +202,20 @@ export function TeamPage() {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Box sx={{ flexGrow: 1, minWidth: 220 }}>
           <Typography variant="h4" component="h1">
-            Team
+            Equipo
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Invite staff by email and review who currently has access.
+            Invita al personal por correo y revisa quién tiene acceso actualmente.
           </Typography>
         </Box>
         <Button variant="contained" onClick={openInvite}>
-          Invite staff
+          Invitar personal
         </Button>
       </Box>
 
       <Stack spacing={1.5}>
         <Typography variant="h6" component="h2">
-          Invitations
+          Invitaciones
         </Typography>
         <QueryStateBoundary
           isLoading={invitationsQuery.isLoading}
@@ -205,18 +223,18 @@ export function TeamPage() {
           onRetry={() => void invitationsQuery.refetch()}
         >
           <DataTable
-            label="Invitations"
+            label="Invitaciones"
             columns={invitationColumns}
             rows={invitations}
             getRowKey={(invitation) => invitation.id}
-            emptyMessage="No invitations yet."
+            emptyMessage="Aún no hay invitaciones."
           />
         </QueryStateBoundary>
       </Stack>
 
       <Stack spacing={1.5}>
         <Typography variant="h6" component="h2">
-          Staff directory
+          Directorio del personal
         </Typography>
         <QueryStateBoundary
           isLoading={usersQuery.isLoading}
@@ -224,19 +242,19 @@ export function TeamPage() {
           onRetry={() => void usersQuery.refetch()}
         >
           <DataTable
-            label="Staff directory"
+            label="Directorio del personal"
             columns={staffColumns}
             rows={staff}
             getRowKey={(user) => user.id}
-            emptyMessage="No staff accounts yet."
+            emptyMessage="Aún no hay cuentas de personal."
           />
         </QueryStateBoundary>
       </Stack>
 
       <FormDialog
         open={inviteOpen}
-        title="Invite staff"
-        submitLabel="Send invitation"
+        title="Invitar personal"
+        submitLabel="Enviar invitación"
         isSubmitting={createMutation.isPending}
         error={inviteError}
         onClose={() => setInviteOpen(false)}
@@ -244,7 +262,7 @@ export function TeamPage() {
       >
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField
-            label="Email"
+            label="Correo"
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -254,11 +272,11 @@ export function TeamPage() {
           />
           <TextField
             select
-            label="Role"
+            label="Rol"
             value={role}
             onChange={(event) => setRole(event.target.value as InvitableRole)}
             error={Boolean(inviteErrors.role)}
-            helperText={inviteErrors.role ?? 'Super admin cannot be invited.'}
+            helperText={inviteErrors.role ?? 'No se puede invitar a un superadministrador.'}
             fullWidth
           >
             {INVITABLE_ROLES.map((candidate) => (
@@ -272,13 +290,11 @@ export function TeamPage() {
 
       <ConfirmDialog
         open={pendingRevoke !== null}
-        title="Revoke invitation?"
+        title="¿Revocar invitación?"
         description={
-          pendingRevoke
-            ? `The invitation for ${pendingRevoke.email} will stop granting access.`
-            : ''
+          pendingRevoke ? `La invitación para ${pendingRevoke.email} dejará de otorgar acceso.` : ''
         }
-        confirmLabel="Revoke"
+        confirmLabel="Revocar"
         isSubmitting={revokeMutation.isPending}
         error={revokeError}
         onConfirm={() => void confirmRevoke()}

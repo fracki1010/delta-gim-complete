@@ -153,7 +153,7 @@ describe('BookingPage', () => {
 
     renderWithProviders(<BookingPage />, { initialUser: member });
 
-    expect(await screen.findByText('No classes scheduled')).toBeInTheDocument();
+    expect(await screen.findByText('No hay clases programadas')).toBeInTheDocument();
   });
 
   it('shows the resolved coach and the waitlist depth when sold out', async () => {
@@ -167,7 +167,7 @@ describe('BookingPage', () => {
     renderWithProviders(<BookingPage />, { initialUser: member });
 
     expect(await screen.findByText('Coach Ana')).toBeInTheDocument();
-    expect(await screen.findByText('Sold out · 3 waiting')).toBeInTheDocument();
+    expect(await screen.findByText('Agotado · 3 en espera')).toBeInTheDocument();
   });
 
   it('renders a retryable error when the agenda fails', async () => {
@@ -179,7 +179,7 @@ describe('BookingPage', () => {
 
     renderWithProviders(<BookingPage />, { initialUser: member, queryClient });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load the agenda.');
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar la agenda.');
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 });

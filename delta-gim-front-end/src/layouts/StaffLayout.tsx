@@ -33,7 +33,7 @@ function StaffNavigation({ destinations, activePath, onNavigate }: StaffNavigati
   const { color } = theme.tokens;
 
   return (
-    <Box component="nav" aria-label="Staff destinations" sx={{ px: 1, py: 1 }}>
+    <Box component="nav" aria-label="Destinos del personal" sx={{ px: 1, py: 1 }}>
       <List disablePadding>
         {destinations.map((destination) => {
           const isActive = destination.path === activePath;
@@ -97,7 +97,7 @@ export function StaffLayout() {
           <IconButton
             color="inherit"
             edge="start"
-            aria-label="Open navigation"
+            aria-label="Abrir navegación"
             onClick={() => setMobileOpen(true)}
             sx={{ display: { md: 'none' } }}
           >
@@ -108,7 +108,7 @@ export function StaffLayout() {
               delta-gim
             </Typography>
             <Typography variant="caption" component="p" color="text.secondary" noWrap>
-              {active?.subtitle ?? 'Staff area'}
+              {active?.subtitle ?? 'Área del personal'}
             </Typography>
           </Box>
           <UserMenu />

@@ -195,7 +195,7 @@ describe('booking mutations', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(queryClient.getQueryData<Session[]>(AGENDA_KEY)?.[0]?.availableSpots).toBe(5);
     expect(queryClient.getQueryData<Booking[]>(queryKeys.bookings.mine())).toHaveLength(0);
-    expect(describeMutationError(result.current.error)).toBe('This class just filled up.');
+    expect(describeMutationError(result.current.error)).toBe('Esta clase acaba de llenarse.');
   });
 
   it('releases a seat optimistically on cancel and restores it on failure', async () => {
@@ -284,8 +284,8 @@ describe('BookingPage actions', () => {
     renderWithProviders(<BookingPage />, { initialUser: member });
 
     expect(await screen.findByText('CrossFit')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Book' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Join waitlist' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unirse a la lista de espera' })).toBeNull();
   });
 
   it('offers the waitlist for a sold-out session and confirms the position', async () => {
@@ -298,13 +298,15 @@ describe('BookingPage actions', () => {
 
     renderWithProviders(<BookingPage />, { initialUser: member });
 
-    await user.click(await screen.findByRole('button', { name: 'Next week' }));
-    const joinButton = await screen.findByRole('button', { name: 'Join waitlist' });
-    expect(screen.queryByRole('button', { name: 'Book' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Semana siguiente' }));
+    const joinButton = await screen.findByRole('button', { name: 'Unirse a la lista de espera' });
+    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
 
     await user.click(joinButton);
 
-    expect(await screen.findByText("You're #3 on the waitlist.")).toBeInTheDocument();
+    expect(
+      await screen.findByText('Estás en el puesto #3 de la lista de espera.'),
+    ).toBeInTheDocument();
   });
 
   it('rolls back an optimistic booking and maps the server error', async () => {
@@ -317,35 +319,35 @@ describe('BookingPage actions', () => {
 
     renderWithProviders(<BookingPage />, { initialUser: member });
 
-    await user.click(await screen.findByRole('button', { name: 'Next week' }));
-    await user.click(await screen.findByRole('button', { name: 'Book' }));
+    await user.click(await screen.findByRole('button', { name: 'Semana siguiente' }));
+    await user.click(await screen.findByRole('button', { name: 'Reservar' }));
 
-    expect(await screen.findByRole('button', { name: 'Booking…' })).toBeDisabled();
-    expect(await screen.findByText('4 spots free')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Reservando…' })).toBeDisabled();
+    expect(await screen.findByText('4 lugares disponibles')).toBeInTheDocument();
 
     pending.resolve(apiError(409, 'SESSION_FULL', 'Session is full'));
 
-    expect(await screen.findByText('This class just filled up.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Book' })).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByText('5 spots free')).toBeInTheDocument());
+    expect(await screen.findByText('Esta clase acaba de llenarse.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Reservar' })).toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.getByText('5 lugares disponibles')).toBeInTheDocument());
   });
 });
 
 describe('describeMutationError', () => {
   it.each([
-    ['SESSION_FULL', 'This class just filled up.'],
-    ['ALREADY_BOOKED', "You're already booked for this class."],
-    ['SESSION_STARTED', 'This class has already started.'],
-    ['SESSION_CANCELLED', 'This class was cancelled.'],
-    ['SESSION_AVAILABLE', 'A spot opened up — book instead.'],
-    ['ALREADY_WAITLISTED', "You're already on the waitlist."],
+    ['SESSION_FULL', 'Esta clase acaba de llenarse.'],
+    ['ALREADY_BOOKED', 'Ya tienes una reserva para esta clase.'],
+    ['SESSION_STARTED', 'Esta clase ya comenzó.'],
+    ['SESSION_CANCELLED', 'Esta clase fue cancelada.'],
+    ['SESSION_AVAILABLE', 'Se liberó un lugar: reserva en lugar de esperar.'],
+    ['ALREADY_WAITLISTED', 'Ya estás en la lista de espera.'],
   ])('maps %s to member-facing copy', (code, message) => {
     expect(describeMutationError(new ApiError(409, code, 'server message'))).toBe(message);
   });
 
   it('falls back to a generic message for unknown failures', () => {
-    expect(describeMutationError(new Error('offline'))).toBe(
-      'Something went wrong. Please try again.',
-    );
+    expect(describeMutationError(new Error('offline'))).toBe('Algo salió mal. Inténtalo de nuevo.');
   });
 });

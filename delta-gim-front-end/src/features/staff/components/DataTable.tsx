@@ -28,7 +28,7 @@ export function DataTable<T>({
   columns,
   rows,
   getRowKey,
-  emptyMessage = 'No records yet.',
+  emptyMessage = 'Aún no hay registros.',
 }: DataTableProps<T>) {
   return (
     <TableContainer component={Paper} variant="outlined">

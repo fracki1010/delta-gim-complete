@@ -80,7 +80,7 @@ describe('LoginPage', () => {
     renderLogin(login);
     await events.click(screen.getByRole('button', { name: 'continue with google' }));
 
-    expect(await screen.findByText(/pending approval/i)).toBeInTheDocument();
+    expect(await screen.findByText(/pendiente de aprobación/i)).toBeInTheDocument();
     expect(screen.queryByText('staff-home')).toBeNull();
     expect(screen.queryByText('member-home')).toBeNull();
   });
@@ -90,7 +90,7 @@ describe('LoginPage', () => {
 
     renderLogin(vi.fn());
 
-    expect(screen.getByText(/not configured/i)).toBeInTheDocument();
+    expect(screen.getByText(/no está configurado/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'continue with google' })).toBeNull();
   });
 });

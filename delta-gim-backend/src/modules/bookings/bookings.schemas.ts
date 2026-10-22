@@ -11,7 +11,7 @@ import type { MemberSummary } from '../users/users.schemas.js';
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
-const objectId = z.string().regex(OBJECT_ID_PATTERN, 'must be a Mongo ObjectId');
+const objectId = z.string().regex(OBJECT_ID_PATTERN, 'debe ser un ObjectId de Mongo');
 
 function isInstant(value: string): boolean {
   return INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
@@ -19,7 +19,7 @@ function isInstant(value: string): boolean {
 
 const isoInstant = z
   .string()
-  .refine(isInstant, 'must be an ISO-8601 instant with an explicit offset')
+  .refine(isInstant, 'debe ser un instante ISO-8601 con zona horaria explícita')
   .transform((value) => new Date(value));
 
 /** Session-scoped booking actions use the session id from the path. */
@@ -53,7 +53,7 @@ export const listMyBookingsQuery = z
       value.from === undefined ||
       value.to === undefined ||
       value.to.getTime() >= value.from.getTime(),
-    { message: '`to` must be on or after `from`', path: ['to'] },
+    { message: '`to` debe ser igual o posterior a `from`', path: ['to'] },
   );
 
 export type ListMyBookingsQuery = z.infer<typeof listMyBookingsQuery>;

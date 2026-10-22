@@ -70,7 +70,7 @@ async function loadSession(
     tenantId,
   }).lean();
 
-  if (!session) throw new AppError(404, 'SESSION_NOT_FOUND', 'Session not found');
+  if (!session) throw new AppError(404, 'SESSION_NOT_FOUND', 'Sesión no encontrada');
   return session;
 }
 
@@ -80,15 +80,15 @@ async function loadSession(
  */
 function reservationError(session: SessionLike | null, now: Date): AppError {
   if (!session) {
-    return new AppError(404, 'SESSION_NOT_FOUND', 'Session not found');
+    return new AppError(404, 'SESSION_NOT_FOUND', 'Sesión no encontrada');
   }
   if (session.status !== 'scheduled') {
-    return new AppError(409, 'SESSION_CANCELLED', 'Session is cancelled');
+    return new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
   }
   if (session.startAt.getTime() <= now.getTime()) {
-    return new AppError(409, 'SESSION_STARTED', 'Session has already started');
+    return new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
   }
-  return new AppError(409, 'SESSION_FULL', 'Session is full');
+  return new AppError(409, 'SESSION_FULL', 'La sesión está llena');
 }
 
 /**
@@ -117,10 +117,10 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
 
       const session = await loadSession(tenant, sessionObjectId);
       if (session.status !== 'scheduled') {
-        throw new AppError(409, 'SESSION_CANCELLED', 'Session is cancelled');
+        throw new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
       }
       if (session.startAt.getTime() <= now.getTime()) {
-        throw new AppError(409, 'SESSION_STARTED', 'Session has already started');
+        throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
       }
 
       const existing = await BookingModel.findOne({
@@ -130,7 +130,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       }).lean();
 
       if (existing && existing.status !== 'cancelled') {
-        throw new AppError(409, 'ALREADY_BOOKED', 'You already have a booking for this session');
+        throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
       }
 
       const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
@@ -153,7 +153,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       } catch (error) {
         await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
         if (isDuplicateKeyError(error)) {
-          throw new AppError(409, 'ALREADY_BOOKED', 'You already have a booking for this session');
+          throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
         }
         throw error;
       }
@@ -177,7 +177,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
           },
         );
         await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-        throw new AppError(409, 'SESSION_CANCELLED', 'Session was cancelled');
+        throw new AppError(409, 'SESSION_CANCELLED', 'La sesión fue cancelada');
       }
 
       return toBookingView(booking);
@@ -191,15 +191,19 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       }).lean();
 
       if (!booking) {
-        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Reserva no encontrada');
       }
 
       const staff = isStaff(roles);
       if (!staff && String(booking.userId) !== actorId) {
-        throw new AppError(403, 'FORBIDDEN', 'You can only cancel your own booking');
+        throw new AppError(403, 'FORBIDDEN', 'Solo puedes cancelar tu propia reserva');
       }
       if (booking.status !== 'booked') {
-        throw new AppError(409, 'BOOKING_NOT_BOOKED', 'Booking is not in a cancellable state');
+        throw new AppError(
+          409,
+          'BOOKING_NOT_BOOKED',
+          'La reserva no se puede cancelar en su estado actual',
+        );
       }
 
       const session = await ScheduledSessionModel.findOne({
@@ -208,12 +212,12 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       }).lean();
 
       if (!session) {
-        throw new AppError(404, 'SESSION_NOT_FOUND', 'Session not found');
+        throw new AppError(404, 'SESSION_NOT_FOUND', 'Sesión no encontrada');
       }
 
       const now = new Date();
       if (!staff && session.startAt.getTime() <= now.getTime()) {
-        throw new AppError(409, 'SESSION_STARTED', 'Session has already started');
+        throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
       }
 
       const cancelled = await BookingModel.findOneAndUpdate(
@@ -229,7 +233,11 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       ).lean();
 
       if (!cancelled) {
-        throw new AppError(409, 'BOOKING_NOT_BOOKED', 'Booking is not in a cancellable state');
+        throw new AppError(
+          409,
+          'BOOKING_NOT_BOOKED',
+          'La reserva no se puede cancelar en su estado actual',
+        );
       }
 
       await releaseSeat({ tenantId: tenant, sessionId: booking.sessionId });
@@ -300,7 +308,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       // the legacy post-start rule.
       const opensAt = attendanceOpensAt(session.startAt, attendanceWindowMinutes);
       if (now.getTime() < opensAt.getTime()) {
-        throw new AppError(409, 'SESSION_NOT_STARTED', 'Session has not started yet');
+        throw new AppError(409, 'SESSION_NOT_STARTED', 'La sesión aún no ha comenzado');
       }
 
       const exists = await BookingModel.exists({
@@ -309,7 +317,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         sessionId: sessionObjectId,
       });
       if (!exists) {
-        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Reserva no encontrada');
       }
 
       const updated = await BookingModel.findOneAndUpdate(
@@ -324,7 +332,11 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       ).lean();
 
       if (!updated) {
-        throw new AppError(409, 'BOOKING_NOT_BOOKED', 'Booking is not in a bookable state');
+        throw new AppError(
+          409,
+          'BOOKING_NOT_BOOKED',
+          'La reserva no permite esta acción en su estado actual',
+        );
       }
 
       return toBookingView(updated);

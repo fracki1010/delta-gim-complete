@@ -6,7 +6,7 @@ import type { MemberSummary } from '../users/users.schemas.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 
-const objectId = z.string().regex(OBJECT_ID_PATTERN, 'must be a Mongo ObjectId');
+const objectId = z.string().regex(OBJECT_ID_PATTERN, 'debe ser un ObjectId de Mongo');
 
 /** Session-scoped waitlist actions use the session id from the path. */
 export const waitlistSessionParams = z.object({ sessionId: objectId });

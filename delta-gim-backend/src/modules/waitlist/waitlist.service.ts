@@ -44,7 +44,7 @@ async function loadSession(
     tenantId,
   }).lean();
 
-  if (!session) throw new AppError(404, 'SESSION_NOT_FOUND', 'Session not found');
+  if (!session) throw new AppError(404, 'SESSION_NOT_FOUND', 'Sesión no encontrada');
   return session;
 }
 
@@ -88,10 +88,10 @@ export function createWaitlistService(): WaitlistService {
       const session = await loadSession(tenant, sessionObjectId);
 
       if (session.status !== 'scheduled') {
-        throw new AppError(409, 'SESSION_CANCELLED', 'Session is cancelled');
+        throw new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
       }
       if (session.startAt.getTime() <= now.getTime()) {
-        throw new AppError(409, 'SESSION_STARTED', 'Session has already started');
+        throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
       }
 
       const activeBooking = await BookingModel.exists({
@@ -101,7 +101,7 @@ export function createWaitlistService(): WaitlistService {
         status: { $ne: 'cancelled' },
       });
       if (activeBooking) {
-        throw new AppError(409, 'ALREADY_BOOKED', 'You already have a booking for this session');
+        throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
       }
 
       const existing = await WaitlistEntryModel.exists({
@@ -111,11 +111,11 @@ export function createWaitlistService(): WaitlistService {
         status: 'waiting',
       });
       if (existing) {
-        throw new AppError(409, 'ALREADY_WAITLISTED', 'You are already on the waitlist');
+        throw new AppError(409, 'ALREADY_WAITLISTED', 'Ya estás en la lista de espera');
       }
 
       if (session.bookedCount < session.capacity) {
-        throw new AppError(409, 'SESSION_AVAILABLE', 'Session still has free seats');
+        throw new AppError(409, 'SESSION_AVAILABLE', 'La sesión aún tiene lugares disponibles');
       }
 
       let entry;
@@ -129,7 +129,7 @@ export function createWaitlistService(): WaitlistService {
         });
       } catch (error) {
         if (isDuplicateKeyError(error)) {
-          throw new AppError(409, 'ALREADY_WAITLISTED', 'You are already on the waitlist');
+          throw new AppError(409, 'ALREADY_WAITLISTED', 'Ya estás en la lista de espera');
         }
         throw error;
       }
@@ -147,11 +147,19 @@ export function createWaitlistService(): WaitlistService {
       }).lean();
 
       if (!entry) {
-        throw new AppError(404, 'WAITLIST_ENTRY_NOT_FOUND', 'Waitlist entry not found');
+        throw new AppError(
+          404,
+          'WAITLIST_ENTRY_NOT_FOUND',
+          'Entrada de lista de espera no encontrada',
+        );
       }
 
       if (!isStaff(roles) && String(entry.userId) !== actorId) {
-        throw new AppError(403, 'FORBIDDEN', 'You can only leave your own waitlist entry');
+        throw new AppError(
+          403,
+          'FORBIDDEN',
+          'Solo puedes salir de tu propia entrada de lista de espera',
+        );
       }
 
       const now = new Date();

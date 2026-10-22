@@ -116,6 +116,29 @@ describe('member passes pill', () => {
     await waitFor(() => expect(pill).toHaveTextContent('Sin créditos'));
     expect(screen.getByText('Pide un pase en recepción.')).toBeInTheDocument();
   });
+
+  it('does not mistake an unavailable balance for zero credits', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost');
+        if (url.pathname.endsWith('/passes/me')) {
+          return Promise.resolve(
+            json({ error: { code: 'INTERNAL', message: 'Unavailable' } }, 500),
+          );
+        }
+        if (url.pathname.includes('/activities')) return Promise.resolve(json({ activities: [] }));
+        if (url.pathname.includes('/sessions')) return Promise.resolve(json({ sessions: [] }));
+        return Promise.resolve(json({}));
+      }),
+    );
+
+    renderWithProviders(<BookingPage />, { initialUser: member });
+
+    const pill = await screen.findByTestId('passes-pill', {}, WAIT);
+    await waitFor(() => expect(pill).toHaveTextContent('Pases no disponibles'), WAIT);
+    expect(screen.queryByText('Pide un pase en recepción.')).toBeNull();
+  });
 });
 
 describe('passes query wiring', () => {

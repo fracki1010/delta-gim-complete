@@ -20,15 +20,18 @@ export function PassesPill() {
 
   const label = query.isPending
     ? 'Cargando pases…'
-    : credits > 0
-      ? formatCredits(credits)
-      : 'Sin créditos';
+    : query.isError
+      ? 'Pases no disponibles'
+      : credits > 0
+        ? formatCredits(credits)
+        : 'Sin créditos';
 
-  const hint = query.isPending
-    ? null
-    : credits > 0 && summary?.nextExpiresAt
-      ? `Vence ${formatPassInstant(summary.nextExpiresAt)}`
-      : 'Pide un pase en recepción.';
+  const hint =
+    query.isPending || query.isError
+      ? null
+      : credits > 0 && summary?.nextExpiresAt
+        ? `Vence ${formatPassInstant(summary.nextExpiresAt)}`
+        : 'Pide un pase en recepción.';
 
   return (
     <>

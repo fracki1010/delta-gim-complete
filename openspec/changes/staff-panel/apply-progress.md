@@ -209,3 +209,7 @@ three backend tests, sessions hooks, `SchedulePage`, `TeamPage`,
 
 - None — all slices and the verify CRITICAL remediation are complete; ready for
   `sdd-verify`.
+| `a300d5d` | `fix(staff-shell): scope the coach schedule to their own sessions` |
+| `1c8016f` | `test(staff-consoles): cover empty states and no-show attendance` |
+| `baad27f` | `style(format): apply prettier to workspace files` |
+| `21bfb56` | `docs(openspec): record staff-panel verify remediation` |

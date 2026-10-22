@@ -10,19 +10,19 @@ const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
-const objectId = z.string().regex(OBJECT_ID_PATTERN, 'must be a Mongo ObjectId');
+const objectId = z.string().regex(OBJECT_ID_PATTERN, 'debe ser un ObjectId de Mongo');
 
 const timezone = z
   .string()
   .trim()
-  .refine((value) => IANAZone.isValidZone(value), 'must be a valid IANA timezone');
+  .refine((value) => IANAZone.isValidZone(value), 'debe ser una zona horaria IANA válida');
 
-const startTime = z.string().regex(TIME_PATTERN, 'must be HH:mm');
+const startTime = z.string().regex(TIME_PATTERN, 'debe tener el formato HH:mm');
 
 const dateOnly = z
   .string()
-  .regex(DATE_ONLY_PATTERN, 'must be YYYY-MM-DD')
-  .refine((value) => DateTime.fromISO(value, { zone: 'utc' }).isValid, 'must be a valid date');
+  .regex(DATE_ONLY_PATTERN, 'debe tener el formato AAAA-MM-DD')
+  .refine((value) => DateTime.fromISO(value, { zone: 'utc' }).isValid, 'debe ser una fecha válida');
 
 function isInstant(value: string): boolean {
   return INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
@@ -38,13 +38,13 @@ function isBoundary(value: string): boolean {
 
 const isoInstant = z
   .string()
-  .refine(isInstant, 'must be an ISO-8601 instant with an explicit offset')
+  .refine(isInstant, 'debe ser un instante ISO-8601 con zona horaria explícita')
   .transform((value) => new Date(value));
 
 /** `from` includes the whole day when only a date is supplied. */
 const agendaFrom = z
   .string()
-  .refine(isBoundary, 'must be a valid YYYY-MM-DD date or ISO-8601 instant')
+  .refine(isBoundary, 'debe ser una fecha AAAA-MM-DD o un instante ISO-8601 válido')
   .transform((value) =>
     DATE_ONLY_PATTERN.test(value)
       ? DateTime.fromISO(value, { zone: 'utc' }).startOf('day').toJSDate()
@@ -54,7 +54,7 @@ const agendaFrom = z
 /** `to` includes the whole day when only a date is supplied. */
 const agendaTo = z
   .string()
-  .refine(isBoundary, 'must be a valid YYYY-MM-DD date or ISO-8601 instant')
+  .refine(isBoundary, 'debe ser una fecha AAAA-MM-DD o un instante ISO-8601 válido')
   .transform((value) =>
     DATE_ONLY_PATTERN.test(value)
       ? DateTime.fromISO(value, { zone: 'utc' }).endOf('day').toJSDate()
@@ -91,7 +91,7 @@ export const generateSessionsBody = z
     exceptions: z.array(dateOnly).max(366).optional(),
   })
   .refine((value) => value.to >= value.from, {
-    message: '`to` must be on or after `from`',
+    message: '`to` debe ser igual o posterior a `from`',
     path: ['to'],
   });
 
@@ -108,7 +108,7 @@ export const updateSessionBody = z
     zone: z.string().trim().max(100).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
-    message: 'at least one field is required',
+    message: 'se requiere al menos un campo',
   });
 
 export type UpdateSessionBody = z.infer<typeof updateSessionBody>;

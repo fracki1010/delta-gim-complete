@@ -97,10 +97,10 @@ describe('generateOccurrences', () => {
 
   it('rejects an inverted range and an unknown IANA zone', () => {
     expect(() => generateOccurrences(rule({ from: '2026-02-01', to: '2026-01-05' }))).toThrowError(
-      /on or after/,
+      /igual o posterior/,
     );
     expect(() => generateOccurrences(rule({ timezone: 'Mars/Olympus' }))).toThrowError(
-      /IANA timezone/,
+      /zona horaria IANA/,
     );
   });
 });

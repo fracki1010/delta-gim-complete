@@ -38,12 +38,12 @@ function invalid(message: string): AppError {
 
 function parseDateOnly(value: string, field: string): DateTime {
   if (!DATE_ONLY_PATTERN.test(value)) {
-    throw invalid(`\`${field}\` must be a YYYY-MM-DD date`);
+    throw invalid(`\`${field}\` debe ser una fecha con formato AAAA-MM-DD`);
   }
 
   const parsed = DateTime.fromISO(value, { zone: 'utc' });
   if (!parsed.isValid) {
-    throw invalid(`\`${field}\` must be a valid calendar date`);
+    throw invalid(`\`${field}\` debe ser una fecha de calendario válida`);
   }
 
   return parsed;
@@ -60,7 +60,7 @@ export function assertRecurrenceHorizon(from: string, to: string): void {
   const end = parseDateOnly(to, 'to');
 
   if (end.toMillis() < start.toMillis()) {
-    throw invalid('`to` must be on or after `from`');
+    throw invalid('`to` debe ser igual o posterior a `from`');
   }
 
   const inclusiveDays = Math.round(end.diff(start, 'days').days) + 1;
@@ -68,7 +68,7 @@ export function assertRecurrenceHorizon(from: string, to: string): void {
     throw new AppError(
       400,
       'RANGE_TOO_LARGE',
-      `Recurrence horizon cannot exceed ${MAX_RECURRENCE_DAYS} days`,
+      `El horizonte de recurrencia no puede superar los ${MAX_RECURRENCE_DAYS} días`,
     );
   }
 }
@@ -83,13 +83,13 @@ export function assertRecurrenceHorizon(from: string, to: string): void {
  */
 export function generateOccurrences(rule: RecurrenceRule): RecurrenceOccurrence[] {
   if (!IANAZone.isValidZone(rule.timezone)) {
-    throw invalid('`timezone` must be a valid IANA timezone');
+    throw invalid('`timezone` debe ser una zona horaria IANA válida');
   }
   if (!TIME_PATTERN.test(rule.startTime)) {
-    throw invalid('`startTime` must be HH:mm');
+    throw invalid('`startTime` debe tener el formato HH:mm');
   }
   if (!Number.isInteger(rule.durationMinutes) || rule.durationMinutes < 1) {
-    throw invalid('`durationMinutes` must be a positive integer');
+    throw invalid('`durationMinutes` debe ser un entero positivo');
   }
 
   assertRecurrenceHorizon(rule.from, rule.to);
@@ -110,7 +110,7 @@ export function generateOccurrences(rule: RecurrenceRule): RecurrenceOccurrence[
       zone: rule.timezone,
     });
     if (!localStart.isValid) {
-      throw invalid(`\`startTime\` cannot be resolved in ${rule.timezone}`);
+      throw invalid(`\`startTime\` no se puede resolver en la zona ${rule.timezone}`);
     }
 
     occurrences.push({

@@ -92,7 +92,7 @@ export interface SessionService {
 }
 
 function sessionNotFound(): AppError {
-  return new AppError(404, 'SESSION_NOT_FOUND', 'Session not found');
+  return new AppError(404, 'SESSION_NOT_FOUND', 'Sesión no encontrada');
 }
 
 function isDuplicateKeyError(error: unknown): boolean {
@@ -131,10 +131,10 @@ async function loadActiveActivity(tenantId: Types.ObjectId, activityId: string) 
   }).lean();
 
   if (!activity) {
-    throw new AppError(404, 'ACTIVITY_NOT_FOUND', 'Activity not found');
+    throw new AppError(404, 'ACTIVITY_NOT_FOUND', 'Actividad no encontrada');
   }
   if (!activity.isActive) {
-    throw new AppError(409, 'ACTIVITY_INACTIVE', 'Activity is inactive');
+    throw new AppError(409, 'ACTIVITY_INACTIVE', 'La actividad está inactiva');
   }
 
   return activity;
@@ -157,7 +157,7 @@ async function assertCoach(
   }).lean();
 
   if (!coach) {
-    throw new AppError(404, 'COACH_NOT_FOUND', 'Coach not found in this tenant');
+    throw new AppError(404, 'COACH_NOT_FOUND', 'Coach no encontrado en este gimnasio');
   }
 }
 
@@ -169,13 +169,13 @@ export function createSessionService(): SessionService {
   return {
     async list(tenantId, query) {
       if (query.to.getTime() < query.from.getTime()) {
-        throw new AppError(400, 'VALIDATION_ERROR', '`to` must be on or after `from`');
+        throw new AppError(400, 'VALIDATION_ERROR', '`to` debe ser igual o posterior a `from`');
       }
       if (query.to.getTime() - query.from.getTime() > MAX_AGENDA_DAYS * DAY_MS) {
         throw new AppError(
           400,
           'RANGE_TOO_LARGE',
-          `Agenda window cannot exceed ${MAX_AGENDA_DAYS} days`,
+          `La ventana de la agenda no puede superar los ${MAX_AGENDA_DAYS} días`,
         );
       }
 
@@ -232,7 +232,7 @@ export function createSessionService(): SessionService {
           throw new AppError(
             409,
             'SESSION_CONFLICT',
-            'A session already exists for this activity, coach, and start time',
+            'Ya existe una sesión para esta actividad, coach y horario de inicio',
           );
         }
         throw error;
@@ -375,7 +375,7 @@ export function createSessionService(): SessionService {
           throw new AppError(
             409,
             'SESSION_CONFLICT',
-            'A session already exists for this activity, coach, and start time',
+            'Ya existe una sesión para esta actividad, coach y horario de inicio',
           );
         }
         throw error;
@@ -387,7 +387,7 @@ export function createSessionService(): SessionService {
         throw new AppError(
           409,
           'CAPACITY_BELOW_BOOKED',
-          'Capacity cannot be lower than the booked count',
+          'La capacidad no puede ser menor que la cantidad de reservas',
         );
       }
 

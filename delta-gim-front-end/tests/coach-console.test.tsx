@@ -220,6 +220,16 @@ describe('coach console', () => {
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
 
+  it('shows an explicit empty state when the coach has no sessions', async () => {
+    stubConsoles({ sessions: [] });
+    renderCoach();
+
+    expect(
+      await screen.findByText('No sessions assigned in this range.', {}, WAIT),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Access denied')).toBeNull();
+  });
+
   it('opens the roster with member identity and the FIFO waitlist', async () => {
     stubConsoles();
     const user = userEvent.setup();
@@ -251,6 +261,22 @@ describe('coach console', () => {
       '/sessions/session-1/bookings/booking-1/attendance',
     );
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'attended' });
+  });
+
+  it('marks a member as no-show and confirms the change', async () => {
+    const { fetchMock } = stubConsoles();
+    const user = userEvent.setup();
+    renderCoach();
+
+    await user.click(await screen.findByRole('button', { name: 'Roster' }, WAIT));
+    const roster = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'No show' }));
+
+    expect(await screen.findByText('Member marked as no-show.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('No-show', {}, WAIT)).toBeInTheDocument();
+
+    const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
   });
 
   it('surfaces the window rejection and keeps the booking unchanged', async () => {

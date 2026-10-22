@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -126,7 +126,11 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function stubDesk() {
+interface StubDeskOptions {
+  readonly lookupFails?: boolean;
+}
+
+function stubDesk({ lookupFails = false }: StubDeskOptions = {}) {
   const sessions = [
     makeSession(),
     makeSession({
@@ -179,6 +183,12 @@ function stubDesk() {
     if (path.includes('/users')) {
       const roles = url.searchParams.get('roles');
       const search = url.searchParams.get('search')?.toLowerCase();
+
+      if (lookupFails && search) {
+        return Promise.resolve(
+          json({ error: { code: 'INTERNAL', message: 'Lookup unavailable' } }, 500),
+        );
+      }
 
       const allowedRoles = roles?.split(',');
       const byRole = allowedRoles
@@ -283,6 +293,56 @@ describe('reception console', () => {
       String(input).includes('search=example.com'),
     );
     expect(lookupCall).toBeTruthy();
+  });
+
+  it('shows an empty state when no member matches the search', async () => {
+    stubDesk();
+    const user = userEvent.setup();
+    renderDesk();
+
+    await screen.findByText('Pilates', {}, WAIT);
+    await user.type(screen.getByLabelText('Find a member'), 'zzz');
+
+    expect(await screen.findByText('No members match that search.', {}, WAIT)).toBeInTheDocument();
+  });
+
+  it('shows a retryable error when the member lookup fails', async () => {
+    const { fetchMock } = stubDesk({ lookupFails: true });
+    const user = userEvent.setup();
+    renderDesk();
+
+    await screen.findByText('Pilates', {}, WAIT);
+    await user.type(screen.getByLabelText('Find a member'), 'ada');
+
+    expect(await screen.findByText('Could not load data', {}, WAIT)).toBeInTheDocument();
+
+    const searchCalls = () =>
+      fetchMock.mock.calls.filter(([input]) => String(input).includes('search=ada')).length;
+    const before = searchCalls();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(searchCalls()).toBeGreaterThan(before));
+  });
+
+  it('marks a member as no-show at the desk', async () => {
+    const { fetchMock } = stubDesk();
+    const user = userEvent.setup();
+    renderDesk();
+
+    await screen.findByText('Pilates', {}, WAIT);
+    const [first] = sessionRail();
+    if (!first) throw new Error('Session rail is empty');
+    await user.click(first);
+
+    const roster = await screen.findByRole('table', { name: 'Session roster' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'No show' }));
+
+    expect(await screen.findByText('Member marked as no-show.', {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText('No-show', {}, WAIT)).toBeInTheDocument();
+
+    const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
   });
 
   it('checks a member in at the desk and confirms the change', async () => {

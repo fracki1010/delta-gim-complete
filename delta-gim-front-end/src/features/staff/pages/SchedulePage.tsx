@@ -65,8 +65,11 @@ function messageOf(error: unknown, fallback: string): string {
 
 /** Admin weekly schedule: navigate weeks, manage occurrences and recurrences. */
 export function SchedulePage() {
-  const { roles } = useAuth();
+  const { roles, user } = useAuth();
   const canManage = hasAnyRole(roles, ['admin']);
+  // Admins see the tenant-wide week; a coach lands on the same page but only
+  // for their own sessions, matching the "Coach lands on their schedule" rule.
+  const coachId = canManage ? null : (user?.id ?? null);
 
   const [anchor, setAnchor] = useState(todayKey);
   const [includeCancelled, setIncludeCancelled] = useState(false);
@@ -87,7 +90,11 @@ export function SchedulePage() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const { from, to } = agendaRange('week', anchor);
-  const sessionsQuery = useAgenda(from, to, { includeCancelled });
+  const sessionsQuery = useAgenda(from, to, {
+    coachId,
+    includeCancelled,
+    enabled: canManage || coachId !== null,
+  });
   const activitiesQuery = useActivities(true);
   const coachesQuery = useUsers({ roles: ['coach'], limit: 50 });
   const createMutation = useCreateSession();
@@ -272,7 +279,9 @@ export function SchedulePage() {
           Previous
         </Button>
         <Typography variant="subtitle2">{formatRange('week', from, to)}</Typography>
-        <Button onClick={() => setAnchor((current) => shiftAnchor('week', current, 1))}>Next</Button>
+        <Button onClick={() => setAnchor((current) => shiftAnchor('week', current, 1))}>
+          Next
+        </Button>
         <FormControlLabel
           control={
             <Switch

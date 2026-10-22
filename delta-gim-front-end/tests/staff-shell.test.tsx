@@ -22,7 +22,7 @@ function staffUser(role: Role): AuthUser {
   };
 }
 
-function renderStaff(path: string, role: Role) {
+function renderAs(path: string, user: AuthUser) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
 
   return {
@@ -30,7 +30,7 @@ function renderStaff(path: string, role: Role) {
     ...render(
       <ThemeProvider theme={theme} defaultMode="dark">
         <QueryClientProvider client={createQueryClient()}>
-          <AuthProvider initialUser={staffUser(role)}>
+          <AuthProvider initialUser={user}>
             <RouterProvider router={router} />
           </AuthProvider>
         </QueryClientProvider>
@@ -39,27 +39,31 @@ function renderStaff(path: string, role: Role) {
   };
 }
 
-function stubEmptyCatalog() {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/activities')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ activities: [] }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          }),
-        );
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify({}), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-    }),
-  );
+function renderStaff(path: string, role: Role) {
+  return renderAs(path, staffUser(role));
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+/** Empty member and staff payloads so the lazy routes resolve without a network. */
+function stubStaffData() {
+  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'http://localhost');
+    if (url.pathname.includes('/bookings')) return Promise.resolve(json({ bookings: [] }));
+    if (url.pathname.includes('/waitlist')) return Promise.resolve(json({ waitlist: [] }));
+    if (url.pathname.includes('/sessions')) return Promise.resolve(json({ sessions: [] }));
+    if (url.pathname.includes('/activities')) return Promise.resolve(json({ activities: [] }));
+    if (url.pathname.includes('/users')) return Promise.resolve(json({ users: [] }));
+    return Promise.resolve(json({}));
+  });
+
+  vi.stubGlobal('fetch', fetchMock);
+  return { fetchMock };
 }
 
 /** Staff app bar: the banner that hosts the account menu and destination subtitle. */
@@ -81,7 +85,7 @@ afterEach(() => {
 
 describe('staff shell', () => {
   it('lands an admin on the catalog and lists every admin destination', async () => {
-    stubEmptyCatalog();
+    stubStaffData();
     renderStaff('/staff', 'admin');
 
     expect(await screen.findByRole('heading', { name: 'Activities' })).toBeInTheDocument();
@@ -93,7 +97,8 @@ describe('staff shell', () => {
     expect(within(navigation).queryByRole('link', { name: 'My sessions' })).toBeNull();
   });
 
-  it('lists only coach destinations and lands on the schedule', async () => {
+  it('lists only coach destinations and lands on the schedule filtered to the coach', async () => {
+    const { fetchMock } = stubStaffData();
     renderStaff('/staff', 'coach');
 
     expect(await screen.findByRole('heading', { name: 'Schedule' })).toBeInTheDocument();
@@ -104,6 +109,11 @@ describe('staff shell', () => {
     expect(within(navigation).queryByRole('link', { name: 'Activities' })).toBeNull();
     expect(within(navigation).queryByRole('link', { name: 'Team' })).toBeNull();
     expect(within(navigation).queryByRole('link', { name: 'Desk' })).toBeNull();
+
+    const sessionCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/sessions?'),
+    );
+    expect(String(sessionCall?.[0])).toContain('coachId=user-coach');
   });
 
   it('lands reception on the desk with only the desk destination', async () => {
@@ -124,8 +134,39 @@ describe('staff shell', () => {
     expect(screen.queryByRole('heading', { name: 'Activities' })).toBeNull();
   });
 
+  it('redirects a coach away from the desk route', async () => {
+    stubStaffData();
+    const { router } = renderStaff('/staff/desk', 'coach');
+
+    expect(await screen.findByRole('heading', { name: 'Schedule' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/staff/schedule');
+    expect(screen.queryByRole('heading', { name: 'Desk' })).toBeNull();
+  });
+
+  it('lets a dual member-and-coach user keep both areas', async () => {
+    stubStaffData();
+    const dual: AuthUser = {
+      ...staffUser('coach'),
+      id: 'user-dual',
+      email: 'dual@example.com',
+      displayName: 'Dual',
+      roles: ['member', 'coach'],
+    };
+    const { router } = renderAs('/member', dual);
+
+    expect(await screen.findByRole('heading', { name: /Hi, Dual/ })).toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+
+    await router.navigate('/staff');
+    expect(await screen.findByRole('heading', { name: 'Schedule' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Staff destinations' })).toBeInTheDocument();
+
+    await router.navigate('/member');
+    expect(await screen.findByRole('heading', { name: /Hi, Dual/ })).toBeInTheDocument();
+  });
+
   it('keeps the chrome mounted and marks the active destination across routes', async () => {
-    stubEmptyCatalog();
+    stubStaffData();
     const user = userEvent.setup();
     const { router } = renderStaff('/staff/activities', 'admin');
 
@@ -151,7 +192,7 @@ describe('staff shell', () => {
   });
 
   it('closes the temporary drawer after a mobile selection', async () => {
-    stubEmptyCatalog();
+    stubStaffData();
     const user = userEvent.setup();
     const { router } = renderStaff('/staff/activities', 'admin');
 

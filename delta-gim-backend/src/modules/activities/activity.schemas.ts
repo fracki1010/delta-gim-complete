@@ -9,7 +9,7 @@ import {
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 
-const objectId = z.string().regex(OBJECT_ID_PATTERN, 'must be a Mongo ObjectId');
+const objectId = z.string().regex(OBJECT_ID_PATTERN, 'debe ser un ObjectId de Mongo');
 
 const baseActivityFields = {
   name: z.string().trim().min(1).max(120),
@@ -20,7 +20,7 @@ const baseActivityFields = {
   defaultCoachId: objectId.nullable().optional(),
   location: z.string().trim().max(200).optional(),
   zone: z.string().trim().max(100).optional(),
-  color: z.string().regex(ACTIVITY_COLOR_PATTERN, 'must be a #RRGGBB color').optional(),
+  color: z.string().regex(ACTIVITY_COLOR_PATTERN, 'debe ser un color #RRGGBB').optional(),
   icon: z.string().trim().max(100).optional(),
   isActive: z.boolean().optional(),
 };
@@ -34,7 +34,7 @@ export const updateActivityBody = z
   .object(baseActivityFields)
   .partial()
   .refine((value) => Object.keys(value).length > 0, {
-    message: 'at least one field is required',
+    message: 'se requiere al menos un campo',
   });
 
 export type UpdateActivityBody = z.infer<typeof updateActivityBody>;

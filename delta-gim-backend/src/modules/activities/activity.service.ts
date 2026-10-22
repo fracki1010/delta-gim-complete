@@ -24,7 +24,7 @@ export interface ActivityService {
 }
 
 function activityNotFound(): AppError {
-  return new AppError(404, 'ACTIVITY_NOT_FOUND', 'Activity not found');
+  return new AppError(404, 'ACTIVITY_NOT_FOUND', 'Actividad no encontrada');
 }
 
 /**
@@ -44,7 +44,7 @@ async function assertDefaultCoach(
   }).lean();
 
   if (!coach) {
-    throw new AppError(404, 'COACH_NOT_FOUND', 'Coach not found in this tenant');
+    throw new AppError(404, 'COACH_NOT_FOUND', 'Coach no encontrado en este gimnasio');
   }
 }
 

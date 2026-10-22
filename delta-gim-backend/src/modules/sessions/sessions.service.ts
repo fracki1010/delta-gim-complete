@@ -6,6 +6,7 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
+import { resolveCoaches } from '../users/coach-lookup.js';
 import { generateOccurrences } from './recurrence.js';
 import {
   toSessionView,
@@ -13,6 +14,7 @@ import {
   type GenerateSessionsBody,
   type GenerationResult,
   type ListSessionsQuery,
+  type SessionLike,
   type SessionView,
   type UpdateSessionBody,
 } from './sessions.schemas.js';
@@ -20,6 +22,65 @@ import {
 /** Longest agenda window accepted in one read. */
 export const MAX_AGENDA_DAYS = 92;
 const DAY_MS = 86_400_000;
+
+/** Grouped count of `waiting` entries for a batch of sessions (one query, no N+1). */
+async function countWaitingBySession(
+  tenantId: Types.ObjectId,
+  sessionIds: readonly Types.ObjectId[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (sessionIds.length === 0) return counts;
+
+  const rows = await WaitlistEntryModel.aggregate<{ _id: Types.ObjectId; count: number }>([
+    { $match: { tenantId, sessionId: { $in: sessionIds }, status: 'waiting' } },
+    { $group: { _id: '$sessionId', count: { $sum: 1 } } },
+  ]);
+
+  for (const row of rows) {
+    counts.set(String(row._id), row.count);
+  }
+  return counts;
+}
+
+/**
+ * Attach coach identity and waitlist depth to a batch of sessions.
+ *
+ * Both lookups are batched, so a full week of agenda rows costs two extra
+ * queries instead of one per session. The tenant passed by the caller keeps
+ * every lookup scoped to the verified token.
+ */
+async function enrichSessionViews(
+  tenantId: string,
+  sessions: readonly SessionLike[],
+): Promise<SessionView[]> {
+  if (sessions.length === 0) return [];
+
+  const tenant = new Types.ObjectId(tenantId);
+  const coachIds = sessions
+    .map((session) => session.coachId)
+    .filter((coachId): coachId is Types.ObjectId => coachId !== null && coachId !== undefined);
+
+  const [coaches, waitingCounts] = await Promise.all([
+    resolveCoaches(tenant, coachIds),
+    countWaitingBySession(
+      tenant,
+      sessions.map((session) => session._id),
+    ),
+  ]);
+
+  return sessions.map((session) =>
+    toSessionView(session, {
+      coach: session.coachId ? (coaches.get(String(session.coachId)) ?? null) : null,
+      waitingCount: waitingCounts.get(String(session._id)) ?? 0,
+    }),
+  );
+}
+
+async function enrichSessionView(tenantId: string, session: SessionLike): Promise<SessionView> {
+  const [view] = await enrichSessionViews(tenantId, [session]);
+  if (!view) throw sessionNotFound();
+  return view;
+}
 
 export interface SessionService {
   list(tenantId: string, query: ListSessionsQuery): Promise<SessionView[]>;
@@ -128,7 +189,7 @@ export function createSessionService(): SessionService {
 
       const sessions = await ScheduledSessionModel.find(filter).sort({ startAt: 1 }).lean();
 
-      return sessions.map((session) => toSessionView(session));
+      return enrichSessionViews(tenantId, sessions);
     },
 
     async get(tenantId, id) {
@@ -138,7 +199,7 @@ export function createSessionService(): SessionService {
       }).lean();
 
       if (!session) throw sessionNotFound();
-      return toSessionView(session);
+      return enrichSessionView(tenantId, session);
     },
 
     async create(tenantId, input) {
@@ -165,7 +226,7 @@ export function createSessionService(): SessionService {
           ...(input.zone !== undefined ? { zone: input.zone } : {}),
         });
 
-        return toSessionView(session);
+        return enrichSessionView(tenantId, session);
       } catch (error) {
         if (isDuplicateKeyError(error)) {
           throw new AppError(
@@ -265,7 +326,7 @@ export function createSessionService(): SessionService {
       return {
         created,
         skipped: occurrences.length - created,
-        sessions: sessions.map((session) => toSessionView(session)),
+        sessions: await enrichSessionViews(tenantId, sessions),
       };
     },
 
@@ -330,7 +391,7 @@ export function createSessionService(): SessionService {
         );
       }
 
-      return toSessionView(updated);
+      return enrichSessionView(tenantId, updated);
     },
 
     async remove(tenantId, id, reason) {

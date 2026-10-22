@@ -8,6 +8,7 @@ import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
+import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 
 const TENANT_A = '64b7f0c2f1a2b3c4d5e6f701';
@@ -58,6 +59,7 @@ beforeEach(async () => {
     ScheduledSessionModel.deleteMany({}),
     ActivityModel.deleteMany({}),
     UserModel.deleteMany({}),
+    WaitlistEntryModel.deleteMany({}),
   ]);
 });
 
@@ -76,11 +78,16 @@ async function seedActivity(
   return String(activity._id);
 }
 
-async function seedCoach(tenantId: string, email: string): Promise<string> {
+async function seedCoach(
+  tenantId: string,
+  email: string,
+  options: { name?: string; avatarUrl?: string } = {},
+): Promise<string> {
   const coach = await UserModel.create({
     googleId: `g-${email}`,
     email,
-    name: 'Coach',
+    name: options.name ?? 'Coach',
+    ...(options.avatarUrl !== undefined ? { avatarUrl: options.avatarUrl } : {}),
     tenantId: new Types.ObjectId(tenantId),
     roles: ['coach'],
     status: 'active',
@@ -363,6 +370,92 @@ describe('GET /api/sessions agenda', () => {
     ]);
     expect(response.body.sessions[0]).toMatchObject({ bookedCount: 0, availableSpots: 20 });
     expect(withCancelled.body.sessions).toHaveLength(3);
+  });
+
+  it('enriches agenda rows with the coach identity and waiting depth', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const coachId = await seedCoach(TENANT_A, 'coach-enriched@tenant-a.test', {
+      name: 'Coach Ana',
+      avatarUrl: 'https://cdn.example.test/ana.png',
+    });
+    const foreignCoachId = await seedCoach(TENANT_B, 'coach-foreign@tenant-b.test', {
+      name: 'Foreign Coach',
+    });
+
+    const soldOutId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date('2026-01-05T12:00:00.000Z'),
+      coachId,
+      capacity: 5,
+      bookedCount: 5,
+    });
+    const foreignCoachSessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date('2026-01-06T12:00:00.000Z'),
+      coachId: foreignCoachId,
+    });
+
+    await WaitlistEntryModel.create([
+      ...Array.from({ length: 3 }, () => ({
+        tenantId: new Types.ObjectId(TENANT_A),
+        sessionId: new Types.ObjectId(soldOutId),
+        userId: new Types.ObjectId(),
+        status: 'waiting' as const,
+        joinedAt: new Date('2026-01-04T12:00:00.000Z'),
+      })),
+      {
+        tenantId: new Types.ObjectId(TENANT_A),
+        sessionId: new Types.ObjectId(soldOutId),
+        userId: new Types.ObjectId(),
+        status: 'cancelled' as const,
+        joinedAt: new Date('2026-01-04T12:00:00.000Z'),
+      },
+    ]);
+
+    const response = await request(app)
+      .get('/api/sessions?from=2026-01-01&to=2026-01-31')
+      .set(readHeaders(memberA));
+
+    expect(response.status).toBe(200);
+    const views = response.body.sessions as {
+      id: string;
+      waitingCount: number;
+      coach: { id: string; name: string; avatarUrl: string | null } | null;
+    }[];
+    const soldOut = views.find((session) => session.id === soldOutId);
+    const foreignCoachSession = views.find((session) => session.id === foreignCoachSessionId);
+
+    expect(soldOut).toMatchObject({
+      waitingCount: 3,
+      coach: { id: coachId, name: 'Coach Ana', avatarUrl: 'https://cdn.example.test/ana.png' },
+    });
+    expect(foreignCoachSession?.coach).toBeNull();
+    expect(foreignCoachSession?.waitingCount).toBe(0);
+  });
+
+  it('keeps the enriched single-session read consistent with the agenda', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const coachId = await seedCoach(TENANT_A, 'coach-detail@tenant-a.test', { name: 'Coach Bea' });
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      coachId,
+      capacity: 1,
+      bookedCount: 1,
+    });
+
+    await WaitlistEntryModel.create({
+      tenantId: new Types.ObjectId(TENANT_A),
+      sessionId: new Types.ObjectId(sessionId),
+      userId: new Types.ObjectId(),
+      status: 'waiting',
+      joinedAt: new Date('2026-01-04T12:00:00.000Z'),
+    });
+
+    const response = await request(app).get(`/api/sessions/${sessionId}`).set(readHeaders(memberA));
+
+    expect(response.status).toBe(200);
+    expect(response.body.session).toMatchObject({
+      id: sessionId,
+      waitingCount: 1,
+      coach: { id: coachId, name: 'Coach Bea', avatarUrl: null },
+    });
   });
 
   it('requires both bounds and caps the window at 92 days', async () => {

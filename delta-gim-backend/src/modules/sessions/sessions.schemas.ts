@@ -3,6 +3,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import type { SessionSource, SessionStatus } from '../../models/scheduled-session.js';
+import type { CoachSummary } from '../users/coach-lookup.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -141,12 +142,16 @@ export interface SessionView {
   tenantId: string;
   activityId: string;
   coachId: string | null;
+  /** Display identity resolved in the same tenant, or `null` when unassigned. */
+  coach: CoachSummary | null;
   startAt: string;
   endAt: string;
   timezone: string;
   capacity: number;
   bookedCount: number;
   availableSpots: number;
+  /** Number of `waiting` entries in this session's FIFO queue. */
+  waitingCount: number;
   location?: string;
   zone?: string;
   status: SessionStatus;
@@ -186,18 +191,23 @@ export interface SessionLike {
   updatedAt: Date;
 }
 
-export function toSessionView(session: SessionLike): SessionView {
+export function toSessionView(
+  session: SessionLike,
+  enrichment: { coach?: CoachSummary | null; waitingCount?: number } = {},
+): SessionView {
   return {
     id: String(session._id),
     tenantId: String(session.tenantId),
     activityId: String(session.activityId),
     coachId: session.coachId ? String(session.coachId) : null,
+    coach: enrichment.coach ?? null,
     startAt: session.startAt.toISOString(),
     endAt: session.endAt.toISOString(),
     timezone: session.timezone,
     capacity: session.capacity,
     bookedCount: session.bookedCount,
     availableSpots: Math.max(session.capacity - session.bookedCount, 0),
+    waitingCount: enrichment.waitingCount ?? 0,
     ...(session.location !== undefined && session.location !== null
       ? { location: session.location }
       : {}),

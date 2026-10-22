@@ -21,7 +21,7 @@ export const createInvitationBody = z.object({
 export type CreateInvitationBody = z.infer<typeof createInvitationBody>;
 
 export const invitationIdParams = z.object({
-  id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'must be a Mongo ObjectId'),
+  id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'debe ser un ObjectId de Mongo'),
 });
 
 /** Public invitation shape. `tenantId` is always the token-derived tenant. */

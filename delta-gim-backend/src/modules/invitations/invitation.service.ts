@@ -42,7 +42,11 @@ export function createInvitationService(): InvitationService {
       const existing = await InvitationModel.findOne({ tenantId: tenant, email: input.email });
 
       if (existing) {
-        throw new AppError(409, 'INVITATION_EXISTS', 'Invitation already exists for this email');
+        throw new AppError(
+          409,
+          'INVITATION_EXISTS',
+          'Ya existe una invitación para este correo electrónico',
+        );
       }
 
       const expiresAt = new Date(
@@ -62,7 +66,11 @@ export function createInvitationService(): InvitationService {
         return toInvitationView(invitation);
       } catch (error) {
         if (isDuplicateKey(error)) {
-          throw new AppError(409, 'INVITATION_EXISTS', 'Invitation already exists for this email');
+          throw new AppError(
+            409,
+            'INVITATION_EXISTS',
+            'Ya existe una invitación para este correo electrónico',
+          );
         }
         throw error;
       }
@@ -84,7 +92,7 @@ export function createInvitationService(): InvitationService {
       );
 
       if (!revoked) {
-        throw new AppError(404, 'INVITATION_NOT_FOUND', 'Invitation not found');
+        throw new AppError(404, 'INVITATION_NOT_FOUND', 'Invitación no encontrada');
       }
     },
   };

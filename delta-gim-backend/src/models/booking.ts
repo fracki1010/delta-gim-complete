@@ -27,6 +27,10 @@ export interface Booking {
   cancelledAt?: Date;
   cancelledBy?: BookingCancelledBy;
   attendedAt?: Date;
+  /** Pass the booking consumed; `null` for capacity-only or promoted rows. */
+  passId?: Types.ObjectId | null;
+  /** Set once the consumed credit has been refunded, making refunds idempotent. */
+  creditRefundedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +45,8 @@ const bookingSchema = new Schema<Booking>(
     cancelledAt: { type: Date },
     cancelledBy: { type: String, enum: [...BOOKING_CANCELLED_BY] },
     attendedAt: { type: Date },
+    passId: { type: Schema.Types.ObjectId, ref: 'Pass', default: null },
+    creditRefundedAt: { type: Date },
   },
   { timestamps: true },
 );

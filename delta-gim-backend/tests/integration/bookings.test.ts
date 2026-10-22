@@ -16,6 +16,7 @@ import {
   pastDate,
   seedActivity,
   seedBooking,
+  seedPass,
   seedSession,
   seedUser,
   TENANT_A,
@@ -85,6 +86,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await clearBookingData();
+  // Booking now requires a usable pass; give the acting member a generous one.
+  await seedPass(TENANT_A, memberA1.actor.userId, { credits: 100 });
 });
 
 function bookRequest(session: TestSession, sessionId: string, body?: Record<string, unknown>) {

@@ -3,25 +3,23 @@ import { Types } from 'mongoose';
 import type { Role } from '../../auth/roles.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../errors/app-error.js';
+import { logger } from '../../lib/logger.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { attendanceOpensAt } from './attendance-window.js';
 import { releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
+import { refundBookingCredit } from './credit.js';
 import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
-import {
-  noopNotificationPort,
-  noopEntitlementPort,
-  type EntitlementPort,
-  type NotificationPort,
-} from './ports.js';
+import { noopNotificationPort, type NotificationPort } from './ports.js';
+import { createPassService, type PassService } from '../passes/passes.service.js';
 import { resolveMembers } from '../users/member-lookup.js';
 import { promoteNextWaiter } from '../waitlist/promotion.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
 
 export interface BookingServiceDeps {
   notificationPort?: NotificationPort;
-  entitlementPort?: EntitlementPort;
+  passService?: PassService;
   /** Overrides the validated runtime window; tests inject `0` for legacy rules. */
   attendanceWindowMinutes?: number;
 }
@@ -94,19 +92,37 @@ function reservationError(session: SessionLike | null, now: Date): AppError {
 /**
  * Tenant-scoped booking service.
  *
- * Capacity is reserved before the booking row is written and released on any
- * downstream failure, so the only possible leak is an under-capacity counter —
- * never an oversold session. The acting user always comes from the verified
- * token; no method reads an identity from the request body.
+ * A pass credit is consumed before capacity is reserved, then the seat is
+ * claimed before the booking row is written. Every downstream failure releases
+ * both the seat and the credit, so the only possible leak is an under-capacity
+ * counter — never an oversold session or a silently spent credit. The acting
+ * user always comes from the verified token; no method reads an identity from
+ * the request body.
  */
 export function createBookingService(deps: BookingServiceDeps = {}): BookingService {
   const notificationPort = deps.notificationPort ?? noopNotificationPort;
-  const entitlementPort = deps.entitlementPort ?? noopEntitlementPort;
+  const passService = deps.passService ?? createPassService();
   const attendanceWindowMinutes = deps.attendanceWindowMinutes ?? env.ATTENDANCE_WINDOW_MINUTES;
 
-  // The entitlement seam exists for later slices; capacity-only booking never
-  // consumes a pass, so the no-op port is intentionally not consulted here.
-  void entitlementPort;
+  /**
+   * Give back a credit that was consumed before a booking row existed. Failures
+   * are logged instead of masking the original booking error; a real outage
+   * still surfaces through the pass service on the next attempt.
+   */
+  async function refundOrphanCredit(
+    passId: Types.ObjectId,
+    userId: Types.ObjectId,
+    tenantId: Types.ObjectId,
+  ): Promise<void> {
+    try {
+      await passService.refundCredit(String(tenantId), passId, userId);
+    } catch (error) {
+      logger.error(
+        { err: error, passId: String(passId), userId: String(userId) },
+        'Failed to refund an unconsumed booking credit',
+      );
+    }
+  }
 
   return {
     async book(tenantId, actorId, sessionId) {
@@ -133,8 +149,14 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
       }
 
+      // Take the credit before claiming a seat. If the seat or the booking row
+      // cannot be secured, the orphan credit is released below; the reverse
+      // order could seat a member without ever charging the bundle.
+      const credit = await passService.consumeCredit(tenantId, actorId, now);
+
       const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
       if (!reserved) {
+        await refundOrphanCredit(credit.passId, user, tenant);
         const latest = await ScheduledSessionModel.findOne({
           _id: sessionObjectId,
           tenantId: tenant,
@@ -148,10 +170,12 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
           tenantId: tenant,
           sessionId: sessionObjectId,
           userId: user,
+          passId: credit.passId,
           bookedAt: now,
         });
       } catch (error) {
         await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
+        await refundOrphanCredit(credit.passId, user, tenant);
         if (isDuplicateKeyError(error)) {
           throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
         }
@@ -159,7 +183,8 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       }
 
       // The session may have been cancelled between the preload and the insert.
-      // Cancel the in-flight row, release the seat, and fail the request.
+      // Cancel the in-flight row, release the seat, and fail the request. The
+      // marker-based refund is safe even if the cascade already cancelled it.
       const fresh = await ScheduledSessionModel.findOne({
         _id: sessionObjectId,
         tenantId: tenant,
@@ -177,6 +202,11 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
           },
         );
         await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
+        await refundBookingCredit({
+          tenantId: tenant,
+          bookingId: booking._id,
+          passService,
+        });
         throw new AppError(409, 'SESSION_CANCELLED', 'La sesión fue cancelada');
       }
 
@@ -241,6 +271,15 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       }
 
       await releaseSeat({ tenantId: tenant, sessionId: booking.sessionId });
+
+      // Member and staff cancellations carry no penalty: the consumed credit
+      // goes back to the bundle at most once, even under concurrent cancels.
+      await refundBookingCredit({
+        tenantId: tenant,
+        bookingId: cancelled._id,
+        passService,
+        now,
+      });
 
       if (session.status === 'scheduled') {
         await promoteNextWaiter({

@@ -73,13 +73,15 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const verifier = options.verifier ?? createGoogleTokenVerifier(env.GOOGLE_CLIENT_ID);
   const authenticate = createAuthenticate(tokens);
 
+  // One pass ledger shared by bookings and the cancellation cascade so credit
+  // consumption and refunds always use the same implementation.
   const passService = createPassService();
 
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
   const activityController = createActivityController(createActivityService());
   const passController = createPassController(passService);
-  const sessionController = createSessionController(createSessionService());
-  const bookingController = createBookingController(createBookingService());
+  const sessionController = createSessionController(createSessionService({ passService }));
+  const bookingController = createBookingController(createBookingService({ passService }));
   const waitlistController = createWaitlistController(createWaitlistService());
   const invitationController = createInvitationController(createInvitationService());
   const userController = createUserController(createUserService());

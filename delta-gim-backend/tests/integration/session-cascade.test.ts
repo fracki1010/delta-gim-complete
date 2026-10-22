@@ -7,6 +7,7 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
@@ -15,6 +16,7 @@ import {
   clearBookingData,
   seedActivity,
   seedBooking,
+  seedPass,
   seedSession,
   seedWaitlistEntry,
   TENANT_A,
@@ -128,6 +130,7 @@ describe('booking vs. session cancellation race', () => {
   it('cancels an in-flight booking and releases its reserved seat', async () => {
     const activityId = await seedActivity(TENANT_A);
     const sessionId = await seedSession(TENANT_A, activityId, { capacity: 5 });
+    const passId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 1 });
 
     const tenant = new Types.ObjectId(TENANT_A);
     const sessionObjectId = new Types.ObjectId(sessionId);
@@ -166,5 +169,8 @@ describe('booking vs. session cancellation race', () => {
     expect(bookings).toHaveLength(1);
     expect(bookings[0]?.status).toBe('cancelled');
     expect(bookings[0]?.cancelledBy).toBe('session_cancelled');
+
+    // The failed in-flight booking must give its credit back.
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(1);
   });
 });

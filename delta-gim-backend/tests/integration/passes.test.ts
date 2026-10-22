@@ -4,14 +4,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
+import { ActivityModel } from '../../src/models/activity.js';
+import { BookingModel } from '../../src/models/booking.js';
 import { PassModel } from '../../src/models/pass.js';
+import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import {
   clearBookingData,
   futureDate,
   pastDate,
+  seedActivity,
   seedPass,
+  seedSession,
   seedUser,
   TENANT_A,
   TENANT_B,
@@ -30,7 +35,13 @@ let memberB: TestSession;
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await connect(mongo.getUri());
-  await Promise.all([PassModel.init(), UserModel.init()]);
+  await Promise.all([
+    ActivityModel.init(),
+    ScheduledSessionModel.init(),
+    BookingModel.init(),
+    PassModel.init(),
+    UserModel.init(),
+  ]);
 
   memberA1 = await createSession({
     userId: '64b7f0c2f1a2b3c4d5e6f811',
@@ -112,6 +123,14 @@ function listMine(session: TestSession) {
 
 function listForUser(session: TestSession, userId: string) {
   return request(app).get(`/api/passes/user/${userId}`).set(readHeaders(session));
+}
+
+function bookRequest(session: TestSession, sessionId: string) {
+  return request(app).post(`/api/sessions/${sessionId}/bookings`).set(writeHeaders(session));
+}
+
+function cancelRequest(session: TestSession, bookingId: string) {
+  return request(app).delete(`/api/bookings/${bookingId}`).set(writeHeaders(session));
 }
 
 describe('POST /api/passes', () => {
@@ -220,9 +239,9 @@ describe('GET /api/passes/me', () => {
       activePasses: 1,
       nextExpiresAt: expect.any(String),
     });
-    expect(
-      response.body.passes.find((pass: { id: string }) => pass.id === expiredId).active,
-    ).toBe(false);
+    expect(response.body.passes.find((pass: { id: string }) => pass.id === expiredId).active).toBe(
+      false,
+    );
     expect(
       response.body.passes.find((pass: { id: string }) => pass.id === exhaustedId).active,
     ).toBe(false);
@@ -262,5 +281,131 @@ describe('GET /api/passes/user/:userId', () => {
 
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('MEMBER_NOT_FOUND');
+  });
+});
+
+describe('booking consumes and refunds a credit', () => {
+  it('rejects a booking without an active pass and keeps the seat free', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('NO_ACTIVE_PASS');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+    expect(await BookingModel.countDocuments({ sessionId })).toBe(0);
+  });
+
+  it('rejects an expired pass', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
+    await seedPass(TENANT_A, memberA1.actor.userId, { credits: 2, expiresAt: pastDate() });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('PASS_EXPIRED');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+  });
+
+  it('consumes one credit and rejects a second booking once the bundle is empty', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const firstSession = await seedSession(TENANT_A, activityId, { capacity: 2 });
+    const secondSession = await seedSession(TENANT_A, activityId, {
+      capacity: 2,
+      startAt: futureDate(8),
+    });
+    const passId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 1 });
+
+    const first = await bookRequest(memberA1, firstSession);
+    const second = await bookRequest(memberA1, secondSession);
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(409);
+    expect(second.body.error.code).toBe('PASS_EXHAUSTED');
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(0);
+    expect((await ScheduledSessionModel.findById(firstSession).lean())?.bookedCount).toBe(1);
+    expect((await ScheduledSessionModel.findById(secondSession).lean())?.bookedCount).toBe(0);
+  });
+
+  it('refunds the credit when the member cancels the booking', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
+    const passId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 1 });
+
+    const booked = await bookRequest(memberA1, sessionId);
+    const bookingId = booked.body.booking.id as string;
+
+    expect(booked.status).toBe(201);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(0);
+
+    const cancelled = await cancelRequest(memberA1, bookingId);
+
+    expect(cancelled.status).toBe(204);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(1);
+    expect((await BookingModel.findById(bookingId).lean())?.creditRefundedAt).toBeInstanceOf(Date);
+  });
+
+  it('releases the credit when the seat cannot be reserved', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 1, bookedCount: 1 });
+    const passId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 3 });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SESSION_FULL');
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(3);
+  });
+
+  it('never overspends one credit under concurrent bookings', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const firstSession = await seedSession(TENANT_A, activityId, { capacity: 2 });
+    const secondSession = await seedSession(TENANT_A, activityId, {
+      capacity: 2,
+      startAt: futureDate(8),
+    });
+    const passId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 1 });
+
+    const responses = await Promise.all([
+      bookRequest(memberA1, firstSession),
+      bookRequest(memberA1, secondSession),
+    ]);
+
+    expect(responses.filter((response) => response.status === 201)).toHaveLength(1);
+    expect(
+      responses
+        .filter((response) => response.status === 409)
+        .map((response) => response.body.error.code),
+    ).toEqual(['PASS_EXHAUSTED']);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(0);
+
+    const bookedCounts = await Promise.all([
+      ScheduledSessionModel.findById(firstSession).lean(),
+      ScheduledSessionModel.findById(secondSession).lean(),
+    ]);
+    expect(bookedCounts.map((session) => session?.bookedCount).sort()).toEqual([0, 1]);
+  });
+
+  it('refunds the credit when the session is cancelled by staff', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
+    const passId = await seedPass(TENANT_A, memberA1.actor.userId, { credits: 1 });
+
+    const booked = await bookRequest(memberA1, sessionId);
+    expect(booked.status).toBe(201);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(0);
+
+    const cancelled = await request(app)
+      .delete(`/api/sessions/${sessionId}`)
+      .set(writeHeaders(adminA));
+
+    expect(cancelled.status).toBe(204);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(1);
+
+    const booking = await BookingModel.findOne({ sessionId }).lean();
+    expect(booking?.status).toBe('cancelled');
+    expect(booking?.cancelledBy).toBe('session_cancelled');
   });
 });

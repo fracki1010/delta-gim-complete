@@ -16,6 +16,7 @@ import {
   futureDate,
   seedActivity,
   seedBooking,
+  seedPass,
   seedSession,
   seedWaitlistEntry,
   TENANT_A,
@@ -47,13 +48,17 @@ beforeEach(async () => {
 });
 
 async function makeMember(label: string): Promise<TestSession> {
-  return createSession({
-    userId: new Types.ObjectId().toString(),
+  const userId = new Types.ObjectId().toString();
+  const session = await createSession({
+    userId,
     email: `${label}@tenant-a.test`,
     name: label,
     tenantId: TENANT_A,
     roles: ['member'],
   });
+  // Every booker needs a bundle; concurrent consumption is the point of the suite.
+  await seedPass(TENANT_A, userId, { credits: 100 });
+  return session;
 }
 
 function bookRequest(session: TestSession, sessionId: string) {

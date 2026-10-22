@@ -6,6 +6,8 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
+import { refundBookingCredit } from '../bookings/credit.js';
+import { createPassService, type PassService } from '../passes/passes.service.js';
 import { resolveCoaches } from '../users/coach-lookup.js';
 import { generateOccurrences } from './recurrence.js';
 import {
@@ -161,11 +163,18 @@ async function assertCoach(
   }
 }
 
+export interface SessionServiceDeps {
+  /** Shared with the booking service so session cancellation can refund credits. */
+  passService?: PassService;
+}
+
 /**
  * Tenant-scoped session occurrences. Every query filters by the tenant derived
  * from the verified access token — never by a header or body field.
  */
-export function createSessionService(): SessionService {
+export function createSessionService(deps: SessionServiceDeps = {}): SessionService {
+  const passService = deps.passService ?? createPassService();
+
   return {
     async list(tenantId, query) {
       if (query.to.getTime() < query.from.getTime()) {
@@ -420,6 +429,18 @@ export function createSessionService(): SessionService {
       // Cancelling twice is idempotent; a missing or foreign session is not.
       if (!exists) throw sessionNotFound();
 
+      // Snapshot the credits before cancelling so each consumed bundle can be
+      // refunded. The expected pass id keeps a concurrent rebooking from being
+      // refunded against the wrong (new) pass.
+      const creditBookings = await BookingModel.find({
+        tenantId: tenant,
+        sessionId,
+        status: 'booked',
+        passId: { $ne: null },
+      })
+        .select('_id passId')
+        .lean();
+
       // Cascade: active bookings are cancelled and waiting entries expire.
       // The booking service's post-insert re-read covers any insert that races
       // this update; releasing its seat is a guarded no-op at zero.
@@ -439,6 +460,19 @@ export function createSessionService(): SessionService {
           { $set: { status: 'expired', expiredAt: now } },
         ),
       ]);
+
+      // No penalty for a cancelled session: every consumed credit goes back.
+      await Promise.all(
+        creditBookings.map((booking) =>
+          refundBookingCredit({
+            tenantId: tenant,
+            bookingId: booking._id,
+            expectedPassId: booking.passId ?? undefined,
+            passService,
+            now,
+          }),
+        ),
+      );
     },
   };
 }

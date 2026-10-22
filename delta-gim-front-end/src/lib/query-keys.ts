@@ -69,4 +69,11 @@ export const queryKeys = {
   invitations: {
     all: () => [...root, 'invitations'] as const,
   },
+  passes: {
+    all: () => [...root, 'passes'] as const,
+    /** The signed-in member's own passes and balance. */
+    mine: () => [...root, 'passes', 'me'] as const,
+    /** Staff view of one member's passes. */
+    user: (userId: string) => [...root, 'passes', 'user', userId] as const,
+  },
 } as const;

@@ -4,6 +4,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { PassesPill } from '../../passes/components/PassesPill';
 
 export interface GreetingCardProps {
   readonly displayName: string;
@@ -50,6 +51,9 @@ export function GreetingCard({ displayName, monthLabel }: GreetingCardProps) {
           </Typography>
         </Stack>
       </Stack>
+      <Box sx={{ mt: 1.5 }}>
+        <PassesPill />
+      </Box>
     </Paper>
   );
 }

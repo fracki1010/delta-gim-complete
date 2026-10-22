@@ -27,7 +27,7 @@ export function createAuthenticate(tokens: TokenService): RequestHandler {
     const rawToken = req.cookies?.[COOKIE_NAMES.access] as string | undefined;
 
     if (!rawToken) {
-      return next(new AppError(401, 'AUTH_REQUIRED', 'Authentication required'));
+      return next(new AppError(401, 'AUTH_REQUIRED', 'Se requiere autenticación'));
     }
 
     const claims = await tokens.verifyAccessToken(rawToken);

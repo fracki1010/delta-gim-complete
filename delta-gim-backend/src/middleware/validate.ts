@@ -3,6 +3,11 @@ import { z } from 'zod';
 
 import { AppError } from '../errors/app-error.js';
 
+// Validation details are serialized to the client, so zod's built-in issue
+// messages follow the product language. Custom schema messages are translated
+// at their definition site.
+z.config(z.locales.es());
+
 export interface ValidationSchemas {
   body?: z.ZodType;
   query?: z.ZodType;
@@ -30,7 +35,7 @@ function toAppError(scope: keyof ValidationSchemas, error: z.ZodError): AppError
     path: issue.path.join('.'),
     message: issue.message,
   }));
-  return new AppError(400, 'VALIDATION_ERROR', `Invalid request ${scope}`, details);
+  return new AppError(400, 'VALIDATION_ERROR', `Solicitud no válida: ${scope}`, details);
 }
 
 /**

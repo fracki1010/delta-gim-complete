@@ -86,7 +86,7 @@ describe('createGoogleTokenVerifier', () => {
     await expect(verifier.verify('bad-token')).rejects.toMatchObject({
       status: 401,
       code: 'AUTH_INVALID',
-      message: 'Invalid Google identity token',
+      message: 'Token de identidad de Google no válido',
     });
   });
 

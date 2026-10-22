@@ -10,11 +10,11 @@ import { AppError } from '../errors/app-error.js';
  */
 export const requireTenant: RequestHandler = (req, _res, next) => {
   if (!req.context?.authenticated) {
-    return next(new AppError(401, 'AUTH_REQUIRED', 'Authentication required'));
+    return next(new AppError(401, 'AUTH_REQUIRED', 'Se requiere autenticación'));
   }
 
   if (!req.context.tenantId) {
-    return next(new AppError(403, 'TENANT_REQUIRED', 'Tenant context required'));
+    return next(new AppError(403, 'TENANT_REQUIRED', 'Se requiere el contexto del gimnasio'));
   }
 
   return next();

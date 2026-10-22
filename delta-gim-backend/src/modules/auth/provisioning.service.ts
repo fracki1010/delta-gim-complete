@@ -95,7 +95,7 @@ export async function provisionUser(identity: GoogleIdentity): Promise<Provision
 
   if (existing) {
     if (existing.status === 'disabled') {
-      throw new AppError(403, 'ACCOUNT_DISABLED', 'Account is disabled');
+      throw new AppError(403, 'ACCOUNT_DISABLED', 'La cuenta está deshabilitada');
     }
 
     existing.set(profile);

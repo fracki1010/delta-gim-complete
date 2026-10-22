@@ -79,7 +79,7 @@ export function createAuthController(service: AuthService, config: CookieConfig)
       const claims = req.auth;
 
       if (!claims) {
-        throw new AppError(401, 'AUTH_REQUIRED', 'Authentication required');
+        throw new AppError(401, 'AUTH_REQUIRED', 'Se requiere autenticación');
       }
 
       res.status(200).json({ user: toAuthUserFromClaims(claims) });

@@ -25,7 +25,7 @@ export interface IdTokenVerifierClient {
   }): Promise<{ getPayload(): GoogleIdTokenPayload | undefined }>;
 }
 
-const INVALID_TOKEN_MESSAGE = 'Invalid Google identity token';
+const INVALID_TOKEN_MESSAGE = 'Token de identidad de Google no válido';
 
 /** Map verified Google claims to the domain identity, rejecting missing keys. */
 export function mapGooglePayload(payload: GoogleIdTokenPayload | undefined): GoogleIdentity {

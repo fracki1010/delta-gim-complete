@@ -13,7 +13,7 @@ export interface WaitlistController {
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
   const tenantId = req.context?.tenantId;
   if (!tenantId) {
-    throw new AppError(403, 'TENANT_REQUIRED', 'Tenant context required');
+    throw new AppError(403, 'TENANT_REQUIRED', 'Se requiere el contexto del gimnasio');
   }
   return tenantId;
 }
@@ -21,7 +21,7 @@ function tenantOf(req: Parameters<RequestHandler>[0]): string {
 function actorOf(req: Parameters<RequestHandler>[0]): string {
   const actorId = req.context?.actorId;
   if (!actorId) {
-    throw new AppError(401, 'AUTH_REQUIRED', 'Authentication required');
+    throw new AppError(401, 'AUTH_REQUIRED', 'Se requiere autenticación');
   }
   return actorId;
 }

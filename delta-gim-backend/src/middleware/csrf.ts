@@ -47,7 +47,7 @@ export const csrfProtection: RequestHandler = (req, _res, next) => {
 
   const origin = requestOrigin(req);
   if (!origin || origin !== env.CORS_ORIGIN) {
-    return next(new AppError(403, 'CSRF_INVALID', 'Invalid request origin'));
+    return next(new AppError(403, 'CSRF_INVALID', 'Origen de la solicitud no válido'));
   }
 
   if (TOKEN_EXEMPT_PATHS.has(normalizePath(req))) {
@@ -63,7 +63,7 @@ export const csrfProtection: RequestHandler = (req, _res, next) => {
     headerToken !== cookieToken ||
     !verifyCsrfToken(headerToken, env.CSRF_SECRET)
   ) {
-    return next(new AppError(403, 'CSRF_INVALID', 'Missing or invalid CSRF token'));
+    return next(new AppError(403, 'CSRF_INVALID', 'Token CSRF ausente o no válido'));
   }
 
   return next();

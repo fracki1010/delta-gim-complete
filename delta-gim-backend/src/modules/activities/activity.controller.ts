@@ -23,7 +23,7 @@ export interface ActivityController {
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
   const tenantId = req.context?.tenantId;
   if (!tenantId) {
-    throw new AppError(403, 'TENANT_REQUIRED', 'Tenant context required');
+    throw new AppError(403, 'TENANT_REQUIRED', 'Se requiere el contexto del gimnasio');
   }
   return tenantId;
 }

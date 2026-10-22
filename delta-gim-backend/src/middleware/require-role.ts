@@ -21,7 +21,7 @@ export function requireRole(...required: Role[]): RequestHandler {
     const context = req.context;
 
     if (!context?.authenticated) {
-      return next(new AppError(401, 'AUTH_REQUIRED', 'Authentication required'));
+      return next(new AppError(401, 'AUTH_REQUIRED', 'Se requiere autenticación'));
     }
 
     if (context.roles.includes('super_admin')) {
@@ -31,7 +31,7 @@ export function requireRole(...required: Role[]): RequestHandler {
     const allowed = required.length > 0 && required.some((role) => context.roles.includes(role));
 
     if (!allowed) {
-      return next(new AppError(403, 'FORBIDDEN', 'Insufficient permissions'));
+      return next(new AppError(403, 'FORBIDDEN', 'Permisos insuficientes'));
     }
 
     return next();

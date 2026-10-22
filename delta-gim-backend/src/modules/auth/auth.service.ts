@@ -75,13 +75,13 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
     user: HydratedDocument<User> | null,
   ): Promise<HydratedDocument<User>> {
     if (!user) {
-      throw new AppError(401, 'REFRESH_INVALID', 'Invalid refresh token');
+      throw new AppError(401, 'REFRESH_INVALID', 'Token de actualización no válido');
     }
     if (user.status === 'pending') {
-      throw new AppError(403, 'ACCOUNT_PENDING', 'Account approval is pending');
+      throw new AppError(403, 'ACCOUNT_PENDING', 'La cuenta está pendiente de aprobación');
     }
     if (user.status === 'disabled') {
-      throw new AppError(403, 'ACCOUNT_DISABLED', 'Account is disabled');
+      throw new AppError(403, 'ACCOUNT_DISABLED', 'La cuenta está deshabilitada');
     }
     return user;
   }
@@ -92,7 +92,7 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
       const { user, status } = await provisionUser(identity);
 
       if (status === 'pending') {
-        throw new AppError(403, 'ACCOUNT_PENDING', 'Account approval is pending');
+        throw new AppError(403, 'ACCOUNT_PENDING', 'La cuenta está pendiente de aprobación');
       }
 
       return issueSession(user, randomUUID(), userAgent);
@@ -100,7 +100,7 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
 
     async refresh(rawRefreshToken, userAgent) {
       if (!rawRefreshToken) {
-        throw new AppError(401, 'REFRESH_INVALID', 'Invalid refresh token');
+        throw new AppError(401, 'REFRESH_INVALID', 'Token de actualización no válido');
       }
 
       const claims = await tokens.verifyRefreshToken(rawRefreshToken);
@@ -122,14 +122,18 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
             { familyId: reused.familyId, revokedAt: null },
             { $set: { revokedAt: new Date(), revokedReason: 'reuse' } },
           );
-          throw new AppError(401, 'REFRESH_REUSED', 'Refresh token reuse detected');
+          throw new AppError(
+            401,
+            'REFRESH_REUSED',
+            'Se detectó la reutilización de un token de actualización',
+          );
         }
 
-        throw new AppError(401, 'REFRESH_INVALID', 'Invalid refresh token');
+        throw new AppError(401, 'REFRESH_INVALID', 'Token de actualización no válido');
       }
 
       if (String(rotated.userId) !== claims.sub) {
-        throw new AppError(401, 'REFRESH_INVALID', 'Invalid refresh token');
+        throw new AppError(401, 'REFRESH_INVALID', 'Token de actualización no válido');
       }
 
       const user = await assertActive(await UserModel.findById(rotated.userId));

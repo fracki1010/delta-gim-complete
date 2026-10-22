@@ -143,9 +143,9 @@ function expirationFromNow(ttlMs: number): number {
 function mapVerificationError(error: unknown, invalidCode: string, expiredCode: string): AppError {
   if (error instanceof AppError) return error;
   if (error instanceof joseErrors.JWTExpired) {
-    return new AppError(401, expiredCode, 'Token expired');
+    return new AppError(401, expiredCode, 'Token expirado');
   }
-  return new AppError(401, invalidCode, 'Invalid token');
+  return new AppError(401, invalidCode, 'Token no válido');
 }
 
 /**
@@ -183,7 +183,7 @@ export function createTokenService(config: TokenServiceConfig): TokenService {
 
     const parsed = schema.safeParse(payload);
     if (!parsed.success) {
-      throw new AppError(401, invalidCode, 'Malformed token claims');
+      throw new AppError(401, invalidCode, 'Datos del token no válidos');
     }
 
     return parsed.data;

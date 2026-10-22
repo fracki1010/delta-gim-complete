@@ -20,6 +20,13 @@ export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
     allow: ['reception', 'admin'],
   },
   {
+    path: '/staff/passes',
+    label: 'Pases',
+    subtitle: 'Créditos y pases de los socios',
+    icon: 'confirmation_number',
+    allow: ['reception', 'admin'],
+  },
+  {
     path: '/staff/schedule',
     label: 'Horario',
     subtitle: 'Programación semanal',

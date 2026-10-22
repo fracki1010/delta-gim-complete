@@ -91,7 +91,7 @@ describe('staff shell', () => {
     expect(await screen.findByRole('heading', { name: 'Actividades' })).toBeInTheDocument();
 
     const navigation = await screen.findByRole('navigation', { name: 'Destinos del personal' });
-    for (const label of ['Recepción', 'Horario', 'Actividades', 'Equipo']) {
+    for (const label of ['Recepción', 'Pases', 'Horario', 'Actividades', 'Equipo']) {
       expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
     }
     expect(within(navigation).queryByRole('link', { name: 'Mis sesiones' })).toBeNull();
@@ -109,6 +109,7 @@ describe('staff shell', () => {
     expect(within(navigation).queryByRole('link', { name: 'Actividades' })).toBeNull();
     expect(within(navigation).queryByRole('link', { name: 'Equipo' })).toBeNull();
     expect(within(navigation).queryByRole('link', { name: 'Recepción' })).toBeNull();
+    expect(within(navigation).queryByRole('link', { name: 'Pases' })).toBeNull();
 
     const sessionCall = fetchMock.mock.calls.find(([input]) =>
       String(input).includes('/sessions?'),
@@ -122,8 +123,9 @@ describe('staff shell', () => {
     expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument();
 
     const navigation = await screen.findByRole('navigation', { name: 'Destinos del personal' });
-    expect(within(navigation).getAllByRole('link')).toHaveLength(1);
+    expect(within(navigation).getAllByRole('link')).toHaveLength(2);
     expect(within(navigation).getByRole('link', { name: 'Recepción' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Pases' })).toBeInTheDocument();
   });
 
   it('redirects a coach away from the admin catalog', async () => {

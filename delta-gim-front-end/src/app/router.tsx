@@ -45,6 +45,9 @@ const ActivitiesPage = lazy(() =>
 const DeskPage = lazy(() =>
   import('../features/staff/pages/DeskPage').then((module) => ({ default: module.DeskPage })),
 );
+const PassesPage = lazy(() =>
+  import('../features/staff/pages/PassesPage').then((module) => ({ default: module.PassesPage })),
+);
 const SchedulePage = lazy(() =>
   import('../features/staff/pages/SchedulePage').then((module) => ({
     default: module.SchedulePage,
@@ -187,6 +190,14 @@ export const routes: RouteObject[] = [
             element: (
               <StaffRoute allow={['reception', 'admin']}>
                 <DeskPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'passes',
+            element: (
+              <StaffRoute allow={['reception', 'admin']}>
+                <PassesPage />
               </StaffRoute>
             ),
           },

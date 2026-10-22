@@ -119,6 +119,9 @@
 | `npm test` (backend, S2a) | 20 files / 199 tests pass |
 | `npm test` (frontend, S3) | 21 files / 125 tests pass |
 | `npm run build` (frontend, S3) | Pass; bundle check passes, largest chunk `vendor-mui` 320.58 kB raw |
+| `npm run format:check` (after remediation) | Pass — all matched files use Prettier |
+| `npm test` (frontend, after remediation) | 21 files / 132 tests pass |
+| `npm test` (backend, after remediation) | 20 files / 199 tests pass |
 
 ## Deviations from Design
 
@@ -163,6 +166,46 @@
 | `9578b38` | `feat(staff-schedule): add weekly schedule and recurrence management` |
 | `dc5864f` | `feat(staff-team): add invitation and staff directory management` |
 
+## Verify Remediation (2026-10-21)
+
+Targeted fix batch after `verify-report.md` returned FAIL. Scope covered only the
+CRITICAL items and the formatting gate; no S3 extras, no role-change endpoints,
+no backend changes.
+
+### Non-compliant behavior fixed
+
+- `SchedulePage` now derives `coachId` from the authenticated user when the actor
+  is not an admin (`canManage ? null : user?.id`) and passes it to `useAgenda`.
+  Admins and `super_admin` keep the tenant-wide week; a coach who lands on
+  `/staff/schedule` requests only their own sessions. The query is disabled while
+  a non-admin actor has no id.
+- `tests/staff-shell.test.tsx` asserts the agenda request carries
+  `coachId=user-coach` for a coach landing on `/staff`, so the filter is part of
+  the runtime contract rather than only a heading check.
+
+### Missing scenario tests added (7)
+
+| Scenario | Test |
+|---|---|
+| Coach empty agenda is explicit | `coach-console.test.tsx > shows an explicit empty state when the coach has no sessions` |
+| Coach marks `no_show` | `coach-console.test.tsx > marks a member as no-show and confirms the change` |
+| Reception lookup no match | `reception-console.test.tsx > shows an empty state when no member matches the search` |
+| Reception lookup failure | `reception-console.test.tsx > shows a retryable error when the member lookup fails` |
+| Reception marks `no_show` | `reception-console.test.tsx > marks a member as no-show at the desk` |
+| Coach is redirected from the desk | `staff-shell.test.tsx > redirects a coach away from the desk route` |
+| Dual-role user keeps both areas | `staff-shell.test.tsx > lets a dual member-and-coach user keep both areas` |
+
+All tests render the real router tree, interact through Testing Library, and
+assert the resulting DOM or request payload (no vacuous assertions). The lookup
+failure test also clicks `Retry` and asserts a second search request.
+
+### Formatting
+
+`npm run format` updated the 8 files flagged by the verify report (users router,
+three backend tests, sessions hooks, `SchedulePage`, `TeamPage`,
+`admin-schedule.test.tsx`). `npm run format:check` is green.
+
 ## Remaining Tasks
 
-- None — all slices complete; ready for `sdd-verify`.
+- None — all slices and the verify CRITICAL remediation are complete; ready for
+  `sdd-verify`.

@@ -1,0 +1,40 @@
+# Isolated production stack for delta-gim on the shared server.
+# Project name `delta-gim` isolates containers/volumes/networks from every other
+# compose project on the host. Only port 3005 is published.
+name: delta-gim
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: delta-gim-backend/Dockerfile
+    env_file:
+      - .env
+    restart: unless-stopped
+    expose:
+      - "4000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    ports:
+      - "3005:80"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped

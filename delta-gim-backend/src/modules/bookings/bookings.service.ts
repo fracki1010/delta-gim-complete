@@ -285,6 +285,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         await promoteNextWaiter({
           tenantId: tenant,
           sessionId: booking.sessionId,
+          passService,
           now,
           notification: notificationPort,
         });

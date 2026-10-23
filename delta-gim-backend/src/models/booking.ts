@@ -27,7 +27,7 @@ export interface Booking {
   cancelledAt?: Date;
   cancelledBy?: BookingCancelledBy;
   attendedAt?: Date;
-  /** Pass the booking consumed; `null` for capacity-only or promoted rows. */
+  /** Pass the booking consumed; `null` for capacity-only rows. */
   passId?: Types.ObjectId | null;
   /** Set once the consumed credit has been refunded, making refunds idempotent. */
   creditRefundedAt?: Date;

@@ -7,11 +7,13 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 import { createBookingService } from '../../src/modules/bookings/bookings.service.js';
 import { noopNotificationPort } from '../../src/modules/bookings/ports.js';
+import { createPassService } from '../../src/modules/passes/passes.service.js';
 import { promoteNextWaiter } from '../../src/modules/waitlist/promotion.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import {
@@ -20,6 +22,7 @@ import {
   pastDate,
   seedActivity,
   seedBooking,
+  seedPass,
   seedSession,
   seedUser,
   seedWaitlistEntry,
@@ -32,6 +35,7 @@ const app = buildApp({ apiBasePath: '/api' });
 let mongo: MongoMemoryServer;
 let memberA1: TestSession;
 let memberA2: TestSession;
+let memberA3: TestSession;
 let receptionA: TestSession;
 let coachA: TestSession;
 let memberB: TestSession;
@@ -58,6 +62,13 @@ beforeAll(async () => {
     userId: '64b7f0c2f1a2b3c4d5e6f712',
     email: 'member2@tenant-a.test',
     name: 'Member Two',
+    tenantId: TENANT_A,
+    roles: ['member'],
+  });
+  memberA3 = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f713',
+    email: 'member3@tenant-a.test',
+    name: 'Member Three',
     tenantId: TENANT_A,
     roles: ['member'],
   });
@@ -320,7 +331,7 @@ describe('GET /api/sessions/:id/waitlist', () => {
 });
 
 describe('waitlist promotion', () => {
-  it('promotes the earliest waiter exactly once', async () => {
+  it('promotes the earliest waiter exactly once and consumes one credit', async () => {
     const activityId = await seedActivity(TENANT_A);
     const sessionId = await seedSession(TENANT_A, activityId, {
       startAt: futureDate(),
@@ -329,6 +340,7 @@ describe('waitlist promotion', () => {
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
     const entryId = await seedWaitlistEntry(TENANT_A, sessionId, memberA2.actor.userId);
+    const passId = await seedPass(TENANT_A, memberA2.actor.userId, { credits: 3 });
 
     const response = await request(app)
       .delete(`/api/bookings/${bookingId}`)
@@ -342,17 +354,91 @@ describe('waitlist promotion', () => {
       status: 'booked',
     }).lean();
     expect(promoted).not.toBeNull();
+    expect(String(promoted?.passId)).toBe(passId);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(2);
     expect((await WaitlistEntryModel.findById(entryId).lean())?.status).toBe('promoted');
     expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
 
-    // A second pass has no waiting entry and must not duplicate the booking.
+    // A second pass has no waiting entry and must not duplicate or re-charge.
     await promoteNextWaiter({
       tenantId: new Types.ObjectId(TENANT_A),
       sessionId: new Types.ObjectId(sessionId),
+      passService: createPassService(),
       notification: noopNotificationPort,
     });
     expect(await BookingModel.countDocuments({ sessionId, userId: memberA2.actor.userId })).toBe(1);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(2);
     expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+  });
+
+  it('skips a waiter without a usable pass and promotes the next one', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: futureDate(),
+      capacity: 1,
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+    // The earliest waiter cannot pay for the seat.
+    const creditlessEntry = await seedWaitlistEntry(TENANT_A, sessionId, memberA2.actor.userId, {
+      joinedAt: new Date(Date.now() - 60_000),
+    });
+    const nextEntry = await seedWaitlistEntry(TENANT_A, sessionId, memberA3.actor.userId, {
+      joinedAt: new Date(Date.now() - 30_000),
+    });
+    const passId = await seedPass(TENANT_A, memberA3.actor.userId, { credits: 2 });
+
+    const response = await request(app)
+      .delete(`/api/bookings/${bookingId}`)
+      .set(writeHeaders(memberA1));
+
+    expect(response.status).toBe(204);
+    // The credit-less waiter keeps their queue position and is retried later.
+    expect((await WaitlistEntryModel.findById(creditlessEntry).lean())?.status).toBe('waiting');
+    expect((await WaitlistEntryModel.findById(nextEntry).lean())?.status).toBe('promoted');
+    expect(await BookingModel.exists({ sessionId, userId: memberA2.actor.userId })).toBeNull();
+
+    const promoted = await BookingModel.findOne({
+      sessionId,
+      userId: memberA3.actor.userId,
+      status: 'booked',
+    }).lean();
+    expect(promoted).not.toBeNull();
+    expect(String(promoted?.passId)).toBe(passId);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(1);
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+  });
+
+  it('refunds the credit when a promoted booking is cancelled', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: futureDate(),
+      capacity: 1,
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+    await seedWaitlistEntry(TENANT_A, sessionId, memberA2.actor.userId);
+    const passId = await seedPass(TENANT_A, memberA2.actor.userId, { credits: 1 });
+
+    await request(app).delete(`/api/bookings/${bookingId}`).set(writeHeaders(memberA1));
+
+    const promoted = await BookingModel.findOne({
+      sessionId,
+      userId: memberA2.actor.userId,
+      status: 'booked',
+    }).lean();
+    expect(promoted).not.toBeNull();
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(0);
+
+    const cancelled = await request(app)
+      .delete(`/api/bookings/${String(promoted?._id)}`)
+      .set(writeHeaders(memberA2));
+
+    expect(cancelled.status).toBe(204);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(1);
+    expect((await BookingModel.findById(promoted?._id).lean())?.creditRefundedAt).toBeInstanceOf(
+      Date,
+    );
   });
 
   it('expires a non-bookable waiter and promotes the next one', async () => {
@@ -371,6 +457,7 @@ describe('waitlist promotion', () => {
     const nextEntry = await seedWaitlistEntry(TENANT_A, sessionId, coachA.actor.userId, {
       joinedAt: new Date(Date.now() - 60_000),
     });
+    await seedPass(TENANT_A, coachA.actor.userId, { credits: 1 });
 
     const response = await request(app)
       .delete(`/api/bookings/${bookingId}`)
@@ -398,6 +485,7 @@ describe('waitlist promotion', () => {
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
     const entryId = await seedWaitlistEntry(TENANT_A, sessionId, memberA2.actor.userId);
+    await seedPass(TENANT_A, memberA2.actor.userId, { credits: 1 });
 
     const service = createBookingService({
       notificationPort: {

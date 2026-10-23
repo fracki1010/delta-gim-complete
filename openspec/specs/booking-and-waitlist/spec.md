@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Capacity-safe member bookings and a FIFO waitlist: atomic no-oversell reservation, self-service cancellation, roster and attendance, and automatic promotion of the earliest waiter. Passes and payments are explicitly out of scope.
+Capacity-safe member bookings and a FIFO waitlist: atomic no-oversell reservation, pass-credit charging, self-service cancellation with credit refund, roster and attendance, and automatic promotion of the earliest waiter. In-app payments remain out of scope (passes are granted at reception). See `passes-and-credits` for the credit ledger.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ The backend SHALL persist bookings with `tenantId`, `sessionId`, `userId`, `stat
 
 ### Requirement: Atomic Capacity Reservation
 
-Booking creation MUST reserve capacity with a single-document atomic conditional update that increments `bookedCount` only when the session is `scheduled`, `startAt > now`, and `bookedCount < capacity`. The system MUST NOT oversell. Any downstream failure MUST release the reservation with a compensating decrement. Bookings MUST be capacity-based only; `EntitlementPort` defaults to a no-op and no pass or credit is read or consumed.
+Booking creation MUST reserve capacity with a single-document atomic conditional update that increments `bookedCount` only when the session is `scheduled`, `startAt > now`, and `bookedCount < capacity`. The system MUST NOT oversell. Booking creation MUST also consume exactly one credit from the member's active pass (not expired, `remaining > 0`) using a single-document atomic conditional update, and MUST reject with `409 NO_ACTIVE_PASS` when none is usable. Any downstream failure (seat reservation or booking persistence) MUST compensate both the seat and the consumed credit. Cancellation SHALL refund the consumed credit exactly once.
 
 #### Scenario: Twenty concurrent requests on five seats
 
@@ -67,7 +67,7 @@ A booking MUST be rejected with `409 ALREADY_BOOKED` when an active booking exis
 
 ### Requirement: Member Cancellation and FIFO Promotion
 
-Cancelling MUST be allowed for the owning member while the session has not started, and for `reception` or `admin` on anyone's behalf, returning `204`. Cancellation SHALL flip the booking to `cancelled`, decrement `bookedCount` only when it is above zero, and then promote waiters. Promotion MUST atomically claim the earliest `waiting` entry ordered by `joinedAt` then `_id`, mark it `promoted`, reserve capacity with the same atomic guard, and create or reactivate that member's booking, so two concurrent cancellations MUST NOT promote the same waiter or oversell. A candidate that cannot be booked MUST be marked `expired` and the next waiter considered, bounded to 10 attempts. Promotion notification MUST go through a no-op `NotificationPort` whose failure MUST NOT roll back the promotion.
+Cancelling MUST be allowed for the owning member while the session has not started, and for `reception` or `admin` on anyone's behalf, returning `204`. Cancellation SHALL flip the booking to `cancelled`, decrement `bookedCount` only when it is above zero, refund the consumed pass credit, and then promote waiters. Promotion MUST atomically claim the earliest `waiting` entry ordered by `joinedAt` then `_id`, mark it `promoted`, reserve capacity with the same atomic guard, and create or reactivate that member's booking, so two concurrent cancellations MUST NOT promote the same waiter or oversell. Promotion MUST consume one pass credit exactly like a direct booking. A candidate without a usable active pass MUST remain `waiting` (keeping their FIFO position) and be skipped for the current promotion pass; any other non-bookable candidate (e.g. already holds a booking) MUST be marked `expired`. The next eligible waiter is considered, bounded to 10 attempts. Promotion notification MUST go through a no-op `NotificationPort` whose failure MUST NOT roll back the promotion.
 
 #### Scenario: Earliest waiter is promoted once
 
@@ -83,6 +83,13 @@ Cancelling MUST be allowed for the owning member while the session has not start
 - WHEN promotion runs
 - THEN that entry SHALL be `expired`
 - AND the next waiting entry SHALL be promoted
+
+#### Scenario: Waiter without credits is skipped
+
+- GIVEN the earliest waiter has no usable pass credit
+- WHEN promotion runs
+- THEN that entry SHALL remain `waiting` with its FIFO position
+- AND the next waiter with a usable credit SHALL be promoted
 
 #### Scenario: Notification failure does not fail cancellation
 
@@ -148,7 +155,7 @@ A member MAY join the waitlist only when the session is `scheduled`, has not sta
 
 ### Requirement: Session Cancellation Cascade
 
-Cancelling a session MUST set every `booked` booking to `cancelled` with `cancelledBy: "session_cancelled"`, mark all `waiting` entries `expired`, and set `bookedCount` to `0`. No refund or compensation SHALL occur, because passes are out of scope. Bookings created concurrently with the cancellation MUST be detected by a post-insert status re-check and cancelled.
+Cancelling a session MUST set every `booked` booking to `cancelled` with `cancelledBy: "session_cancelled"`, mark all `waiting` entries `expired`, set `bookedCount` to `0`, and refund each cancelled booking's consumed pass credit exactly once. Bookings created concurrently with the cancellation MUST be detected by a post-insert status re-check and cancelled.
 
 #### Scenario: Cascade clears the session
 

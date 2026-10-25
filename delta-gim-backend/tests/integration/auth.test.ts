@@ -138,12 +138,7 @@ async function loginSession(credential: string): Promise<SessionCookies> {
   return readSession(response);
 }
 
-function createInvitation(
-  session: SessionCookies,
-  email: string,
-  role = 'coach',
-  name?: string,
-) {
+function createInvitation(session: SessionCookies, email: string, role = 'coach', name?: string) {
   return request(app)
     .post('/invitations')
     .set('Origin', ORIGIN)
@@ -368,12 +363,7 @@ describe('invitation personalization', () => {
   it('rejects a name longer than the allowed maximum', async () => {
     const admin = await loginSession('admin-token');
 
-    const response = await createInvitation(
-      admin,
-      'coach@example.com',
-      'coach',
-      'x'.repeat(81),
-    );
+    const response = await createInvitation(admin, 'coach@example.com', 'coach', 'x'.repeat(81));
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');

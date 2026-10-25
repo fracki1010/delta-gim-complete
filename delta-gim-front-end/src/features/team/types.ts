@@ -14,6 +14,8 @@ export type InvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
 export interface Invitation {
   id: string;
   email: string;
+  /** Optional invitee name used to personalize the invitation card. */
+  name?: string;
   tenantId: string;
   role: Role;
   status: InvitationStatus;
@@ -23,6 +25,8 @@ export interface Invitation {
 /** Body accepted by `POST /invitations`. */
 export interface CreateInvitationInput {
   email: string;
+  /** Optional invitee name; trimmed server-side and capped at 80 chars. */
+  name?: string;
   role: InvitableRole;
   expiresInDays?: number;
 }

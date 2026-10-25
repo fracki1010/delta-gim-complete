@@ -71,6 +71,30 @@ describe('with an empty base path', () => {
   });
 });
 
+describe('CSRF exemption under a prefix', () => {
+  it('lets /api/auth/google through without a CSRF token', async () => {
+    const response = await request(buildApp({ apiBasePath: '/api' }))
+      .post('/api/auth/google')
+      .set('origin', 'http://localhost:5173')
+      .send({ credential: 'not-a-real-google-token' });
+
+    // The Google verifier rejects the fake credential; the point is that CSRF
+    // must not short-circuit the request before it reaches the auth handler.
+    expect(response.body.error?.code).not.toBe('CSRF_INVALID');
+    expect(response.status).not.toBe(403);
+  });
+
+  it('still requires the CSRF token for a prefixed state-changing route', async () => {
+    const response = await request(buildApp({ apiBasePath: '/api' }))
+      .post('/api/activities')
+      .set('origin', 'http://localhost:5173')
+      .send({});
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('CSRF_INVALID');
+  });
+});
+
 describe('readiness when the database is down', () => {
   it('returns 503 instead of 200', async () => {
     await disconnect();

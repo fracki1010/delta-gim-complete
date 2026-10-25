@@ -23,10 +23,12 @@ function renderAt(path: string) {
 }
 
 describe('app shell', () => {
-  it('renders the public landing route inside the root layout', async () => {
+  it('redirects the root to the login screen for guests', async () => {
     renderAt('/');
 
-    expect(await screen.findByRole('heading', { name: 'delta-gim' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
+    ).toBeInTheDocument();
   });
 
   it('does not render the staff area for an unauthorized session', () => {

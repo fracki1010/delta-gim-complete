@@ -8,7 +8,7 @@ import type { GoogleTokenVerifier } from './auth/google-token-verifier.js';
 import { createTokenService, parseDuration } from './auth/tokens.js';
 import { env } from './config/env.js';
 import { createAuthenticate } from './middleware/authenticate.js';
-import { csrfProtection } from './middleware/csrf.js';
+import { createCsrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFound } from './middleware/not-found.js';
 import { requestContext } from './middleware/request-context.js';
@@ -98,9 +98,10 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   app.use(cookieParser());
   app.use(express.json());
   app.use(requestContext);
-  app.use(csrfProtection);
 
   const apiBase = options.apiBasePath ?? env.API_BASE_PATH;
+  app.use(createCsrfProtection(apiBase));
+
   const api = Router();
   api.use('/auth', createAuthRouter(authController, authenticate));
   api.use('/activities', createActivityRouter(activityController, authenticate));

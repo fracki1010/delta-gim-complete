@@ -99,7 +99,7 @@ export const routes: RouteObject[] = [
         children: [
           {
             index: true,
-            element: <PlaceholderPage title="delta-gim" description="Página pública de inicio." />,
+            element: <Navigate to="/login" replace />,
           },
           {
             path: 'login',

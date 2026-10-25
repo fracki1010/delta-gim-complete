@@ -138,13 +138,18 @@ async function loginSession(credential: string): Promise<SessionCookies> {
   return readSession(response);
 }
 
-function createInvitation(session: SessionCookies, email: string, role = 'coach') {
+function createInvitation(
+  session: SessionCookies,
+  email: string,
+  role = 'coach',
+  name?: string,
+) {
   return request(app)
     .post('/invitations')
     .set('Origin', ORIGIN)
     .set('X-CSRF-Token', session.csrf)
     .set('Cookie', cookieHeader(session))
-    .send({ email, role });
+    .send({ email, role, ...(name ? { name } : {}) });
 }
 
 function refreshRequest(session: SessionCookies, rawRefreshToken: string) {
@@ -329,6 +334,50 @@ describe('token-derived identity and RBAC', () => {
       email: 'coach@example.com',
       tenantId: TENANT_A,
     });
+  });
+});
+
+describe('invitation personalization', () => {
+  it('persists and returns the optional invitee name', async () => {
+    const admin = await loginSession('admin-token');
+
+    const response = await createInvitation(admin, 'coach@example.com', 'coach', '  Ana Gómez  ');
+
+    expect(response.status).toBe(201);
+    expect(response.body.invitation).toMatchObject({
+      email: 'coach@example.com',
+      name: 'Ana Gómez',
+      role: 'coach',
+      status: 'pending',
+    });
+
+    const stored = await InvitationModel.findOne({ email: 'coach@example.com' }).lean();
+    expect(stored?.name).toBe('Ana Gómez');
+  });
+
+  it('creates an invitation without a name', async () => {
+    const admin = await loginSession('admin-token');
+
+    const response = await createInvitation(admin, 'coach@example.com', 'coach');
+
+    expect(response.status).toBe(201);
+    expect(response.body.invitation.email).toBe('coach@example.com');
+    expect(response.body.invitation.name).toBeUndefined();
+  });
+
+  it('rejects a name longer than the allowed maximum', async () => {
+    const admin = await loginSession('admin-token');
+
+    const response = await createInvitation(
+      admin,
+      'coach@example.com',
+      'coach',
+      'x'.repeat(81),
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(await InvitationModel.countDocuments({ email: 'coach@example.com' })).toBe(0);
   });
 });
 

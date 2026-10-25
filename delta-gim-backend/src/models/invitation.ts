@@ -16,6 +16,8 @@ export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
  */
 export interface Invitation {
   email: string;
+  /** Optional display name used to personalize the invitation card. */
+  name?: string;
   tenantId: Types.ObjectId;
   role: Role;
   invitedBy?: Types.ObjectId | null;
@@ -26,6 +28,7 @@ export interface Invitation {
 const invitationSchema = new Schema<Invitation>(
   {
     email: { type: String, required: true, lowercase: true, trim: true },
+    name: { type: String, trim: true, maxlength: 80 },
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
     role: { type: String, enum: [...ROLES], required: true },
     invitedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

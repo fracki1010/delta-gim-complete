@@ -56,6 +56,7 @@ export function createInvitationService(): InvitationService {
       try {
         const invitation = await InvitationModel.create({
           email: input.email,
+          ...(input.name ? { name: input.name } : {}),
           tenantId: tenant,
           role: input.role,
           ...(actorId ? { invitedBy: new Types.ObjectId(actorId) } : {}),

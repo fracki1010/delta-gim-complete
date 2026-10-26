@@ -1,9 +1,14 @@
 import { apiFetch } from '../../lib/api-client';
-import type { UserListFilters, UserSummary } from './types';
+import type { UpdateUserInput, UserListFilters, UserSummary } from './types';
 
 /** The backend wraps the directory page in `{ users }`. */
 interface UsersEnvelope {
   users: UserSummary[];
+}
+
+/** The backend wraps a single user in `{ user }`. */
+interface UserEnvelope {
+  user: UserSummary;
 }
 
 /** Search tenant members by name or email; the tenant comes from the session. */
@@ -26,4 +31,13 @@ export async function listUsers(filters: UserListFilters = {}): Promise<UserSumm
   const query = params.toString();
   const { users } = await apiFetch<UsersEnvelope>(`/users${query ? `?${query}` : ''}`);
   return users;
+}
+
+/** Replace the target user's roles and/or lifecycle status. */
+export async function updateUser(id: string, input: UpdateUserInput): Promise<UserSummary> {
+  const { user } = await apiFetch<UserEnvelope>(`/users/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return user;
 }

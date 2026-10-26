@@ -8,6 +8,11 @@ export const INVITABLE_ROLES = ['member', 'reception', 'coach', 'admin'] as cons
 
 export type InvitableRole = (typeof INVITABLE_ROLES)[number];
 
+/** Narrow a persisted role to one an admin may grant from the directory. */
+export function isInvitableRole(role: Role): role is InvitableRole {
+  return (INVITABLE_ROLES as readonly Role[]).includes(role);
+}
+
 export type InvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
 
 /** Tenant-scoped pre-approval returned by `GET /invitations`. */

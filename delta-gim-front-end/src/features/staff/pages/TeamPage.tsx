@@ -7,11 +7,17 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
-import { roleLabel } from '../../auth/roles';
-import { useUsers } from '../../users/hooks';
-import type { UserSummary } from '../../users/types';
+import { useAuth } from '../../auth/hooks';
+import { isSuperAdmin, roleLabel } from '../../auth/roles';
+import { useUpdateUser, useUsers } from '../../users/hooks';
+import type { EditableUserStatus, UserSummary } from '../../users/types';
 import { useCreateInvitation, useInvitations, useRevokeInvitation } from '../../team/hooks';
-import { INVITABLE_ROLES, type InvitableRole, type Invitation } from '../../team/types';
+import {
+  INVITABLE_ROLES,
+  isInvitableRole,
+  type InvitableRole,
+  type Invitation,
+} from '../../team/types';
 import { InvitationCardDialog } from '../../team/components/InvitationCardDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
@@ -63,6 +69,7 @@ function staffTone(status: UserSummary['status']): 'success' | 'warning' | 'erro
 
 /** Admin team surface: invitations and the current staff directory. */
 export function TeamPage() {
+  const { user: actor } = useAuth();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -72,12 +79,18 @@ export function TeamPage() {
   const [cardInvitation, setCardInvitation] = useState<Invitation | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<Invitation | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [editUser, setEditUser] = useState<UserSummary | null>(null);
+  const [editRoles, setEditRoles] = useState<InvitableRole[]>([]);
+  const [editStatus, setEditStatus] = useState<EditableUserStatus>('active');
+  const [editError, setEditError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const invitationsQuery = useInvitations();
   const usersQuery = useUsers({ limit: 50 });
   const createMutation = useCreateInvitation();
   const revokeMutation = useRevokeInvitation();
+  const updateMutation = useUpdateUser();
+  const currentUserId = actor?.id ?? null;
 
   const invitations = invitationsQuery.data ?? [];
   const staff = (usersQuery.data ?? []).filter((user) =>
@@ -148,6 +161,34 @@ export function TeamPage() {
     }
   };
 
+  const openEdit = (user: UserSummary) => {
+    setEditUser(user);
+    setEditRoles(user.roles.filter(isInvitableRole));
+    setEditStatus(user.status === 'disabled' ? 'disabled' : 'active');
+    setEditError(null);
+  };
+
+  const submitEdit = async () => {
+    if (!editUser) return;
+
+    if (editRoles.length === 0) {
+      setEditError('Selecciona al menos un rol.');
+      return;
+    }
+
+    setEditError(null);
+    try {
+      await updateMutation.mutateAsync({
+        id: editUser.id,
+        input: { roles: editRoles, status: editStatus },
+      });
+      setEditUser(null);
+      setToast({ message: 'Usuario actualizado.', severity: 'success' });
+    } catch (error) {
+      setEditError(messageOf(error, 'No se pudo actualizar el usuario.'));
+    }
+  };
+
   const invitationColumns: readonly DataTableColumn<Invitation>[] = [
     { id: 'email', header: 'Correo', render: (invitation) => invitation.email },
     { id: 'role', header: 'Rol', render: (invitation) => roleLabel(invitation.role) },
@@ -213,6 +254,32 @@ export function TeamPage() {
       render: (user) => (
         <StatusChip label={USER_STATUS_LABELS[user.status]} tone={staffTone(user.status)} />
       ),
+    },
+    {
+      id: 'actions',
+      header: 'Acciones',
+      align: 'right',
+      render: (user) => {
+        if (isSuperAdmin(user.roles)) {
+          return (
+            <Typography variant="caption" color="text.secondary">
+              No se puede editar a un superadministrador
+            </Typography>
+          );
+        }
+        if (user.id === currentUserId) {
+          return (
+            <Typography variant="caption" color="text.secondary">
+              No puedes editar tu propia cuenta
+            </Typography>
+          );
+        }
+        return (
+          <Button size="small" onClick={() => openEdit(user)}>
+            Editar
+          </Button>
+        );
+      },
     },
   ];
 
@@ -311,6 +378,48 @@ export function TeamPage() {
                 {roleLabel(candidate)}
               </MenuItem>
             ))}
+          </TextField>
+        </Stack>
+      </FormDialog>
+
+      <FormDialog
+        open={editUser !== null}
+        title={editUser ? `Editar a ${editUser.name}` : 'Editar usuario'}
+        submitLabel="Guardar cambios"
+        isSubmitting={updateMutation.isPending}
+        error={editError}
+        onClose={() => setEditUser(null)}
+        onSubmit={() => void submitEdit()}
+      >
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <TextField
+            select
+            slotProps={{ select: { multiple: true } }}
+            label="Roles"
+            value={editRoles}
+            onChange={(event) => {
+              const value = event.target.value;
+              setEditRoles((Array.isArray(value) ? value : [value]) as InvitableRole[]);
+            }}
+            helperText="No se puede asignar el rol de superadministrador."
+            fullWidth
+          >
+            {INVITABLE_ROLES.map((candidate) => (
+              <MenuItem key={candidate} value={candidate}>
+                {roleLabel(candidate)}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Estado"
+            value={editStatus}
+            onChange={(event) => setEditStatus(event.target.value as EditableUserStatus)}
+            helperText="Las cuentas deshabilitadas no pueden iniciar sesión."
+            fullWidth
+          >
+            <MenuItem value="active">Activo</MenuItem>
+            <MenuItem value="disabled">Deshabilitado</MenuItem>
           </TextField>
         </Stack>
       </FormDialog>

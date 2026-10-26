@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { GoogleLogin } from '@react-oauth/google';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
-import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { alpha, keyframes, useTheme } from '@mui/material/styles';
 import { useAuth } from '../hooks';
 import { homePathForRoles } from '../roles';
 import { ApiError } from '../../../lib/api-client';
@@ -14,6 +14,30 @@ import { ApiError } from '../../../lib/api-client';
 interface LoginLocationState {
   from?: string;
 }
+
+/** Google Identity Services accepts a button width between 200 and 400 px. */
+const MIN_GOOGLE_WIDTH = 200;
+const MAX_GOOGLE_WIDTH = 400;
+
+const riseIn = keyframes`
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+`;
+
+const fadeIn = keyframes`
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+`;
 
 function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -31,19 +55,93 @@ function loginErrorMessage(error: unknown): string {
   return 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
 }
 
+/** The small solid delta used as the brand mark and the dock handle. */
+function DeltaMark({ size = 20, tone = 'primary' }: { size?: number; tone?: 'primary' | 'muted' }) {
+  return (
+    <Box
+      aria-hidden="true"
+      sx={{
+        width: size,
+        height: size,
+        flexShrink: 0,
+        color: tone === 'primary' ? 'primary.main' : 'text.secondary',
+      }}
+    >
+      <svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false">
+        <path d="M50 6 94 90H6Z" fill="currentColor" />
+      </svg>
+    </Box>
+  );
+}
+
+/** The signature element: a huge, quiet delta bleeding off the hero corner. */
+function DeltaOutline({ color }: { readonly color: string }) {
+  return (
+    <Box
+      aria-hidden="true"
+      sx={{
+        position: 'absolute',
+        top: { xs: '-4%', md: '-16%' },
+        right: { xs: '-22%', md: '-9%' },
+        width: { xs: '82vw', md: '46vw' },
+        maxWidth: { xs: 460, md: 660 },
+        color,
+        opacity: { xs: 0.18, md: 0.14 },
+        pointerEvents: 'none',
+        animation: `${fadeIn} 1100ms ease-out both`,
+        '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+      }}
+    >
+      <svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false">
+        <path d="M50 4 96 92H4Z" fill="none" stroke="currentColor" strokeWidth="0.7" />
+      </svg>
+    </Box>
+  );
+}
+
 /**
  * Google Identity Services entry point. The credential is exchanged with the
  * backend for httpOnly session cookies; the redirect target depends on roles.
+ *
+ * Mobile: full-height hero over a bottom dock. Desktop: the same two panes
+ * become a centered split. No card, no second accent hue.
  */
 export function LoginPage() {
+  const theme = useTheme();
+  const { color, font } = theme.tokens;
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [googleWidth, setGoogleWidth] = useState(320);
+  const googleSlotRef = useRef<HTMLDivElement>(null);
 
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
   const from = (location.state as LoginLocationState | null)?.from;
+
+  // The GIS iframe needs a pixel width; keep it inside the dock at any size.
+  useEffect(() => {
+    const slot = googleSlotRef.current;
+    if (!slot) {
+      return;
+    }
+
+    const sync = () => {
+      const measured = Math.floor(slot.getBoundingClientRect().width);
+      if (measured > 0) {
+        setGoogleWidth(Math.min(MAX_GOOGLE_WIDTH, Math.max(MIN_GOOGLE_WIDTH, measured)));
+      }
+    };
+
+    sync();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(sync);
+    observer.observe(slot);
+    return () => observer.disconnect();
+  }, []);
 
   const handleCredential = async (credential: string) => {
     setError(null);
@@ -62,72 +160,278 @@ export function LoginPage() {
   return (
     <Box
       sx={{
-        minHeight: '60vh',
-        display: 'grid',
-        placeItems: 'center',
-        px: 2,
-        py: { xs: 4, md: 6 },
+        position: 'relative',
+        minHeight: '100vh',
+        '@supports (min-height: 100dvh)': { minHeight: '100dvh' },
+        display: 'flex',
+        flexDirection: 'column',
+        bgcolor: color.surfaceWarm,
+        color: 'text.primary',
+        overflowX: 'hidden',
+        overscrollBehavior: 'contain',
+        touchAction: 'manipulation',
       }}
     >
-      <Paper
-        elevation={0}
+      <Box
         sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', md: 'row' },
+          flexGrow: 1,
           width: '100%',
-          maxWidth: 420,
-          p: { xs: 3, md: 4 },
-          border: 1,
-          borderColor: 'divider',
-          bgcolor: 'background.paper',
+          maxWidth: { md: 1120 },
+          mx: 'auto',
         }}
       >
-        <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
-          <Stack spacing={0.5}>
-            <Typography variant="h4" component="h1">
-              Iniciar sesión en DELTA GIM
+        <Box
+          component="section"
+          aria-label="DELTA GIM"
+          sx={{
+            position: 'relative',
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'flex-end',
+            flex: { xs: '1 1 auto', md: '1 1 56%' },
+            minHeight: { xs: '54dvh', md: 'auto' },
+            pl: { xs: 'max(20px, env(safe-area-inset-left))', md: 6 },
+            pr: { xs: 'max(20px, env(safe-area-inset-right))', md: 6 },
+            pt: { xs: 'calc(20px + env(safe-area-inset-top))', md: 6 },
+            pb: { xs: 4, md: 6 },
+          }}
+        >
+          <Box
+            aria-hidden="true"
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background: `radial-gradient(circle at 82% 16%, ${alpha(
+                color.primaryContainer,
+                0.2,
+              )} 0%, transparent 58%)`,
+              animation: `${fadeIn} 1300ms ease-out both`,
+              '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+            }}
+          />
+          <DeltaOutline color={color.primaryContainer} />
+
+          <Stack
+            spacing={1.75}
+            sx={{
+              position: 'relative',
+              zIndex: 1,
+              animation: `${riseIn} 760ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both`,
+              '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <DeltaMark size={18} />
+              <Typography
+                sx={{
+                  fontFamily: font.body,
+                  fontSize: '0.6875rem',
+                  fontWeight: 600,
+                  letterSpacing: '0.22em',
+                  textTransform: 'uppercase',
+                  color: 'text.secondary',
+                }}
+              >
+                Acceso de socios
+              </Typography>
+            </Stack>
+
+            <Typography
+              component="p"
+              sx={{
+                fontFamily: font.headline,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '-0.045em',
+                lineHeight: 0.88,
+                fontSize: {
+                  xs: 'clamp(2.6rem, 13vw, 4rem)',
+                  md: 'clamp(4rem, 5.6vw, 5.5rem)',
+                },
+                m: 0,
+              }}
+            >
+              DELTA GIM
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Usa tu cuenta de Google. El acceso se otorga por invitación.
+
+            <Typography
+              sx={{
+                fontFamily: font.body,
+                fontSize: { xs: '1rem', md: '1.125rem' },
+                letterSpacing: '-0.01em',
+                color: 'text.secondary',
+              }}
+            >
+              Entrená. Reservá. Repetí.
             </Typography>
           </Stack>
+        </Box>
 
-          {error ? (
-            <Alert severity="error" sx={{ width: '100%' }}>
-              {error}
-            </Alert>
-          ) : null}
+        <Box
+          component="section"
+          aria-labelledby="login-heading"
+          sx={{
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            flex: { xs: '0 0 auto', md: '0 0 440px' },
+            bgcolor: color.surfaceWarmRaised,
+            borderTop: { xs: 1, md: 0 },
+            borderLeft: { md: 1 },
+            borderColor: color.outlineWarm,
+            borderTopLeftRadius: { xs: 28, md: 0 },
+            borderTopRightRadius: { xs: 28, md: 0 },
+            pl: { xs: 'max(20px, env(safe-area-inset-left))', md: 5 },
+            pr: { xs: 'max(20px, env(safe-area-inset-right))', md: 5 },
+            pt: 2.5,
+            pb: { xs: 'calc(20px + env(safe-area-inset-bottom))', md: 4 },
+            animation: `${riseIn} 760ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both`,
+            '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+          }}
+        >
+          <Box
+            aria-hidden="true"
+            sx={{ display: 'flex', justifyContent: 'center', opacity: 0.45, mb: 2 }}
+          >
+            <DeltaMark size={18} tone="muted" />
+          </Box>
 
-          {clientId ? (
-            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5 }}>
-              <GoogleLogin
-                onSuccess={(response) => {
-                  if (response.credential) {
-                    void handleCredential(response.credential);
-                  }
+          <Stack
+            spacing={1.5}
+            sx={{
+              width: '100%',
+              maxWidth: 400,
+              mx: 'auto',
+              my: { xs: 0, md: 'auto' },
+            }}
+          >
+            <Box sx={{ mb: 0.5 }}>
+              <Typography
+                id="login-heading"
+                component="h1"
+                sx={{
+                  fontFamily: font.headline,
+                  fontSize: { xs: '1.5rem', md: '1.75rem' },
+                  fontWeight: 600,
+                  letterSpacing: '-0.02em',
+                  lineHeight: 1.1,
+                  m: 0,
                 }}
-                onError={() => setError('El inicio de sesión con Google se canceló o falló.')}
-                theme="filled_black"
-                shape="pill"
-                text="continue_with"
-                width="320"
-              />
-              {isSubmitting ? (
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <CircularProgress size={16} aria-label="Iniciando sesión" />
-                  <Typography variant="caption" color="text.secondary">
-                    Iniciando sesión…
-                  </Typography>
-                </Stack>
-              ) : null}
+              >
+                Iniciar sesión{' '}
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'block',
+                    mt: 0.5,
+                    fontFamily: font.body,
+                    fontWeight: 400,
+                    fontSize: '0.72em',
+                    letterSpacing: '0.02em',
+                    color: 'text.secondary',
+                  }}
+                >
+                  en DELTA GIM
+                </Box>
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25 }}>
+                El acceso es por invitación.
+              </Typography>
             </Box>
-          ) : (
-            <Alert severity="error" sx={{ width: '100%' }}>
-              Error de configuración: `VITE_GOOGLE_CLIENT_ID` no está configurado para esta
-              compilación, por lo que el inicio de sesión con Google está deshabilitado. Vuelve a
-              compilar con el ID de cliente para habilitar el inicio de sesión.
-            </Alert>
-          )}
-        </Stack>
-      </Paper>
+
+            {error ? (
+              <Alert severity="error" sx={{ width: '100%', borderRadius: 2 }}>
+                {error}
+              </Alert>
+            ) : null}
+
+            {clientId ? (
+              <Box
+                ref={googleSlotRef}
+                aria-busy={isSubmitting}
+                sx={{
+                  width: '100%',
+                  minHeight: 48,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: '999px',
+                  transition: 'transform 120ms ease, box-shadow 160ms ease',
+                  pointerEvents: isSubmitting ? 'none' : 'auto',
+                  opacity: isSubmitting ? 0.55 : 1,
+                  '&:active': { transform: 'scale(0.99)' },
+                  '&:focus-within': {
+                    boxShadow: `0 0 0 3px ${alpha(color.primaryContainer, 0.45)}`,
+                  },
+                  '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+                }}
+              >
+                <GoogleLogin
+                  onSuccess={(response) => {
+                    if (response.credential) {
+                      void handleCredential(response.credential);
+                    }
+                  }}
+                  onError={() => setError('El inicio de sesión con Google se canceló o falló.')}
+                  theme="filled_black"
+                  shape="pill"
+                  text="continue_with"
+                  size="large"
+                  width={String(googleWidth)}
+                />
+              </Box>
+            ) : (
+              <Alert severity="error" sx={{ width: '100%', borderRadius: 2 }}>
+                Error de configuración: `VITE_GOOGLE_CLIENT_ID` no está configurado para esta
+                compilación, por lo que el inicio de sesión con Google está deshabilitado. Vuelve a
+                compilar con el ID de cliente para habilitar el inicio de sesión.
+              </Alert>
+            )}
+
+            {isSubmitting ? (
+              <Stack
+                direction="row"
+                spacing={1}
+                role="status"
+                aria-live="polite"
+                sx={{ alignItems: 'center', justifyContent: 'center' }}
+              >
+                <CircularProgress size={16} aria-label="Iniciando sesión" />
+                <Typography variant="caption" color="text.secondary">
+                  Iniciando sesión…
+                </Typography>
+              </Stack>
+            ) : null}
+
+            {clientId ? (
+              <Typography
+                variant="caption"
+                sx={{ px: 1, textAlign: 'center', color: 'text.secondary' }}
+              >
+                Usá tu cuenta de Google para entrar.
+              </Typography>
+            ) : null}
+          </Stack>
+
+          <Box sx={{ width: '100%', maxWidth: 400, mx: 'auto', mt: 2.5 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                display: 'block',
+                textAlign: 'center',
+                color: 'text.secondary',
+                opacity: 0.85,
+              }}
+            >
+              ¿Problemas para entrar? Escribile al equipo del gimnasio.
+            </Typography>
+          </Box>
+        </Box>
+      </Box>
     </Box>
   );
 }

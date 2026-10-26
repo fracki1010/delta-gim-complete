@@ -1,3 +1,4 @@
+import { ThemeProvider } from '@mui/material/styles';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -6,6 +7,7 @@ import { LoginPage } from '../src/features/auth/pages/LoginPage';
 import { AuthContext } from '../src/features/auth/context';
 import type { AuthContextValue, AuthUser } from '../src/features/auth/types';
 import { ApiError } from '../src/lib/api-client';
+import { theme } from '../src/theme/theme';
 
 vi.mock('@react-oauth/google', () => ({
   GoogleLogin: ({ onSuccess }: { onSuccess: (response: { credential?: string }) => void }) => (
@@ -36,18 +38,20 @@ function renderLogin(login: AuthContextValue['login']) {
   );
 
   return render(
-    <AuthContext.Provider
-      value={{
-        user: null,
-        roles: [],
-        isAuthenticated: false,
-        isLoading: false,
-        login,
-        logout: async () => {},
-      }}
-    >
-      <RouterProvider router={router} />
-    </AuthContext.Provider>,
+    <ThemeProvider theme={theme} defaultMode="dark">
+      <AuthContext.Provider
+        value={{
+          user: null,
+          roles: [],
+          isAuthenticated: false,
+          isLoading: false,
+          login,
+          logout: async () => {},
+        }}
+      >
+        <RouterProvider router={router} />
+      </AuthContext.Provider>
+    </ThemeProvider>,
   );
 }
 
@@ -69,6 +73,33 @@ describe('LoginPage', () => {
 
     expect(login).toHaveBeenCalledWith('google-credential');
     expect(await screen.findByText('staff-home')).toBeInTheDocument();
+  });
+
+  it('calls login with the Google credential and routes members home', async () => {
+    const member: AuthUser = {
+      ...admin,
+      id: 'user-2',
+      roles: ['member'],
+    };
+    const login = vi.fn().mockResolvedValue(member);
+    const events = userEvent.setup();
+
+    renderLogin(login);
+    await events.click(screen.getByRole('button', { name: 'continue with google' }));
+
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(login).toHaveBeenCalledWith('google-credential');
+    expect(await screen.findByText('member-home')).toBeInTheDocument();
+  });
+
+  it('renders the brand hero and invitation guidance', () => {
+    renderLogin(vi.fn());
+
+    expect(
+      screen.getByRole('heading', { name: 'Iniciar sesión en DELTA GIM' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Entrená. Reservá. Repetí.')).toBeInTheDocument();
+    expect(screen.getByText('El acceso es por invitación.')).toBeInTheDocument();
   });
 
   it('shows an approval-pending message and stays unauthenticated', async () => {

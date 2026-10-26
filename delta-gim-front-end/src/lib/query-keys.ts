@@ -69,6 +69,11 @@ export const queryKeys = {
   invitations: {
     all: () => [...root, 'invitations'] as const,
   },
+  notifications: {
+    all: () => [...root, 'notifications'] as const,
+    /** The signed-in member's inbox plus unread count. */
+    mine: () => [...root, 'notifications', 'me'] as const,
+  },
   passes: {
     all: () => [...root, 'passes'] as const,
     /** The signed-in member's own passes and balance. */

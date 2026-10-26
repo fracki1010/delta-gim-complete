@@ -9,6 +9,7 @@ import { useTheme } from '@mui/material/styles';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
+import { NotificationBell } from '../features/notifications/components/NotificationBell';
 
 const BOOKING = { path: '/member', label: 'Reservar', icon: 'calendar_month' } as const;
 const MY_CLASSES = {
@@ -60,6 +61,7 @@ export function MemberLayout() {
               {active.label}
             </Typography>
           </Box>
+          <NotificationBell />
           <UserMenu />
         </Toolbar>
       </AppBar>

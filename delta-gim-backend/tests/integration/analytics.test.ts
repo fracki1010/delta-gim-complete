@@ -22,6 +22,7 @@ let mongo: MongoMemoryServer;
 let adminA: TestSession;
 let memberA: TestSession;
 let adminB: TestSession;
+let superAdmin: TestSession;
 
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
@@ -54,6 +55,13 @@ beforeAll(async () => {
     name: 'Admin B',
     tenantId: TENANT_B,
     roles: ['admin'],
+  });
+  superAdmin = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f806',
+    email: 'root@example.test',
+    name: 'Root',
+    tenantId: TENANT_A,
+    roles: ['super_admin'],
   });
 });
 
@@ -384,7 +392,7 @@ describe('GET /api/analytics/overview', () => {
     expect(span).toBe(30 * DAY_MS);
   });
 
-  it('forbids members and allows admins (super_admin passes via RBAC)', async () => {
+  it('forbids members and allows admins', async () => {
     await seedScenario();
 
     const forbidden = await overviewRequest(memberA);
@@ -393,6 +401,14 @@ describe('GET /api/analytics/overview', () => {
     expect(forbidden.status).toBe(403);
     expect(forbidden.body.error.code).toBe('FORBIDDEN');
     expect(allowed.status).toBe(200);
+  });
+
+  it('lets a super_admin through the admin gate', async () => {
+    await seedScenario();
+
+    const response = await overviewRequest(superAdmin);
+
+    expect(response.status).toBe(200);
   });
 
   it('isolates tenants in both directions', async () => {

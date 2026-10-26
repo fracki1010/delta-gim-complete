@@ -13,6 +13,23 @@ body {
   background-color: #111316;
 }
 
+/* Keyboard focus stays visible everywhere, using the theme accent. */
+:focus-visible {
+  outline: 2px solid var(--mui-palette-primary-main, #ff6b00);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Material Symbols Outlined ligature baseline. */
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined', sans-serif;

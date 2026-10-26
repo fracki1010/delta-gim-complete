@@ -54,6 +54,13 @@ export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
     icon: 'groups',
     allow: ['admin'],
   },
+  {
+    path: '/staff/analytics',
+    label: 'Analítica',
+    subtitle: 'Métricas del gimnasio',
+    icon: 'insights',
+    allow: ['admin'],
+  },
 ];
 
 /** Destinations the actor may see in the drawer. */

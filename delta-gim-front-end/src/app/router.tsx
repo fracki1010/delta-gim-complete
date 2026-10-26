@@ -67,6 +67,11 @@ const MySessionsPage = lazy(() =>
 const TeamPage = lazy(() =>
   import('../features/staff/pages/TeamPage').then((module) => ({ default: module.TeamPage })),
 );
+const AnalyticsPage = lazy(() =>
+  import('../features/staff/pages/AnalyticsPage').then((module) => ({
+    default: module.AnalyticsPage,
+  })),
+);
 
 /** `/staff` has no overview page: send the actor to their first destination. */
 function StaffHomeRedirect() {
@@ -234,6 +239,14 @@ export const routes: RouteObject[] = [
             element: (
               <StaffRoute allow={['admin']}>
                 <TeamPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'analytics',
+            element: (
+              <StaffRoute allow={['admin']}>
+                <AnalyticsPage />
               </StaffRoute>
             ),
           },

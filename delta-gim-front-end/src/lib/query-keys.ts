@@ -85,4 +85,9 @@ export const queryKeys = {
     /** Staff view of one member's credit movement timeline. */
     userHistory: (userId: string) => [...root, 'passes', 'user', userId, 'history'] as const,
   },
+  analytics: {
+    all: () => [...root, 'analytics'] as const,
+    /** Admin metrics for one window; both bounds change the payload. */
+    overview: (from: string, to: string) => [...root, 'analytics', 'overview', from, to] as const,
+  },
 } as const;

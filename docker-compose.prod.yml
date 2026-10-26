@@ -12,13 +12,13 @@ services:
       - .env
     restart: unless-stopped
     expose:
-      - "4000"
+      - '4000'
     healthcheck:
       test:
         [
-          "CMD",
-          "node",
-          "-e",
+          'CMD',
+          'node',
+          '-e',
           "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 30s
@@ -33,7 +33,7 @@ services:
       args:
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     ports:
-      - "3005:80"
+      - '3005:80'
     depends_on:
       api:
         condition: service_started

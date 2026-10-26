@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
+import { logger } from '../../lib/logger.js';
 import { ActivityModel } from '../../models/activity.js';
 import { BookingModel } from '../../models/booking.js';
 import { PassModel } from '../../models/pass.js';
@@ -13,6 +14,7 @@ import {
   type HistoryBookingLike,
   type HistorySessionLike,
 } from './pass-history.js';
+import type { NotificationService } from '../notifications/notifications.service.js';
 import {
   summarizePasses,
   toPassView,
@@ -179,6 +181,22 @@ async function listCreditHistory(
 /** Largest timeline the API will return; also the default page size. */
 const MAX_HISTORY_MOVEMENTS = 100;
 
+function formatCredits(count: number): string {
+  return `${count} ${count === 1 ? 'crédito' : 'créditos'}`;
+}
+
+function formatExpiry(instant: Date): string {
+  return new Intl.DateTimeFormat('es-AR', { dateStyle: 'long' }).format(instant);
+}
+
+export interface PassServiceDeps {
+  /**
+   * Optional in-app notifier. A grant must succeed even when the notification
+   * write fails, so the call site logs and swallows transport errors.
+   */
+  notificationService?: NotificationService;
+}
+
 /**
  * Tenant-scoped pass ledger.
  *
@@ -186,7 +204,8 @@ const MAX_HISTORY_MOVEMENTS = 100;
  * consumed and refunded with single-document atomic updates: `remaining` can
  * never go negative nor exceed `granted`, even under concurrent bookings.
  */
-export function createPassService(): PassService {
+export function createPassService(deps: PassServiceDeps = {}): PassService {
+  const { notificationService } = deps;
   return {
     async grantPass(tenantId, grantedBy, input) {
       const tenant = new Types.ObjectId(tenantId);
@@ -209,6 +228,32 @@ export function createPassService(): PassService {
         expiresAt: input.expiresAt,
         grantedBy: new Types.ObjectId(grantedBy),
       });
+
+      // Delivery is best-effort: the credits are already persisted, so a failed
+      // notification must never turn a successful grant into an error.
+      if (notificationService) {
+        try {
+          await notificationService.create({
+            tenantId,
+            userId: input.userId,
+            type: 'pass_granted',
+            title: input.credits === 1 ? 'Se te otorgó un crédito' : 'Se te otorgaron créditos',
+            body: `Recepción te otorgó ${formatCredits(input.credits)}. ${
+              input.credits === 1 ? 'Vence' : 'Vencen'
+            } el ${formatExpiry(pass.expiresAt)}.`,
+            data: {
+              passId: String(pass._id),
+              credits: input.credits,
+              expiresAt: pass.expiresAt.toISOString(),
+            },
+          });
+        } catch (error) {
+          logger.warn(
+            { err: error, passId: String(pass._id), userId: input.userId },
+            'Pass grant notification failed',
+          );
+        }
+      }
 
       return toPassView(pass, now);
     },

@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import type { Role, UserStatus } from '../../src/auth/roles.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel, type PassType } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
@@ -160,5 +161,6 @@ export async function clearBookingData(): Promise<void> {
     ScheduledSessionModel.deleteMany({}),
     ActivityModel.deleteMany({}),
     UserModel.deleteMany({}),
+    NotificationModel.deleteMany({}),
   ]);
 }

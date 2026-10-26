@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { InvitationModel } from '../../src/models/invitation.js';
+import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel } from '../../src/models/pass.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
@@ -204,6 +205,33 @@ describe('Pass model', () => {
 
     pass.remaining = -1;
     await expect(pass.validate()).rejects.toBeDefined();
+  });
+});
+
+describe('Notification model', () => {
+  it('declares the member inbox and unread indexes', () => {
+    expect(
+      findIndex(NotificationModel.schema, { tenantId: 1, userId: 1, createdAt: -1 }),
+    ).toBeDefined();
+    expect(
+      findIndex(NotificationModel.schema, { tenantId: 1, userId: 1, readAt: 1, createdAt: -1 }),
+    ).toBeDefined();
+  });
+
+  it('starts unread and only accepts known types', async () => {
+    const notification = new NotificationModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      userId: '64b7f0c2f1a2b3c4d5e6f702',
+      type: 'pass_granted',
+      title: 'Se te otorgaron créditos',
+      body: 'Recepción te otorgó 3 créditos.',
+    });
+
+    expect(notification.readAt).toBeNull();
+    expect(notification.data).toBeUndefined();
+
+    notification.type = 'unknown' as never;
+    await expect(notification.validate()).rejects.toBeDefined();
   });
 });
 

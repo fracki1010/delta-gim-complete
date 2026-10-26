@@ -1,12 +1,14 @@
 import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
+import { logger } from '../../lib/logger.js';
 import { ActivityModel } from '../../models/activity.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import { refundBookingCredit } from '../bookings/credit.js';
+import type { NotificationService } from '../notifications/notifications.service.js';
 import { createPassService, type PassService } from '../passes/passes.service.js';
 import { resolveCoaches } from '../users/coach-lookup.js';
 import { generateOccurrences } from './recurrence.js';
@@ -163,9 +165,25 @@ async function assertCoach(
   }
 }
 
+function formatSessionStart(startAt: Date, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat('es-AR', {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: timezone,
+    }).format(startAt);
+  } catch {
+    return new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeStyle: 'short' }).format(
+      startAt,
+    );
+  }
+}
+
 export interface SessionServiceDeps {
   /** Shared with the booking service so session cancellation can refund credits. */
   passService?: PassService;
+  /** Optional in-app notifier used by the cancellation cascade. */
+  notificationService?: NotificationService;
 }
 
 /**
@@ -174,6 +192,7 @@ export interface SessionServiceDeps {
  */
 export function createSessionService(deps: SessionServiceDeps = {}): SessionService {
   const passService = deps.passService ?? createPassService();
+  const { notificationService } = deps;
 
   return {
     async list(tenantId, query) {
@@ -429,17 +448,18 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       // Cancelling twice is idempotent; a missing or foreign session is not.
       if (!exists) throw sessionNotFound();
 
-      // Snapshot the credits before cancelling so each consumed bundle can be
-      // refunded. The expected pass id keeps a concurrent rebooking from being
-      // refunded against the wrong (new) pass.
-      const creditBookings = await BookingModel.find({
+      // Snapshot the booked members before the cascade. The user ids feed the
+      // cancellation notifications and the expected pass id keeps a concurrent
+      // rebooking from being refunded against the wrong (new) pass.
+      const bookedBookings = await BookingModel.find({
         tenantId: tenant,
         sessionId,
         status: 'booked',
-        passId: { $ne: null },
       })
-        .select('_id passId')
+        .select('_id userId passId')
         .lean();
+
+      const creditBookings = bookedBookings.filter((booking) => booking.passId !== null);
 
       // Cascade: active bookings are cancelled and waiting entries expire.
       // The booking service's post-insert re-read covers any insert that races
@@ -473,6 +493,43 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
           }),
         ),
       );
+
+      // Best-effort inbox fan-out. Only a real transition notifies, so
+      // re-cancelling an already cancelled session never duplicates messages.
+      if (notificationService && updated && bookedBookings.length > 0) {
+        try {
+          const activity = await ActivityModel.findOne({
+            _id: updated.activityId,
+            tenantId: tenant,
+          })
+            .select('name')
+            .lean();
+          const activityName = activity?.name ?? 'tu clase';
+          const startLabel = formatSessionStart(updated.startAt, updated.timezone);
+
+          await notificationService.createMany(
+            bookedBookings.map((booking) => ({
+              tenantId,
+              userId: String(booking.userId),
+              type: 'session_cancelled' as const,
+              title: 'Clase cancelada',
+              body: `La clase de ${activityName} del ${startLabel} fue cancelada. ${
+                booking.passId ? 'Te devolvimos 1 crédito.' : 'No se descontó ningún crédito.'
+              }`,
+              data: {
+                sessionId: id,
+                activityId: String(updated.activityId),
+                activityName,
+                startAt: updated.startAt.toISOString(),
+                bookingId: String(booking._id),
+                refunded: booking.passId != null,
+              },
+            })),
+          );
+        } catch (error) {
+          logger.error({ err: error, sessionId: id }, 'Session cancellation notifications failed');
+        }
+      }
     },
   };
 }

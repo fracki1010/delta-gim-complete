@@ -27,6 +27,10 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { createInvitationController } from './modules/invitations/invitation.controller.js';
 import { createInvitationRouter } from './modules/invitations/invitation.routes.js';
 import { createInvitationService } from './modules/invitations/invitation.service.js';
+import { createNotificationController } from './modules/notifications/notifications.controller.js';
+import { createNotificationPort } from './modules/notifications/notifications.port.js';
+import { createNotificationRouter } from './modules/notifications/notifications.routes.js';
+import { createNotificationService } from './modules/notifications/notifications.service.js';
 import { createPassController } from './modules/passes/passes.controller.js';
 import { createPassRouter } from './modules/passes/passes.routes.js';
 import { createPassService } from './modules/passes/passes.service.js';
@@ -73,18 +77,30 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const verifier = options.verifier ?? createGoogleTokenVerifier(env.GOOGLE_CLIENT_ID);
   const authenticate = createAuthenticate(tokens);
 
+  // In-app notifications are best-effort, so every producer receives the same
+  // service and owns its own failure handling.
+  const notificationService = createNotificationService();
+
   // One pass ledger shared by bookings and the cancellation cascade so credit
   // consumption and refunds always use the same implementation.
-  const passService = createPassService();
+  const passService = createPassService({ notificationService });
 
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
   const activityController = createActivityController(createActivityService());
   const passController = createPassController(passService);
-  const sessionController = createSessionController(createSessionService({ passService }));
-  const bookingController = createBookingController(createBookingService({ passService }));
+  const sessionController = createSessionController(
+    createSessionService({ passService, notificationService }),
+  );
+  const bookingController = createBookingController(
+    createBookingService({
+      passService,
+      notificationPort: createNotificationPort(notificationService),
+    }),
+  );
   const waitlistController = createWaitlistController(createWaitlistService());
   const invitationController = createInvitationController(createInvitationService());
   const userController = createUserController(createUserService());
+  const notificationController = createNotificationController(notificationService);
 
   app.disable('x-powered-by');
   app.use(requestLogger);
@@ -113,6 +129,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use(createWaitlistRouter(waitlistController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
   api.use('/users', createUserRouter(userController, authenticate));
+  api.use('/notifications', createNotificationRouter(notificationController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.
   app.use(apiBase === '' ? '/' : apiBase, api);

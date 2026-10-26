@@ -1,11 +1,22 @@
 import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
+import { ActivityModel } from '../../models/activity.js';
+import { BookingModel } from '../../models/booking.js';
 import { PassModel } from '../../models/pass.js';
+import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
+import {
+  limitMovements,
+  toBookingMovements,
+  toGrantMovement,
+  type HistoryBookingLike,
+  type HistorySessionLike,
+} from './pass-history.js';
 import {
   summarizePasses,
   toPassView,
+  type CreditMovementView,
   type GrantPassBody,
   type PassLike,
   type PassSummary,
@@ -24,6 +35,12 @@ export interface PassService {
   listMyPasses(tenantId: string, actorId: string): Promise<PassView[]>;
   summaryForUser(tenantId: string, userId: string): Promise<PassSummary>;
   summaryMine(tenantId: string, actorId: string): Promise<PassSummary>;
+  listMyHistory(tenantId: string, actorId: string, limit?: number): Promise<CreditMovementView[]>;
+  listHistoryForUser(
+    tenantId: string,
+    userId: string,
+    limit?: number,
+  ): Promise<CreditMovementView[]>;
   findActivePass(tenantId: string, userId: string, now?: Date): Promise<PassLike | null>;
   consumeCredit(tenantId: string, userId: string, now?: Date): Promise<ConsumedCredit>;
   refundCredit(
@@ -79,6 +96,88 @@ async function summarizeFor(
 
   return summarizePasses(passes as PassLike[], now);
 }
+
+/**
+ * Build the merged credit timeline for one member.
+ *
+ * Three streams (grants, booking consumptions, refunds) are read separately and
+ * merged in memory. The global top-N of merged streams is always contained in
+ * the top-N of each stream, so bounding the two booking reads by `limit` keeps
+ * the result exact without scanning the whole history. Sessions and activities
+ * are fetched in two batched `$in` reads — never `$lookup`, never per-row.
+ */
+async function listCreditHistory(
+  tenantId: Types.ObjectId,
+  userId: Types.ObjectId,
+  limit: number,
+): Promise<CreditMovementView[]> {
+  const passes = await PassModel.find({ tenantId, userId }).lean();
+  if (passes.length === 0) return [];
+
+  const grantMovements = passes.map((pass) => toGrantMovement(pass as PassLike));
+  const passIds = passes.map((pass) => pass._id);
+
+  const bookingFilter = { tenantId, passId: { $in: passIds } };
+  const [consumeBookings, refundBookings] = await Promise.all([
+    BookingModel.find(bookingFilter).sort({ bookedAt: -1, _id: -1 }).limit(limit).lean(),
+    BookingModel.find({ ...bookingFilter, creditRefundedAt: { $exists: true, $ne: null } })
+      .sort({ creditRefundedAt: -1, _id: -1 })
+      .limit(limit)
+      .lean(),
+  ]);
+
+  // A refunded booking is usually in both reads; key by id so it is enriched
+  // once and yields its consume plus refund movements.
+  const bookings = new Map<string, HistoryBookingLike>();
+  for (const booking of [...consumeBookings, ...refundBookings]) {
+    bookings.set(String(booking._id), booking as HistoryBookingLike);
+  }
+
+  const sessionIds = [...new Set([...bookings.values()].map((b) => String(b.sessionId)))];
+  const sessions =
+    sessionIds.length > 0
+      ? await ScheduledSessionModel.find({
+          _id: { $in: sessionIds.map((id) => new Types.ObjectId(id)) },
+          tenantId,
+        })
+          .select('activityId startAt')
+          .lean()
+      : [];
+
+  const sessionById = new Map<string, HistorySessionLike>();
+  for (const session of sessions) {
+    sessionById.set(String(session._id), session as HistorySessionLike);
+  }
+
+  const activityIds = [...new Set(sessions.map((session) => String(session.activityId)))];
+  const activities =
+    activityIds.length > 0
+      ? await ActivityModel.find({
+          _id: { $in: activityIds.map((id) => new Types.ObjectId(id)) },
+          tenantId,
+        })
+          .select('name')
+          .lean()
+      : [];
+
+  const activityNameById = new Map<string, string>();
+  for (const activity of activities) {
+    activityNameById.set(String(activity._id), activity.name);
+  }
+
+  const bookingMovements = [...bookings.values()].flatMap((booking) => {
+    const session = sessionById.get(String(booking.sessionId));
+    const activityName = session
+      ? (activityNameById.get(String(session.activityId)) ?? null)
+      : null;
+    return toBookingMovements(booking, session, activityName);
+  });
+
+  return limitMovements([...grantMovements, ...bookingMovements], limit);
+}
+
+/** Largest timeline the API will return; also the default page size. */
+const MAX_HISTORY_MOVEMENTS = 100;
 
 /**
  * Tenant-scoped pass ledger.
@@ -140,6 +239,20 @@ export function createPassService(): PassService {
 
     async summaryMine(tenantId, actorId) {
       return summarizeFor(new Types.ObjectId(tenantId), new Types.ObjectId(actorId));
+    },
+
+    async listMyHistory(tenantId, actorId, limit = MAX_HISTORY_MOVEMENTS) {
+      return listCreditHistory(new Types.ObjectId(tenantId), new Types.ObjectId(actorId), limit);
+    },
+
+    async listHistoryForUser(tenantId, userId, limit = MAX_HISTORY_MOVEMENTS) {
+      const tenant = new Types.ObjectId(tenantId);
+      const user = new Types.ObjectId(userId);
+
+      const member = await UserModel.exists({ _id: user, tenantId: tenant });
+      if (!member) throw memberNotFound();
+
+      return listCreditHistory(tenant, user, limit);
     },
 
     async findActivePass(tenantId, userId, now = new Date()) {

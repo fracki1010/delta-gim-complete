@@ -1,13 +1,15 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
-import type { GrantPassBody } from './passes.schemas.js';
+import type { GrantPassBody, PassHistoryQuery } from './passes.schemas.js';
 import type { PassService } from './passes.service.js';
 
 export interface PassController {
   grant: RequestHandler;
   listMine: RequestHandler;
   listForUser: RequestHandler;
+  historyMine: RequestHandler;
+  historyForUser: RequestHandler;
 }
 
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
@@ -53,6 +55,19 @@ export function createPassController(service: PassService): PassController {
         service.summaryForUser(tenantId, userId),
       ]);
       res.status(200).json({ passes, summary });
+    },
+
+    historyMine: async (req, res) => {
+      const { limit } = (req.validated.query ?? {}) as PassHistoryQuery;
+      const movements = await service.listMyHistory(tenantOf(req), actorOf(req), limit);
+      res.status(200).json({ movements });
+    },
+
+    historyForUser: async (req, res) => {
+      const { userId } = req.validated.params as { userId: string };
+      const { limit } = (req.validated.query ?? {}) as PassHistoryQuery;
+      const movements = await service.listHistoryForUser(tenantOf(req), userId, limit);
+      res.status(200).json({ movements });
     },
   };
 }

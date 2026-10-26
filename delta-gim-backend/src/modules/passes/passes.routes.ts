@@ -4,7 +4,7 @@ import { requireRole } from '../../middleware/require-role.js';
 import { requireTenant } from '../../middleware/require-tenant.js';
 import { validate } from '../../middleware/validate.js';
 import type { PassController } from './passes.controller.js';
-import { grantPassBody, userPassesParams } from './passes.schemas.js';
+import { grantPassBody, passHistoryQuery, userPassesParams } from './passes.schemas.js';
 
 /**
  * `/passes` routes: staff grant and inspect member bundles, members read their
@@ -16,11 +16,18 @@ export function createPassRouter(controller: PassController, authenticate: Reque
   router.use(authenticate, requireTenant);
 
   router.get('/me', controller.listMine);
+  router.get('/me/history', validate({ query: passHistoryQuery }), controller.historyMine);
   router.get(
     '/user/:userId',
     requireRole('reception', 'admin'),
     validate({ params: userPassesParams }),
     controller.listForUser,
+  );
+  router.get(
+    '/user/:userId/history',
+    requireRole('reception', 'admin'),
+    validate({ params: userPassesParams, query: passHistoryQuery }),
+    controller.historyForUser,
   );
   router.post(
     '/',

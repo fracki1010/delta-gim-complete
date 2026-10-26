@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 import { z } from 'zod';
 
+import type { BookingStatus } from '../../models/booking.js';
 import { PASS_TYPES, type PassType } from '../../models/pass.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
@@ -19,6 +20,13 @@ const isoInstant = z
 
 /** Staff list a member's passes by the member id from the path. */
 export const userPassesParams = z.object({ userId: objectId });
+
+/** Optional cap for the merged credit timeline; the service defaults to the max. */
+export const passHistoryQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export type PassHistoryQuery = z.infer<typeof passHistoryQuery>;
 
 /** One grant: a positive integer balance that expires at a concrete instant. */
 export const grantPassBody = z.object({
@@ -66,6 +74,34 @@ export interface PassLike {
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** The three ways a credit enters or leaves a member's balance. */
+export type CreditMovementType = 'grant' | 'consume' | 'refund';
+
+/** A bundle hand-out; `credits` is the immutable amount originally granted. */
+export interface GrantMovementView {
+  id: string;
+  type: 'grant';
+  at: string;
+  credits: number;
+  expiresAt: string;
+  passId: string;
+}
+
+/** A booking that took one credit, or the refund that gave it back. */
+export interface BookingMovementView {
+  id: string;
+  type: 'consume' | 'refund';
+  at: string;
+  credits: 1;
+  bookingId: string;
+  sessionId: string;
+  activityName: string | null;
+  startsAt: string | null;
+  status: BookingStatus;
+}
+
+export type CreditMovementView = GrantMovementView | BookingMovementView;
 
 export function isUsablePass(pass: PassLike, now: Date): boolean {
   return pass.remaining > 0 && pass.expiresAt.getTime() > now.getTime();

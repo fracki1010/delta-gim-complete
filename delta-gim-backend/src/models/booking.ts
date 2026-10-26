@@ -58,5 +58,7 @@ bookingSchema.index({ sessionId: 1, userId: 1 }, { unique: true });
 bookingSchema.index({ tenantId: 1, userId: 1, status: 1, createdAt: -1 });
 bookingSchema.index({ tenantId: 1, sessionId: 1, status: 1 });
 bookingSchema.index({ tenantId: 1, sessionId: 1, status: 1, userId: 1 });
+// Analytics: credit consumption and booking volume over a date range.
+bookingSchema.index({ tenantId: 1, status: 1, bookedAt: 1 });
 
 export const BookingModel = model<Booking>('Booking', bookingSchema);

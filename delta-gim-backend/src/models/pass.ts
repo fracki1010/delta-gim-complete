@@ -52,5 +52,7 @@ const passSchema = new Schema<Pass>(
 // Active-pass lookup and the member's pass history.
 passSchema.index({ tenantId: 1, userId: 1, expiresAt: 1 });
 passSchema.index({ tenantId: 1, userId: 1, createdAt: -1 });
+// Analytics: credits granted over a date range.
+passSchema.index({ tenantId: 1, createdAt: 1 });
 
 export const PassModel = model<Pass>('Pass', passSchema);

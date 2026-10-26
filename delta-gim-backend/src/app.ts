@@ -16,6 +16,9 @@ import { requestLogger } from './middleware/request-logger.js';
 import { createActivityController } from './modules/activities/activity.controller.js';
 import { createActivityRouter } from './modules/activities/activity.routes.js';
 import { createActivityService } from './modules/activities/activity.service.js';
+import { createAnalyticsController } from './modules/analytics/analytics.controller.js';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
+import { createAnalyticsService } from './modules/analytics/analytics.service.js';
 import { createAuthController } from './modules/auth/auth.controller.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
@@ -87,6 +90,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
 
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
   const activityController = createActivityController(createActivityService());
+  const analyticsController = createAnalyticsController(createAnalyticsService());
   const passController = createPassController(passService);
   const sessionController = createSessionController(
     createSessionService({ passService, notificationService }),
@@ -121,6 +125,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const api = Router();
   api.use('/auth', createAuthRouter(authController, authenticate));
   api.use('/activities', createActivityRouter(activityController, authenticate));
+  api.use('/analytics', createAnalyticsRouter(analyticsController, authenticate));
   api.use('/passes', createPassRouter(passController, authenticate));
   api.use('/sessions', createSessionRouter(sessionController, authenticate));
   // Booking and waitlist routers own both the session-scoped and self-scoped

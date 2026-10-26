@@ -1,0 +1,353 @@
+import { Types, type PipelineStage } from 'mongoose';
+
+import { AppError } from '../../errors/app-error.js';
+import { BookingModel } from '../../models/booking.js';
+import { PassModel } from '../../models/pass.js';
+import { ScheduledSessionModel } from '../../models/scheduled-session.js';
+import { UserModel } from '../../models/user.js';
+import type {
+  AnalyticsOverview,
+  AnalyticsOverviewQuery,
+  BookingMetrics,
+} from './analytics.schemas.js';
+
+const DAY_MS = 86_400_000;
+
+/** Window used when the caller omits both bounds. */
+export const DEFAULT_RANGE_DAYS = 30;
+
+/** Largest window a single overview may aggregate. */
+export const MAX_RANGE_DAYS = 366;
+
+/** Sessions whose start instant falls in `[from, to)` and were not cancelled. */
+type Range = { readonly from: Date; readonly to: Date };
+
+interface BookingsRow {
+  readonly _id: null;
+  readonly total?: number;
+  readonly cancelled?: number;
+  readonly attended?: number;
+  readonly noShow?: number;
+  readonly bookedSeats?: number;
+}
+
+interface BookingMetricsRow extends BookingMetrics {
+  readonly bookedSeats: number;
+}
+
+interface SeatsRow {
+  readonly _id: null;
+  readonly totalSeats?: number;
+}
+
+interface MembersRow {
+  readonly _id: null;
+  readonly total?: number;
+  readonly active?: number;
+}
+
+interface GrantedRow {
+  readonly _id: null;
+  readonly granted?: number;
+}
+
+interface TopActivityRow {
+  readonly activityId: Types.ObjectId;
+  readonly name?: string;
+  readonly bookings: number;
+}
+
+interface UpcomingRow {
+  readonly sessionId: Types.ObjectId;
+  readonly activityName?: string;
+  readonly startAt: Date;
+  readonly bookedCount: number;
+  readonly capacity: number;
+}
+
+export interface AnalyticsService {
+  getOverview(tenantId: string, query: AnalyticsOverviewQuery): Promise<AnalyticsOverview>;
+}
+
+/**
+ * Resolve the requested window. Missing bounds mean "the last 30 days", and an
+ * inverted or oversized window is a client error rather than a silent clamp.
+ */
+function resolveRange(query: AnalyticsOverviewQuery): Range {
+  const to = query.to ?? new Date();
+  const from = query.from ?? new Date(to.getTime() - DEFAULT_RANGE_DAYS * DAY_MS);
+
+  if (from.getTime() >= to.getTime()) {
+    throw new AppError(400, 'VALIDATION_ERROR', '`from` debe ser anterior a `to`');
+  }
+
+  if (to.getTime() - from.getTime() > MAX_RANGE_DAYS * DAY_MS) {
+    throw new AppError(
+      400,
+      'RANGE_TOO_LARGE',
+      `La ventana de análisis no puede superar los ${MAX_RANGE_DAYS} días`,
+    );
+  }
+
+  return { from, to };
+}
+
+/** Join bookings to their session and keep only sessions inside the window. */
+function bookingsInRangePipeline(tenantId: Types.ObjectId, range: Range): PipelineStage[] {
+  return [
+    { $match: { tenantId } },
+    {
+      $lookup: {
+        from: 'sessions',
+        localField: 'sessionId',
+        foreignField: '_id',
+        as: 'session',
+        pipeline: [{ $match: { tenantId } }],
+      },
+    },
+    { $unwind: '$session' },
+    { $match: { 'session.startAt': { $gte: range.from, $lt: range.to } } },
+  ];
+}
+
+/**
+ * Booking status counts plus the seats actually held by non-cancelled sessions.
+ * Cancelled sessions still report their booking rows (a cancellation is a real
+ * event in the window) but never contribute available seats.
+ */
+async function loadBookingMetrics(
+  tenantId: Types.ObjectId,
+  range: Range,
+): Promise<BookingMetricsRow> {
+  const [row] = await BookingModel.aggregate<BookingsRow>([
+    ...bookingsInRangePipeline(tenantId, range),
+    {
+      $group: {
+        _id: null,
+        total: { $sum: 1 },
+        cancelled: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+        attended: { $sum: { $cond: [{ $eq: ['$status', 'attended'] }, 1, 0] } },
+        noShow: { $sum: { $cond: [{ $eq: ['$status', 'no_show'] }, 1, 0] } },
+        bookedSeats: {
+          $sum: {
+            $cond: [
+              {
+                $and: [
+                  { $in: ['$status', ['booked', 'attended', 'no_show']] },
+                  { $ne: ['$session.status', 'cancelled'] },
+                ],
+              },
+              1,
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+
+  return {
+    total: row?.total ?? 0,
+    cancelled: row?.cancelled ?? 0,
+    attended: row?.attended ?? 0,
+    noShow: row?.noShow ?? 0,
+    bookedSeats: row?.bookedSeats ?? 0,
+  };
+}
+
+/** Sum of seats offered by non-cancelled sessions in the window. */
+async function loadTotalSeats(tenantId: Types.ObjectId, range: Range): Promise<number> {
+  const [row] = await ScheduledSessionModel.aggregate<SeatsRow>([
+    {
+      $match: {
+        tenantId,
+        startAt: { $gte: range.from, $lt: range.to },
+        status: { $ne: 'cancelled' },
+      },
+    },
+    { $group: { _id: null, totalSeats: { $sum: '$capacity' } } },
+  ]);
+
+  return row?.totalSeats ?? 0;
+}
+
+/** Tenant member headcount; independent of the requested window. */
+async function loadMemberMetrics(tenantId: Types.ObjectId): Promise<MembersRow> {
+  const [row] = await UserModel.aggregate<MembersRow>([
+    { $match: { tenantId, roles: 'member' } },
+    {
+      $group: {
+        _id: null,
+        total: { $sum: 1 },
+        active: { $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] } },
+      },
+    },
+  ]);
+
+  return row ?? { _id: null, total: 0, active: 0 };
+}
+
+/** Credits handed out by passes created inside the window. */
+async function loadGrantedCredits(tenantId: Types.ObjectId, range: Range): Promise<number> {
+  const [row] = await PassModel.aggregate<GrantedRow>([
+    { $match: { tenantId, createdAt: { $gte: range.from, $lt: range.to } } },
+    { $group: { _id: null, granted: { $sum: '$granted' } } },
+  ]);
+
+  return row?.granted ?? 0;
+}
+
+/**
+ * Credits taken by bookings made inside the window. A cancelled booking refunds
+ * its credit, so only live rows count as consumption.
+ */
+async function loadConsumedCredits(tenantId: Types.ObjectId, range: Range): Promise<number> {
+  return BookingModel.countDocuments({
+    tenantId,
+    passId: { $ne: null },
+    status: { $ne: 'cancelled' },
+    bookedAt: { $gte: range.from, $lt: range.to },
+  });
+}
+
+/** Top five activities by live bookings on non-cancelled, in-window sessions. */
+async function loadTopActivities(
+  tenantId: Types.ObjectId,
+  range: Range,
+): Promise<TopActivityRow[]> {
+  return BookingModel.aggregate<TopActivityRow>([
+    { $match: { tenantId, status: { $ne: 'cancelled' } } },
+    {
+      $lookup: {
+        from: 'sessions',
+        localField: 'sessionId',
+        foreignField: '_id',
+        as: 'session',
+        pipeline: [{ $match: { tenantId } }],
+      },
+    },
+    { $unwind: '$session' },
+    {
+      $match: {
+        'session.startAt': { $gte: range.from, $lt: range.to },
+        'session.status': { $ne: 'cancelled' },
+      },
+    },
+    { $group: { _id: '$session.activityId', bookings: { $sum: 1 } } },
+    { $sort: { bookings: -1, _id: 1 } },
+    { $limit: 5 },
+    {
+      $lookup: {
+        from: 'activities',
+        localField: '_id',
+        foreignField: '_id',
+        as: 'activity',
+        pipeline: [{ $match: { tenantId } }],
+      },
+    },
+    { $unwind: { path: '$activity', preserveNullAndEmptyArrays: true } },
+    {
+      $project: {
+        _id: 0,
+        activityId: '$_id',
+        bookings: 1,
+        name: { $ifNull: ['$activity.name', 'Actividad'] },
+      },
+    },
+  ]);
+}
+
+/** Next ten scheduled sessions from now, regardless of the requested window. */
+async function loadUpcoming(tenantId: Types.ObjectId, now: Date): Promise<UpcomingRow[]> {
+  return ScheduledSessionModel.aggregate<UpcomingRow>([
+    { $match: { tenantId, status: 'scheduled', startAt: { $gte: now } } },
+    { $sort: { startAt: 1, _id: 1 } },
+    { $limit: 10 },
+    {
+      $lookup: {
+        from: 'activities',
+        localField: 'activityId',
+        foreignField: '_id',
+        as: 'activity',
+        pipeline: [{ $match: { tenantId } }],
+      },
+    },
+    { $unwind: { path: '$activity', preserveNullAndEmptyArrays: true } },
+    {
+      $project: {
+        _id: 0,
+        sessionId: '$_id',
+        activityName: { $ifNull: ['$activity.name', 'Actividad'] },
+        startAt: 1,
+        bookedCount: 1,
+        capacity: 1,
+      },
+    },
+  ]);
+}
+
+function occupancyRate(bookedSeats: number, totalSeats: number): number {
+  return totalSeats > 0 ? bookedSeats / totalSeats : 0;
+}
+
+function attendanceRate(attended: number, noShow: number): number {
+  const marked = attended + noShow;
+  return marked > 0 ? attended / marked : 0;
+}
+
+/**
+ * Tenant-scoped analytics. Every aggregation filters by the tenant resolved from
+ * the verified token, reads with `.lean()`-equivalent aggregation stages, and
+ * uses `$lookup`/`$group` so a whole overview costs a fixed number of queries.
+ */
+export function createAnalyticsService(): AnalyticsService {
+  return {
+    async getOverview(tenantId, query) {
+      const tenant = new Types.ObjectId(tenantId);
+      const range = resolveRange(query);
+      const now = new Date();
+
+      const [bookings, totalSeats, members, granted, consumed, topRows, upcomingRows] =
+        await Promise.all([
+          loadBookingMetrics(tenant, range),
+          loadTotalSeats(tenant, range),
+          loadMemberMetrics(tenant),
+          loadGrantedCredits(tenant, range),
+          loadConsumedCredits(tenant, range),
+          loadTopActivities(tenant, range),
+          loadUpcoming(tenant, now),
+        ]);
+
+      return {
+        range: { from: range.from.toISOString(), to: range.to.toISOString() },
+        bookings: {
+          total: bookings.total,
+          cancelled: bookings.cancelled,
+          attended: bookings.attended,
+          noShow: bookings.noShow,
+        },
+        capacity: {
+          totalSeats,
+          bookedSeats: bookings.bookedSeats,
+          occupancyRate: occupancyRate(bookings.bookedSeats, totalSeats),
+        },
+        attendanceRate: attendanceRate(bookings.attended, bookings.noShow),
+        members: { active: members.active ?? 0, total: members.total ?? 0 },
+        credits: { granted, consumed },
+        topActivities: topRows.map((row) => ({
+          activityId: String(row.activityId),
+          name: row.name ?? 'Actividad',
+          bookings: row.bookings,
+        })),
+        upcoming: upcomingRows.map((row) => ({
+          sessionId: String(row.sessionId),
+          activityName: row.activityName ?? 'Actividad',
+          startsAt: row.startAt.toISOString(),
+          bookedCount: row.bookedCount,
+          capacity: row.capacity,
+          occupancyRate: row.capacity > 0 ? row.bookedCount / row.capacity : 0,
+        })),
+      };
+    },
+  };
+}

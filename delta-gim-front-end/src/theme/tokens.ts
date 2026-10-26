@@ -11,6 +11,10 @@ export const brandTokens = {
     surfaceContainer: '#1e2023',
     surfaceContainerHigh: '#282a2d',
     surfaceContainerHighest: '#333538',
+    // Warm auth-shell surfaces: the gym at dawn, not a cold app chrome.
+    surfaceWarm: '#15100b',
+    surfaceWarmRaised: '#1f1811',
+    outlineWarm: '#3a2b1f',
     // Content colors.
     onSurface: '#e2e2e6',
     onSurfaceVariant: '#c4c9ac',

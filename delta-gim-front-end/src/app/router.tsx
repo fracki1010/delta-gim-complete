@@ -31,6 +31,12 @@ const MisClasesPage = lazy(() =>
     default: module.MisClasesPage,
   })),
 );
+const CoachPage = lazy(() =>
+  import('../features/coach/pages/CoachPage').then((module) => ({ default: module.CoachPage })),
+);
+const HelpPage = lazy(() =>
+  import('../features/help/pages/HelpPage').then((module) => ({ default: module.HelpPage })),
+);
 const MemberLayout = lazy(() =>
   import('../layouts/MemberLayout').then((module) => ({ default: module.MemberLayout })),
 );
@@ -152,19 +158,17 @@ export const routes: RouteObject[] = [
           {
             path: 'coach',
             element: (
-              <PlaceholderPage
-                title="Coach"
-                description="Las herramientas para entrenadores estarán disponibles pronto."
-              />
+              <DeferredRoute>
+                <CoachPage />
+              </DeferredRoute>
             ),
           },
           {
             path: 'ayuda',
             element: (
-              <PlaceholderPage
-                title="Ayuda"
-                description="Los recursos de ayuda estarán disponibles pronto."
-              />
+              <DeferredRoute>
+                <HelpPage />
+              </DeferredRoute>
             ),
           },
         ],

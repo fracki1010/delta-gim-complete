@@ -191,21 +191,38 @@ describe('lazy routes', () => {
     expect(within(updatedHeader).queryByText('Reservar')).toBeNull();
   });
 
-  it.each([
-    ['/member/coach', 'Coach', 'Las herramientas para entrenadores estarán disponibles pronto.'],
-    ['/member/ayuda', 'Ayuda', 'Los recursos de ayuda estarán disponibles pronto.'],
-  ])('renders the %s destination inside the member layout', async (path, label, description) => {
+  it('renders the coach destination inside the member layout', async () => {
     stubBookingData();
 
-    const { router } = renderAt(path, { initialUser: member });
+    const { router } = renderAt('/member/coach', { initialUser: member });
 
-    expect(await screen.findByRole('heading', { name: label })).toBeInTheDocument();
-    expect(screen.getByText(description)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Tus coaches' })).toBeInTheDocument();
+    expect(
+      await screen.findByText('Todavía no tenés clases con un coach esta semana.'),
+    ).toBeInTheDocument();
     expect(getMemberHeader()).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(path);
-    expect(screen.getByRole('button', { name: label })).toHaveClass('Mui-selected');
-    expect(within(getMemberHeader()).getByText(label)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/member/coach');
+    expect(screen.getByRole('button', { name: 'Coach' })).toHaveClass('Mui-selected');
+    expect(within(getMemberHeader()).getByText('Coach')).toBeInTheDocument();
+  });
+
+  it('renders the help destination inside the member layout', async () => {
+    stubBookingData();
+
+    const { router } = renderAt('/member/ayuda', { initialUser: member });
+
+    expect(await screen.findByRole('heading', { name: 'Ayuda' })).toBeInTheDocument();
+    expect(screen.getByText('¿Cómo reservo una clase?')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute(
+      'href',
+      'https://wa.me/',
+    );
+    expect(getMemberHeader()).toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/member/ayuda');
+    expect(screen.getByRole('button', { name: 'Ayuda' })).toHaveClass('Mui-selected');
+    expect(within(getMemberHeader()).getByText('Ayuda')).toBeInTheDocument();
   });
 
   it('does not render Mis Clases for a guest', async () => {

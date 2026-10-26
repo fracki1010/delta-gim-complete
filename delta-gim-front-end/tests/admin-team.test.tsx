@@ -183,6 +183,10 @@ describe('admin team and invitations', () => {
       role: 'coach',
     });
 
+    // A successful invite opens the share card; close it before reading the table.
+    const cardDialog = await screen.findByRole('dialog', { name: 'Tarjeta de invitación' }, WAIT);
+    await user.click(within(cardDialog).getByRole('button', { name: 'Cerrar' }));
+
     const table = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
     expect(within(table).getByText('newcoach@example.com')).toBeInTheDocument();
   });

@@ -14,6 +14,7 @@ export type InvitableRole = (typeof INVITABLE_ROLES)[number];
 
 export const createInvitationBody = z.object({
   email: z.email().transform((value) => value.toLowerCase()),
+  name: z.string().trim().min(1).max(80).optional(),
   role: z.enum(INVITABLE_ROLES),
   expiresInDays: z.coerce.number().int().min(1).max(365).optional(),
 });
@@ -28,6 +29,7 @@ export const invitationIdParams = z.object({
 export interface InvitationView {
   id: string;
   email: string;
+  name?: string;
   tenantId: string;
   role: Role;
   status: InvitationStatus;
@@ -37,6 +39,7 @@ export interface InvitationView {
 export interface InvitationLike {
   _id: Types.ObjectId;
   email: string;
+  name?: string;
   tenantId: Types.ObjectId;
   role: Role;
   status: InvitationStatus;
@@ -47,6 +50,7 @@ export function toInvitationView(invitation: InvitationLike): InvitationView {
   return {
     id: String(invitation._id),
     email: invitation.email,
+    ...(invitation.name ? { name: invitation.name } : {}),
     tenantId: String(invitation.tenantId),
     role: invitation.role,
     status: invitation.status,

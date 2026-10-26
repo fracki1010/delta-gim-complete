@@ -12,6 +12,7 @@ import { useUsers } from '../../users/hooks';
 import type { UserSummary } from '../../users/types';
 import { useCreateInvitation, useInvitations, useRevokeInvitation } from '../../team/hooks';
 import { INVITABLE_ROLES, type InvitableRole, type Invitation } from '../../team/types';
+import { InvitationCardDialog } from '../../team/components/InvitationCardDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { ForbiddenState } from '../components/ForbiddenState';
@@ -36,6 +37,7 @@ const USER_STATUS_LABELS: Record<UserSummary['status'], string> = {
 
 interface InviteFormErrors {
   email?: string;
+  name?: string;
   role?: string;
 }
 
@@ -63,9 +65,11 @@ function staffTone(status: UserSummary['status']): 'success' | 'warning' | 'erro
 export function TeamPage() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
   const [role, setRole] = useState<InvitableRole>('coach');
   const [inviteErrors, setInviteErrors] = useState<InviteFormErrors>({});
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [cardInvitation, setCardInvitation] = useState<Invitation | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<Invitation | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -93,6 +97,7 @@ export function TeamPage() {
 
   const openInvite = () => {
     setEmail('');
+    setName('');
     setRole('coach');
     setInviteErrors({});
     setInviteError(null);
@@ -100,9 +105,13 @@ export function TeamPage() {
   };
 
   const submitInvite = async () => {
+    const trimmedName = name.trim();
     const errors: InviteFormErrors = {};
     if (!EMAIL_PATTERN.test(email.trim())) {
       errors.email = 'Ingresa un correo electrónico válido';
+    }
+    if (trimmedName.length > 80) {
+      errors.name = 'El nombre no puede superar los 80 caracteres';
     }
     if (!INVITABLE_ROLES.includes(role)) {
       errors.role = 'Elige un rol';
@@ -112,9 +121,14 @@ export function TeamPage() {
 
     setInviteError(null);
     try {
-      await createMutation.mutateAsync({ email: email.trim(), role });
+      const invitation = await createMutation.mutateAsync({
+        email: email.trim(),
+        role,
+        ...(trimmedName ? { name: trimmedName } : {}),
+      });
       setInviteOpen(false);
       setToast({ message: 'Invitación enviada.', severity: 'success' });
+      setCardInvitation(invitation);
     } catch (error) {
       // Duplicate pending invitations and other failures stay in the dialog.
       setInviteError(messageOf(error, 'No se pudo enviar la invitación.'));
@@ -157,17 +171,22 @@ export function TeamPage() {
       header: 'Acciones',
       align: 'right',
       render: (invitation) => (
-        <Button
-          size="small"
-          color="error"
-          disabled={invitation.status !== 'pending'}
-          onClick={() => {
-            setRevokeError(null);
-            setPendingRevoke(invitation);
-          }}
-        >
-          Revocar
-        </Button>
+        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" onClick={() => setCardInvitation(invitation)}>
+            Tarjeta
+          </Button>
+          <Button
+            size="small"
+            color="error"
+            disabled={invitation.status !== 'pending'}
+            onClick={() => {
+              setRevokeError(null);
+              setPendingRevoke(invitation);
+            }}
+          >
+            Revocar
+          </Button>
+        </Stack>
       ),
     },
   ];
@@ -271,6 +290,14 @@ export function TeamPage() {
             fullWidth
           />
           <TextField
+            label="Nombre"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            error={Boolean(inviteErrors.name)}
+            helperText={inviteErrors.name ?? 'Opcional. Personaliza la tarjeta de invitación.'}
+            fullWidth
+          />
+          <TextField
             select
             label="Rol"
             value={role}
@@ -300,6 +327,8 @@ export function TeamPage() {
         onConfirm={() => void confirmRevoke()}
         onClose={() => setPendingRevoke(null)}
       />
+
+      <InvitationCardDialog invitation={cardInvitation} onClose={() => setCardInvitation(null)} />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </Stack>

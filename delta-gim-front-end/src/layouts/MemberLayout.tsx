@@ -55,7 +55,7 @@ export function MemberLayout() {
         <Toolbar sx={{ gap: 1 }}>
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Typography variant="h6" component="p" noWrap>
-              delta-gim
+              DELTA GIM
             </Typography>
             <Typography variant="caption" color="text.secondary" noWrap>
               {active.label}

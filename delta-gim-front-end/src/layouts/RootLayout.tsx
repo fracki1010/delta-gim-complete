@@ -16,7 +16,7 @@ export function RootLayout() {
         }}
       >
         <Typography variant="h6" component="p" sx={{ fontFamily: brandTokens.font.headline, m: 0 }}>
-          delta-gim
+          DELTA GIM
         </Typography>
       </Box>
       <Box component="main" sx={{ flexGrow: 1 }}>

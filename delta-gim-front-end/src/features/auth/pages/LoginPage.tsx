@@ -83,7 +83,7 @@ export function LoginPage() {
         <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
           <Stack spacing={0.5}>
             <Typography variant="h4" component="h1">
-              Iniciar sesión en delta-gim
+              Iniciar sesión en DELTA GIM
             </Typography>
             <Typography variant="body2" color="text.secondary">
               Usa tu cuenta de Google. El acceso se otorga por invitación.

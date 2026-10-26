@@ -27,7 +27,7 @@ describe('app shell', () => {
     renderAt('/');
 
     expect(
-      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
+      await screen.findByRole('heading', { name: 'Iniciar sesión en DELTA GIM' }),
     ).toBeInTheDocument();
   });
 

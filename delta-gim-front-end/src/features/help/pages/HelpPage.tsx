@@ -67,7 +67,7 @@ export function HelpPage() {
           Ayuda
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Respuestas rápidas para usar delta-gim.
+          Respuestas rápidas para usar DELTA GIM.
         </Typography>
       </Box>
 

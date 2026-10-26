@@ -146,7 +146,7 @@ export function InvitationCard({ invitation, cardRef }: InvitationCardProps) {
               color: color.onSurface,
             }}
           >
-            delta-gim
+            DELTA GIM
           </Typography>
         </Box>
         <Box

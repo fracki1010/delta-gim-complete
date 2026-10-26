@@ -29,7 +29,7 @@ export function formatExpiryDate(expiresAt: string): string {
 export function buildWhatsAppMessage(invitation: Invitation, origin: string): string {
   const name = inviteeName(invitation);
   return [
-    `¡Hola ${name}! Te esperamos en delta-gim.`,
+    `¡Hola ${name}! Te esperamos en DELTA GIM.`,
     `Te invitamos a sumarte como ${roleLabel(invitation.role)}.`,
     `Ingresá con tu cuenta de Google usando este correo: ${invitation.email}`,
     origin,

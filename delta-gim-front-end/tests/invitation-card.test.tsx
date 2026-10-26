@@ -209,7 +209,7 @@ describe('personalized invitation card', () => {
 
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const payload = share.mock.calls[0]?.[0] as ShareData;
-    expect(payload.text).toContain('delta-gim');
+    expect(payload.text).toContain('DELTA GIM');
     expect(payload.text).toContain('newcoach@example.com');
     expect(payload.files).toHaveLength(1);
     expect(payload.files?.[0]?.type).toBe('image/png');

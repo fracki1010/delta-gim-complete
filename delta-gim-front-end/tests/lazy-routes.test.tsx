@@ -111,7 +111,7 @@ describe('lazy routes', () => {
     renderAt('/login', { initialUser: null });
 
     expect(
-      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
+      await screen.findByRole('heading', { name: 'Iniciar sesión en DELTA GIM' }),
     ).toBeInTheDocument();
   });
 
@@ -231,7 +231,7 @@ describe('lazy routes', () => {
     renderAt('/member/mis-clases', { initialUser: null });
 
     expect(
-      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
+      await screen.findByRole('heading', { name: 'Iniciar sesión en DELTA GIM' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Mis Clases' })).toBeNull();
   });
@@ -242,7 +242,7 @@ describe('lazy routes', () => {
     renderAt('/member', { initialUser: null });
 
     expect(
-      await screen.findByRole('heading', { name: 'Iniciar sesión en delta-gim' }),
+      await screen.findByRole('heading', { name: 'Iniciar sesión en DELTA GIM' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Hola, Member/ })).toBeNull();
   });

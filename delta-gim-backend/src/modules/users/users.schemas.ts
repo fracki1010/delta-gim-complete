@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import { isRole, type Role, type UserStatus } from '../../auth/roles.js';
+import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 
 /** Comma-separated roles (`roles=reception,coach`); unknown values are rejected. */
 const roleFilter = z
@@ -36,6 +37,33 @@ export const listUsersQuery = z.object({
 });
 
 export type ListUsersQuery = z.infer<typeof listUsersQuery>;
+
+export const userIdParams = z.object({
+  id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'debe ser un ObjectId de Mongo'),
+});
+
+/**
+ * Admin edit of an existing user. `super_admin` is not part of
+ * `INVITABLE_ROLES`, so it can never be granted through this endpoint. `pending`
+ * is not settable either: accounts are activated by provisioning or invitations.
+ */
+export const updateUserBody = z
+  .object({
+    roles: z
+      .array(z.enum(INVITABLE_ROLES))
+      .min(1, 'debe incluir al menos un rol')
+      .max(INVITABLE_ROLES.length, 'demasiados roles')
+      .refine((roles) => new Set(roles).size === roles.length, {
+        message: 'no se permiten roles repetidos',
+      })
+      .optional(),
+    status: z.enum(['active', 'disabled']).optional(),
+  })
+  .refine((value) => value.roles !== undefined || value.status !== undefined, {
+    message: 'se requiere roles o estado',
+  });
+
+export type UpdateUserBody = z.infer<typeof updateUserBody>;
 
 /** Minimal identity used to enrich rosters; never carries secrets. */
 export interface MemberSummary {

@@ -1,11 +1,26 @@
 import { Types } from 'mongoose';
 
+import { AppError } from '../../errors/app-error.js';
 import { UserModel } from '../../models/user.js';
-import { toUserSummary, type ListUsersQuery, type UserSummary } from './users.schemas.js';
+import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
+import {
+  toUserSummary,
+  type ListUsersQuery,
+  type UpdateUserBody,
+  type UserSummary,
+} from './users.schemas.js';
 
 export interface UserService {
   list(tenantId: string, query: ListUsersQuery): Promise<UserSummary[]>;
+  update(
+    tenantId: string,
+    actorId: string | null,
+    userId: string,
+    input: UpdateUserBody,
+  ): Promise<UserSummary>;
 }
+
+const GRANTABLE_ROLES: ReadonlySet<string> = new Set(INVITABLE_ROLES);
 
 /** Escape user input before building a case-insensitive regex. */
 function escapeRegex(value: string): string {
@@ -42,6 +57,62 @@ export function createUserService(): UserService {
         .lean();
 
       return users.map((user) => toUserSummary(user));
+    },
+
+    async update(tenantId, actorId, userId, input) {
+      const tenant = new Types.ObjectId(tenantId);
+      const target = await UserModel.findOne({
+        _id: new Types.ObjectId(userId),
+        tenantId: tenant,
+      })
+        .select('name email roles status')
+        .lean();
+
+      // Foreign-tenant ids are indistinguishable from unknown ids so a tenant
+      // can never enumerate another tenant's directory.
+      if (!target) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      if (target.roles.includes('super_admin')) {
+        throw new AppError(403, 'USER_PROTECTED', 'No se puede editar a un superadministrador');
+      }
+
+      if (actorId && String(target._id) === actorId) {
+        throw new AppError(403, 'SELF_EDIT_FORBIDDEN', 'No puedes editar tu propia cuenta');
+      }
+
+      const update: Record<string, unknown> = {};
+
+      if (input.roles) {
+        const notGrantable = input.roles.filter((role) => !GRANTABLE_ROLES.has(role));
+        if (notGrantable.length > 0) {
+          throw new AppError(
+            403,
+            'ROLE_NOT_GRANTABLE',
+            'No se puede asignar el rol de superadministrador',
+          );
+        }
+        update.roles = input.roles;
+      }
+
+      if (input.status) {
+        update.status = input.status;
+      }
+
+      const updated = await UserModel.findOneAndUpdate(
+        { _id: target._id, tenantId: tenant },
+        { $set: update },
+        { returnDocument: 'after' },
+      )
+        .select('name email roles status')
+        .lean();
+
+      if (!updated) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      return toUserSummary(updated);
     },
   };
 }

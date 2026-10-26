@@ -1,12 +1,12 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
-import request from 'supertest';
+import request, { type Response as SupertestResponse } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { UserModel } from '../../src/models/user.js';
-import { createSession, readHeaders, type TestSession } from '../helpers/session.js';
+import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import { TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
 
 const app = buildApp({ apiBasePath: '/api' });
@@ -15,11 +15,13 @@ const ALICE_A = '64b7f0c2f1a2b3c4d5e6f741';
 const BOB_A = '64b7f0c2f1a2b3c4d5e6f742';
 const CAROL_A = '64b7f0c2f1a2b3c4d5e6f743';
 const ALICE_B = '64b7f0c2f1a2b3c4d5e6f744';
+const SUPER_A = '64b7f0c2f1a2b3c4d5e6f745';
 
 let mongo: MongoMemoryServer;
 let receptionA: TestSession;
 let adminA: TestSession;
 let memberA: TestSession;
+let superAdminA: TestSession;
 let tenantlessAdmin: TestSession;
 
 beforeAll(async () => {
@@ -47,6 +49,13 @@ beforeAll(async () => {
     name: 'Member A',
     tenantId: TENANT_A,
     roles: ['member'],
+  });
+  superAdminA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f756',
+    email: 'root@tenant-a.test',
+    name: 'Root A',
+    tenantId: TENANT_A,
+    roles: ['super_admin'],
   });
   tenantlessAdmin = await createSession({
     userId: '64b7f0c2f1a2b3c4d5e6f754',
@@ -190,5 +199,128 @@ describe('GET /api/users', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('PATCH /api/users/:id', () => {
+  async function patchUser(
+    actor: TestSession,
+    id: string,
+    body: Record<string, unknown>,
+  ): Promise<SupertestResponse> {
+    return request(app).patch(`/api/users/${id}`).set(writeHeaders(actor)).send(body);
+  }
+
+  it('replaces the target roles and returns the updated summary', async () => {
+    const response = await patchUser(adminA, BOB_A, { roles: ['coach', 'reception'] });
+
+    expect(response.status).toBe(200);
+    expect(response.body.user).toEqual({
+      id: BOB_A,
+      name: 'Bob Coach',
+      email: 'bob@tenant-a.test',
+      roles: ['coach', 'reception'],
+      status: 'active',
+    });
+
+    const stored = await UserModel.findById(BOB_A).lean();
+    expect(stored?.roles).toEqual(['coach', 'reception']);
+  });
+
+  it('disables and re-enables an account', async () => {
+    const disabled = await patchUser(adminA, BOB_A, { status: 'disabled' });
+
+    expect(disabled.status).toBe(200);
+    expect(disabled.body.user.status).toBe('disabled');
+    expect((await UserModel.findById(BOB_A).lean())?.status).toBe('disabled');
+
+    const enabled = await patchUser(adminA, BOB_A, { status: 'active' });
+
+    expect(enabled.status).toBe(200);
+    expect(enabled.body.user.status).toBe('active');
+    expect((await UserModel.findById(BOB_A).lean())?.status).toBe('active');
+  });
+
+  it('lets a super_admin actor edit a tenant user', async () => {
+    const response = await patchUser(superAdminA, BOB_A, { status: 'disabled' });
+
+    expect(response.status).toBe(200);
+    expect((await UserModel.findById(BOB_A).lean())?.status).toBe('disabled');
+  });
+
+  it('refuses to edit a user that holds super_admin', async () => {
+    await UserModel.create({
+      _id: new Types.ObjectId(SUPER_A),
+      googleId: 'google-super-a',
+      email: 'root@tenant-a.test',
+      emailVerified: true,
+      name: 'Root A',
+      tenantId: new Types.ObjectId(TENANT_A),
+      roles: ['super_admin'],
+      status: 'active',
+    });
+
+    const response = await patchUser(adminA, SUPER_A, { status: 'disabled' });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('USER_PROTECTED');
+    expect(response.body.error.message).toBe('No se puede editar a un superadministrador');
+    expect((await UserModel.findById(SUPER_A).lean())?.status).toBe('active');
+  });
+
+  it('refuses to edit the actor itself', async () => {
+    await UserModel.create({
+      _id: new Types.ObjectId(adminA.actor.userId),
+      googleId: 'google-admin-a',
+      email: 'admin@tenant-a.test',
+      emailVerified: true,
+      name: 'Admin A',
+      tenantId: new Types.ObjectId(TENANT_A),
+      roles: ['admin'],
+      status: 'active',
+    });
+
+    const response = await patchUser(adminA, adminA.actor.userId, { roles: ['member'] });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('SELF_EDIT_FORBIDDEN');
+    expect((await UserModel.findById(adminA.actor.userId).lean())?.roles).toEqual(['admin']);
+  });
+
+  it('hides users from another tenant behind a 404', async () => {
+    const response = await patchUser(adminA, ALICE_B, { status: 'disabled' });
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('USER_NOT_FOUND');
+    expect((await UserModel.findById(ALICE_B).lean())?.status).toBe('active');
+  });
+
+  it('refuses to grant super_admin through this endpoint', async () => {
+    const response = await patchUser(adminA, BOB_A, { roles: ['super_admin'] });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect((await UserModel.findById(BOB_A).lean())?.roles).toEqual(['coach']);
+  });
+
+  it('rejects empty, invalid, or pending updates', async () => {
+    const empty = await patchUser(adminA, BOB_A, {});
+    const noRoles = await patchUser(adminA, BOB_A, { roles: [] });
+    const duplicated = await patchUser(adminA, BOB_A, { roles: ['coach', 'coach'] });
+    const pending = await patchUser(adminA, BOB_A, { status: 'pending' });
+    const malformedId = await patchUser(adminA, 'not-an-object-id', { status: 'disabled' });
+
+    for (const response of [empty, noRoles, duplicated, pending, malformedId]) {
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('forbids non-admin actors from editing users', async () => {
+    const response = await patchUser(receptionA, BOB_A, { roles: ['member'] });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+    expect((await UserModel.findById(BOB_A).lean())?.roles).toEqual(['coach']);
   });
 });

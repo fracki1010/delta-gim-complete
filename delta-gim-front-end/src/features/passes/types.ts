@@ -1,3 +1,5 @@
+import type { BookingStatus } from '../bookings/types';
+
 /** Bundle families an operator can grant, mirroring the backend vocabulary. */
 export type PassType = 'single' | 'pack' | 'membership';
 
@@ -38,4 +40,37 @@ export interface GrantPassInput {
   /** ISO-8601 instant with an explicit timezone. */
   expiresAt: string;
   type?: PassType;
+}
+
+/** The three ways a credit enters or leaves the member's balance. */
+export type CreditMovementType = 'grant' | 'consume' | 'refund';
+
+/** A bundle hand-out; `credits` is the amount originally granted. */
+export interface GrantMovement {
+  id: string;
+  type: 'grant';
+  at: string;
+  credits: number;
+  expiresAt: string;
+  passId: string;
+}
+
+/** A booking that took one credit, or the refund that gave it back. */
+export interface BookingMovement {
+  id: string;
+  type: 'consume' | 'refund';
+  at: string;
+  credits: number;
+  bookingId: string;
+  sessionId: string;
+  activityName: string | null;
+  startsAt: string | null;
+  status: BookingStatus;
+}
+
+export type CreditMovement = GrantMovement | BookingMovement;
+
+/** The timeline endpoint answers `{ movements }`. */
+export interface CreditHistoryResult {
+  movements: CreditMovement[];
 }

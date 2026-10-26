@@ -73,7 +73,11 @@ export const queryKeys = {
     all: () => [...root, 'passes'] as const,
     /** The signed-in member's own passes and balance. */
     mine: () => [...root, 'passes', 'me'] as const,
+    /** The signed-in member's credit movement timeline. */
+    history: () => [...root, 'passes', 'me', 'history'] as const,
     /** Staff view of one member's passes. */
     user: (userId: string) => [...root, 'passes', 'user', userId] as const,
+    /** Staff view of one member's credit movement timeline. */
+    userHistory: (userId: string) => [...root, 'passes', 'user', userId, 'history'] as const,
   },
 } as const;

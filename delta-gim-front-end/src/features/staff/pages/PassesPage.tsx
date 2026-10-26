@@ -11,8 +11,9 @@ import Typography from '@mui/material/Typography';
 import { Toast, describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
 import { useUsers } from '../../users/hooks';
 import type { UserSummary } from '../../users/types';
+import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
-import { useGrantPass, useUserPasses } from '../../passes/hooks';
+import { useGrantPass, useUserPasses, useUserPassHistory } from '../../passes/hooks';
 import {
   PASS_TYPES,
   PASS_TYPE_LABELS,
@@ -44,6 +45,7 @@ export function PassesPage() {
     search.trim().length >= MIN_SEARCH_LENGTH,
   );
   const passesQuery = useUserPasses(selected?.id ?? null);
+  const historyQuery = useUserPassHistory(selected?.id ?? null);
   const grantMutation = useGrantPass();
 
   // Inactive accounts are not useful for a grant; the server already scopes tenants.
@@ -213,6 +215,21 @@ export function PassesPage() {
           >
             <PassList passes={passes} />
           </QueryStateBoundary>
+
+          <Box sx={{ mt: 3 }}>
+            <Typography variant="h6" component="h3" sx={{ mb: 1 }}>
+              Movimientos de {selected.name}
+            </Typography>
+            <QueryStateBoundary
+              isLoading={historyQuery.isLoading}
+              error={historyQuery.error}
+              isEmpty={(historyQuery.data ?? []).length === 0}
+              emptyMessage="Este socio todavía no tiene movimientos de créditos."
+              onRetry={() => void historyQuery.refetch()}
+            >
+              <CreditHistory movements={historyQuery.data ?? []} />
+            </QueryStateBoundary>
+          </Box>
         </Paper>
       ) : (
         <Alert severity="info">Selecciona un socio para ver sus pases.</Alert>

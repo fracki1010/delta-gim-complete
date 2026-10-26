@@ -1,5 +1,5 @@
 import { apiFetch } from '../../lib/api-client';
-import type { GrantPassInput, Pass, PassSummary, PassesResult } from './types';
+import type { CreditMovement, GrantPassInput, Pass, PassSummary, PassesResult } from './types';
 
 /** Both pass reads answer `{ passes, summary }`. */
 interface PassesEnvelope {
@@ -46,4 +46,36 @@ export async function grantPass(input: GrantPassInput): Promise<Pass> {
     body: JSON.stringify(input),
   });
   return pass;
+}
+
+/** Both history reads answer `{ movements }`; tolerate a partial envelope. */
+interface HistoryEnvelope {
+  movements?: CreditMovement[];
+}
+
+function normalizeHistory(envelope: HistoryEnvelope): CreditMovement[] {
+  return envelope.movements ?? [];
+}
+
+function limitQuery(limit?: number): string {
+  return limit === undefined ? '' : `?limit=${limit}`;
+}
+
+/** Read the signed-in member's grant/consume/refund timeline. */
+export async function listMyPassHistory(limit?: number): Promise<CreditMovement[]> {
+  return normalizeHistory(
+    await apiFetch<HistoryEnvelope>(`/passes/me/history${limitQuery(limit)}`),
+  );
+}
+
+/** Staff view of one member's timeline; the tenant comes from the session. */
+export async function listUserPassHistory(
+  userId: string,
+  limit?: number,
+): Promise<CreditMovement[]> {
+  return normalizeHistory(
+    await apiFetch<HistoryEnvelope>(
+      `/passes/user/${encodeURIComponent(userId)}/history${limitQuery(limit)}`,
+    ),
+  );
 }

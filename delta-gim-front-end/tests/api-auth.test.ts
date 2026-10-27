@@ -1,5 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AUTH_EXPIRED_EVENT, ApiError, CSRF_COOKIE_NAME, apiFetch } from '../src/lib/api-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTH_EXPIRED_EVENT, ApiError, apiFetch } from '../src/lib/api-client';
+import {
+  REFRESH_TOKEN_STORAGE_KEY,
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  setTokens,
+} from '../src/features/auth/token-store';
 
 interface FakeResponseInit {
   status?: number;
@@ -40,51 +47,56 @@ function stubFetch(...responses: Response[]) {
   return spy;
 }
 
-function clearCsrfCookie() {
-  document.cookie = `${CSRF_COOKIE_NAME}=; Max-Age=0; path=/`;
+function headersOf(spy: ReturnType<typeof stubFetch>, call: number): Record<string, string> {
+  const [, init] = spy.mock.calls[call] as [string, RequestInit];
+  return init.headers as Record<string, string>;
 }
 
 describe('api-client auth behaviour', () => {
+  beforeEach(() => {
+    clearTokens();
+    localStorage.clear();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    clearCsrfCookie();
+    clearTokens();
+    localStorage.clear();
   });
 
-  it('sends cookies with every request', async () => {
+  it('attaches the bearer token when signed in', async () => {
+    setTokens({ accessToken: 'access-123', refreshToken: 'refresh-123' });
     const spy = stubFetch(fakeResponse({ body: { status: 'ok' } }));
 
     await apiFetch('/health');
 
-    const [, init] = spy.mock.calls[0] as [string, RequestInit];
-    expect(init.credentials).toBe('include');
+    expect(headersOf(spy, 0)).toMatchObject({ Authorization: 'Bearer access-123' });
   });
 
-  it('attaches the CSRF header on mutations using the readable cookie', async () => {
-    document.cookie = `${CSRF_COOKIE_NAME}=csrf-token-123; path=/`;
+  it('does not attach an Authorization header for guests', async () => {
     const spy = stubFetch(fakeResponse({ body: {} }));
 
-    await apiFetch('/invitations', { method: 'POST', body: JSON.stringify({ email: 'a@b.c' }) });
+    await apiFetch('/health');
 
-    const [, init] = spy.mock.calls[0] as [string, RequestInit];
-    expect(init.headers).toMatchObject({ 'X-CSRF-Token': 'csrf-token-123' });
+    expect(headersOf(spy, 0)).not.toHaveProperty('Authorization');
   });
 
-  it('does not attach the CSRF header on safe requests', async () => {
-    document.cookie = `${CSRF_COOKIE_NAME}=csrf-token-123; path=/`;
+  it('does not depend on ambient cookies', async () => {
     const spy = stubFetch(fakeResponse({ body: {} }));
 
     await apiFetch('/health');
 
     const [, init] = spy.mock.calls[0] as [string, RequestInit];
-    expect(init.headers).not.toHaveProperty('X-CSRF-Token');
+    expect(init.credentials).toBeUndefined();
   });
 
   it('refreshes once and retries concurrent requests after a 401', async () => {
+    setTokens({ accessToken: 'expired', refreshToken: 'refresh-1' });
     const spy = stubFetch(
       unauthorized(),
       unauthorized(),
-      fakeResponse({ body: { user: {} } }),
+      fakeResponse({ body: { accessToken: 'fresh', refreshToken: 'refresh-2' } }),
       fakeResponse({ body: { first: true } }),
       fakeResponse({ body: { second: true } }),
     );
@@ -100,20 +112,46 @@ describe('api-client auth behaviour', () => {
     const refreshCalls = spy.mock.calls.filter(([url]) => url === '/api/auth/refresh');
     expect(refreshCalls).toHaveLength(1);
     expect(spy).toHaveBeenCalledTimes(5);
+
+    const [, refreshInit] = refreshCalls[0] as [string, RequestInit];
+    expect(refreshInit.body).toBe(JSON.stringify({ refreshToken: 'refresh-1' }));
+
+    // The retries use the newly issued access token.
+    expect(headersOf(spy, 3)).toMatchObject({ Authorization: 'Bearer fresh' });
+    expect(headersOf(spy, 4)).toMatchObject({ Authorization: 'Bearer fresh' });
+
+    expect(getAccessToken()).toBe('fresh');
+    expect(getRefreshToken()).toBe('refresh-2');
+    expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('refresh-2');
   });
 
-  it('surfaces an auth-expired error and emits the event when refresh fails', async () => {
+  it('surfaces an auth-expired error, clears tokens, and emits the event when refresh fails', async () => {
+    setTokens({ accessToken: 'expired', refreshToken: 'refresh-1' });
     stubFetch(unauthorized(), unauthorized());
     const listener = vi.fn();
     window.addEventListener(AUTH_EXPIRED_EVENT, listener);
 
     await expect(apiFetch('/a')).rejects.toMatchObject({ code: 'AUTH_EXPIRED' });
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(getAccessToken()).toBeNull();
+    expect(getRefreshToken()).toBeNull();
 
     window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
   });
 
-  it('never refreshes while signing in', async () => {
+  it('treats a 401 without a stored refresh token as an expired session', async () => {
+    const spy = stubFetch(unauthorized());
+    const listener = vi.fn();
+    window.addEventListener(AUTH_EXPIRED_EVENT, listener);
+
+    await expect(apiFetch('/a')).rejects.toMatchObject({ code: 'AUTH_EXPIRED' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
+  });
+
+  it('never refreshes while using an auth endpoint', async () => {
     const spy = stubFetch(unauthorized());
 
     await expect(

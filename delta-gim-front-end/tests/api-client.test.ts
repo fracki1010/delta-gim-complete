@@ -29,6 +29,7 @@ function stubFetch(response: Response) {
 describe('api-client', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -62,6 +63,16 @@ describe('api-client', () => {
 
   it('falls back to the relative /api path when VITE_API_URL is unset', () => {
     expect(resolveBaseUrl()).toBe('/api');
+  });
+
+  it('uses VITE_API_URL as the base when the Firebase build defines it', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://delta.padexa.online/api');
+    const spy = stubFetch(fakeResponse({ body: {} }));
+
+    await apiFetch('/health');
+
+    expect(resolveBaseUrl()).toBe('https://delta.padexa.online/api');
+    expect(spy).toHaveBeenCalledWith('https://delta.padexa.online/api/health', expect.anything());
   });
 
   it('prefixes requests with the resolved base URL', async () => {

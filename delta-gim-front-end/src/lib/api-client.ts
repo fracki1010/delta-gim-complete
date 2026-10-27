@@ -1,3 +1,10 @@
+import {
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  setTokens,
+} from '../features/auth/token-store';
+
 /** Error envelope returned by the backend for any non-2xx response. */
 export interface ApiErrorBody {
   error: {
@@ -25,14 +32,8 @@ export class ApiError extends Error {
 /** Window event dispatched when the session can no longer be refreshed. */
 export const AUTH_EXPIRED_EVENT = 'auth:expired';
 
-/** Readable CSRF cookie set by the backend alongside the httpOnly session cookies. */
-export const CSRF_COOKIE_NAME = 'csrf_token';
-
 /** Relative fallback used in development via the `/api` Vite proxy. */
 const FALLBACK_BASE_URL = '/api';
-
-/** Methods that mutate state and therefore require the double-submit CSRF header. */
-const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** Auth endpoints must never trigger the refresh-retry loop. */
 const REFRESH_EXEMPT_PATHS = new Set(['/auth/google', '/auth/refresh', '/auth/logout']);
@@ -62,21 +63,6 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   );
 }
 
-/** Read a non-httpOnly cookie (the CSRF token) from `document.cookie`. */
-export function readCookie(name: string): string | null {
-  if (typeof document === 'undefined') {
-    return null;
-  }
-
-  for (const entry of document.cookie.split(';')) {
-    const [cookieName, ...rest] = entry.trim().split('=');
-    if (cookieName === name) {
-      return decodeURIComponent(rest.join('='));
-    }
-  }
-  return null;
-}
-
 function requestPathname(path: string): string {
   try {
     return new URL(path, 'http://localhost').pathname;
@@ -93,26 +79,19 @@ function buildUrl(path: string): string {
   return `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-function csrfHeaders(method: string): Record<string, string> {
-  if (!MUTATING_METHODS.has(method)) {
-    return {};
-  }
-  const token = readCookie(CSRF_COOKIE_NAME);
-  return token ? { 'X-CSRF-Token': token } : {};
-}
-
 /**
- * Single HTTP round-trip. Always sends cookies so the httpOnly session is used,
- * and attaches the readable CSRF token on mutations.
+ * Single HTTP round-trip. Bearer auth is explicit, so requests carry the access
+ * token in the `Authorization` header instead of ambient cookies.
  */
-async function perform<T>(path: string, init: RequestInit | undefined, method: string): Promise<T> {
+async function perform<T>(path: string, init: RequestInit | undefined): Promise<T> {
+  const accessToken = getAccessToken();
+
   const response = await fetch(buildUrl(path), {
     ...init,
-    credentials: 'include',
     headers: {
       Accept: 'application/json',
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...csrfHeaders(method),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...init?.headers,
     },
   });
@@ -143,20 +122,36 @@ async function perform<T>(path: string, init: RequestInit | undefined, method: s
   return payload as T;
 }
 
+interface RefreshResponse {
+  accessToken: string;
+  refreshToken: string;
+}
+
 let refreshPromise: Promise<void> | null = null;
 
 /**
- * Refresh the session once for all concurrent callers. The backend rotates the
- * refresh cookie on success, so parallel refreshes would revoke each other.
+ * Exchange the persisted refresh token for a new pair and store it. The backend
+ * rotates the refresh token, so parallel refreshes would revoke each other.
  */
-function refreshSession(): Promise<void> {
-  refreshPromise ??= (async () => {
-    try {
-      await perform<unknown>('/auth/refresh', { method: 'POST' }, 'POST');
-    } finally {
-      refreshPromise = null;
-    }
-  })();
+async function refreshTokens(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) {
+    throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
+  }
+
+  const session = await perform<RefreshResponse>('/auth/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  });
+
+  setTokens(session);
+}
+
+/** Single-flight wrapper: concurrent 401s share one refresh round-trip. */
+function refreshSessionOnce(): Promise<void> {
+  refreshPromise ??= refreshTokens().finally(() => {
+    refreshPromise = null;
+  });
 
   return refreshPromise;
 }
@@ -168,15 +163,13 @@ function notifyAuthExpired(): void {
 }
 
 /**
- * Thin JSON fetch wrapper. Sends cookies, parses the response, normalizes any
- * non-2xx response into a thrown {@link ApiError}, and on a `401` refreshes the
- * session once before retrying the original request.
+ * Thin JSON fetch wrapper. Attaches the bearer token, parses the response,
+ * normalizes any non-2xx response into a thrown {@link ApiError}, and on a `401`
+ * refreshes the token pair once before retrying the original request.
  */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const method = (init?.method ?? 'GET').toUpperCase();
-
   try {
-    return await perform<T>(path, init, method);
+    return await perform<T>(path, init);
   } catch (error) {
     const canRetry =
       error instanceof ApiError &&
@@ -188,16 +181,18 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
 
     try {
-      await refreshSession();
+      await refreshSessionOnce();
     } catch {
+      clearTokens();
       notifyAuthExpired();
       throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
     }
 
     try {
-      return await perform<T>(path, init, method);
+      return await perform<T>(path, init);
     } catch (retryError) {
       if (retryError instanceof ApiError && retryError.status === 401) {
+        clearTokens();
         notifyAuthExpired();
         throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
       }

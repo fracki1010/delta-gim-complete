@@ -17,6 +17,15 @@ set -euo pipefail
 : "${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID to the Google Web Client ID}"
 : "${SUPER_ADMIN_EMAILS:?Set SUPER_ADMIN_EMAILS to the bootstrap administrator email(s)}"
 
+# Cloud Run and Hosting rewrites require the Blaze plan. Fail fast instead of
+# halfway through a deploy when the billing account is still closed.
+BILLING_ENABLED="$(gcloud billing projects describe "${FIREBASE_PROJECT_ID}" --format='value(billingEnabled)' 2>/dev/null || echo False)"
+if [[ "${BILLING_ENABLED}" != "True" ]]; then
+  echo "ERROR: billing is not enabled for ${FIREBASE_PROJECT_ID} (billingEnabled=${BILLING_ENABLED})."
+  echo "       Cloud Run + Hosting rewrites need the Blaze plan. Enable billing and rerun."
+  exit 1
+fi
+
 REGION="${REGION:-southamerica-east1}"
 SERVICE="${SERVICE:-delta-gim-api}"
 REPOSITORY="${REPOSITORY:-delta-gim}"
@@ -51,7 +60,7 @@ gcloud run deploy "${SERVICE}" \
 echo "==> Building the frontend bundle (same-origin /api)"
 VITE_GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID}" npm run build --workspace delta-gim-front-end
 
-echo "==> Publishing Hosting for project ${FIREBASE_PROJECT_ID}"
-firebase deploy --only hosting --project "${FIREBASE_PROJECT_ID}"
+echo "==> Publishing Hosting for project ${FIREBASE_PROJECT_ID} (full app config)"
+firebase deploy --only hosting --project "${FIREBASE_PROJECT_ID}" --config firebase.prod.json
 
 echo "==> Done: https://${FIREBASE_PROJECT_ID}.web.app"

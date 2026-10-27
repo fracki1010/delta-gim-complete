@@ -4,6 +4,22 @@ delta-gim runs as a Cloud Run backend behind Firebase Hosting. Hosting serves th
 Vite SPA from `delta-gim-front-end/dist` and rewrites `/api/**` to the Cloud Run
 service with the prefix intact, so session cookies stay first-party.
 
+## Current state (two topologies, same codebase)
+
+- **A — Self-hosted (current production).** `https://delta.padexa.online` runs the
+  Docker stack from `docker-compose.prod.yml` behind the host Caddy. Cookies are
+  first-party. `https://deltagim.web.app` is a Firebase Hosting **redirect** to it
+  (`firebase.json` → `firebase-hosting/index.html`). Free (Spark), works on every
+  device.
+- **B — Firebase full app (ready, gated on Blaze).** Firebase Hosting serves the SPA
+  and rewrites `/api/**` to Cloud Run (`firebase.prod.json`). Same-origin cookies, so
+  `deltagim.web.app` stays in the address bar. Requires billing enabled;
+  `scripts/deploy.sh` aborts until `billingEnabled=True`.
+
+Switch from A to B by running `scripts/deploy.sh` once billing is open (it uses
+`firebase.prod.json`). `firebase.json` stays as the redirect config so A keeps
+working.
+
 ## Prerequisites
 
 - Firebase project on the Blaze plan, same GCP project as Cloud Run.

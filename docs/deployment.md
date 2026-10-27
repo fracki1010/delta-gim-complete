@@ -4,21 +4,34 @@ delta-gim runs as a Cloud Run backend behind Firebase Hosting. Hosting serves th
 Vite SPA from `delta-gim-front-end/dist` and rewrites `/api/**` to the Cloud Run
 service with the prefix intact, so session cookies stay first-party.
 
-## Current state (two topologies, same codebase)
+## Current production topology
 
-- **A — Self-hosted (current production).** `https://delta.padexa.online` runs the
-  Docker stack from `docker-compose.prod.yml` behind the host Caddy. Cookies are
-  first-party. `https://deltagim.web.app` is a Firebase Hosting **redirect** to it
-  (`firebase.json` → `firebase-hosting/index.html`). Free (Spark), works on every
-  device.
-- **B — Firebase full app (ready, gated on Blaze).** Firebase Hosting serves the SPA
-  and rewrites `/api/**` to Cloud Run (`firebase.prod.json`). Same-origin cookies, so
-  `deltagim.web.app` stays in the address bar. Requires billing enabled;
-  `scripts/deploy.sh` aborts until `billingEnabled=True`.
+- **App:** `https://deltagim.web.app` — Firebase Hosting serves the Vite SPA from
+  `delta-gim-front-end/dist`, built with `VITE_API_URL=https://delta.padexa.online/api`.
+- **API:** `https://delta.padexa.online` — the Docker stack on the user's server.
+  Cross-origin calls authenticate with **Bearer tokens** (`Authorization`), so
+  Safari/iOS third-party-cookie blocking does not apply.
+- **Same-origin fallback:** `https://delta.padexa.online` also serves the SPA (built
+  without `VITE_API_URL`, so `/api` stays relative) and keeps working.
+- **Google OAuth:** the Web Client ID must list `https://deltagim.web.app` **and**
+  `https://delta.padexa.online` under *Authorized JavaScript origins*.
 
-Switch from A to B by running `scripts/deploy.sh` once billing is open (it uses
-`firebase.prod.json`). `firebase.json` stays as the redirect config so A keeps
-working.
+### Deploying the Firebase SPA
+
+```bash
+VITE_API_URL="https://delta.padexa.online/api" \
+VITE_GOOGLE_CLIENT_ID="<web-client-id>" \
+npm run build -w delta-gim-front-end
+
+firebase deploy --only hosting --config firebase.webapp.json --project deltagim
+```
+
+- `firebase.webapp.json` is the real SPA config (no `/api` rewrite; the bundle calls
+  the API cross-origin).
+- `firebase.json` is the legacy redirect config; `firebase.prod.json` is the
+  Cloud Run variant (not used).
+- The backend must allow `https://deltagim.web.app` in `CORS_ORIGIN`
+  (comma-separated list).
 
 ## Prerequisites
 

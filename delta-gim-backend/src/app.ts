@@ -6,7 +6,7 @@ import type { CookieConfig } from './auth/cookies.js';
 import { createGoogleTokenVerifier } from './auth/google-verifier.js';
 import type { GoogleTokenVerifier } from './auth/google-token-verifier.js';
 import { createTokenService, parseDuration } from './auth/tokens.js';
-import { env } from './config/env.js';
+import { allowedOrigins, env } from './config/env.js';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createCsrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/error-handler.js';
@@ -110,9 +110,9 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   app.use(requestLogger);
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin: allowedOrigins(),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
     }),
   );
   app.use(cookieParser());

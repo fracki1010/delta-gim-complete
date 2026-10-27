@@ -3,7 +3,7 @@ process.env.NODE_ENV = 'test';
 process.env.LOG_LEVEL = 'silent';
 process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/delta-gim-test';
 process.env.PORT ??= '4000';
-process.env.CORS_ORIGIN ??= 'http://localhost:5173';
+process.env.CORS_ORIGIN ??= 'http://localhost:5173,https://deltagim.web.app';
 // Legacy suites exercise root paths; the prefix contract has its own suite.
 process.env.API_BASE_PATH ??= '';
 

@@ -12,6 +12,25 @@ export const googleLoginBody = z.object({
 
 export type GoogleLoginBody = z.infer<typeof googleLoginBody>;
 
+/**
+ * Optional refresh token for `POST /auth/refresh` and `POST /auth/logout`.
+ * Cross-origin clients send it in the body; same-origin clients keep using the
+ * `dg_refresh` cookie. A missing body defaults to an empty object so cookie
+ * requests validate unchanged.
+ */
+export const refreshTokenBody = z
+  .object({
+    refreshToken: z.string().min(1).optional(),
+  })
+  .default({});
+
+export type RefreshTokenBody = z.infer<typeof refreshTokenBody>;
+
+/** `POST /auth/logout` accepts the same optional body as refresh. */
+export const logoutBody = refreshTokenBody;
+
+export type LogoutBody = z.infer<typeof logoutBody>;
+
 /** Public shape of the authenticated actor. Never contains tokens. */
 export interface AuthUser {
   id: string;

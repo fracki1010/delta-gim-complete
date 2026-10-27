@@ -43,6 +43,8 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']),
     PORT: z.coerce.number().int().positive(),
     MONGODB_URI: z.string().min(1),
+    // Comma-separated allowlist of browser origins allowed to call the API.
+    // Kept as a string for backward compatibility; `allowedOrigins()` parses it.
     CORS_ORIGIN: z.string().min(1),
 
     // Prefix shared by every feature router; probes stay at the server root.
@@ -152,3 +154,19 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 
 /** Validated, typed config. Importing this module validates the environment. */
 export const env: Env = loadEnv();
+
+/**
+ * Split the comma-separated `CORS_ORIGIN` value into a trimmed allowlist,
+ * dropping empty entries so trailing commas never create a blank origin.
+ */
+export function parseAllowedOrigins(value: string): string[] {
+  return value
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+}
+
+/** Browser origins allowed to call the API, parsed from `env.CORS_ORIGIN`. */
+export function allowedOrigins(): string[] {
+  return parseAllowedOrigins(env.CORS_ORIGIN);
+}

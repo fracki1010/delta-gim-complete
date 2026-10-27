@@ -11,7 +11,12 @@ import {
 import { createCsrfToken } from '../../auth/csrf.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../errors/app-error.js';
-import { toAuthUserFromClaims, type GoogleLoginBody } from './auth.schemas.js';
+import {
+  toAuthUserFromClaims,
+  type GoogleLoginBody,
+  type LogoutBody,
+  type RefreshTokenBody,
+} from './auth.schemas.js';
 import type { AuthService, SessionResult } from './auth.service.js';
 
 export interface AuthController {
@@ -22,8 +27,19 @@ export interface AuthController {
 }
 
 /**
- * HTTP mapping for the auth module. Tokens live only in cookies; the response
- * body carries the public actor shape.
+ * Resolve a refresh token from the JSON body first, then the `dg_refresh`
+ * cookie. Cross-origin clients have no cookie; same-origin clients send none.
+ */
+function readRefreshToken(
+  body: RefreshTokenBody | LogoutBody | undefined,
+  req: Parameters<RequestHandler>[0],
+): string | undefined {
+  return body?.refreshToken ?? (req.cookies?.[COOKIE_NAMES.refresh] as string | undefined);
+}
+
+/**
+ * HTTP mapping for the auth module. Tokens are returned in the response body
+ * for bearer clients and also set as cookies for the same-origin deployment.
  */
 export function createAuthController(service: AuthService, config: CookieConfig): AuthController {
   function setSessionCookies(res: Response, session: SessionResult): void {
@@ -44,16 +60,24 @@ export function createAuthController(service: AuthService, config: CookieConfig)
       const session = await service.login(credential, req.get('user-agent') ?? undefined);
 
       setSessionCookies(res, session);
-      res.status(200).json({ user: session.user });
+      res.status(200).json({
+        user: session.user,
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+      });
     },
 
     refresh: async (req, res) => {
-      const rawRefreshToken = req.cookies?.[COOKIE_NAMES.refresh] as string | undefined;
+      const rawRefreshToken = readRefreshToken(req.body as RefreshTokenBody, req);
 
       try {
         const session = await service.refresh(rawRefreshToken, req.get('user-agent') ?? undefined);
         setSessionCookies(res, session);
-        res.status(200).json({ user: session.user });
+        res.status(200).json({
+          user: session.user,
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+        });
       } catch (error) {
         // A failed refresh (rotation, reuse, revoked account) ends the session.
         clearSessionCookies(res);
@@ -62,7 +86,7 @@ export function createAuthController(service: AuthService, config: CookieConfig)
     },
 
     logout: async (req, res) => {
-      const rawRefreshToken = req.cookies?.[COOKIE_NAMES.refresh] as string | undefined;
+      const rawRefreshToken = readRefreshToken(req.body as LogoutBody, req);
 
       try {
         await service.logout(rawRefreshToken);

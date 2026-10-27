@@ -14,17 +14,29 @@ declare global {
   }
 }
 
+/** Extract the token from `Authorization: Bearer <token>`, if present. */
+function readBearerToken(req: Parameters<RequestHandler>[0]): string | undefined {
+  const header = req.get('authorization');
+  if (!header) return undefined;
+
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match?.[1]?.trim() || undefined;
+}
+
 /**
  * Build the authentication middleware around a token service.
  *
- * Missing cookies are `401 AUTH_REQUIRED`; signature/claim failures map to
- * `401 AUTH_INVALID`; expired tokens map to `401 AUTH_EXPIRED` (all raised by
- * the token service). On success the request context is derived exclusively
- * from the verified claims — never from headers.
+ * The `Authorization: Bearer <accessToken>` header takes precedence so a
+ * cross-site SPA can avoid third-party cookies; the `dg_access` cookie remains
+ * as the same-origin fallback. Missing tokens are `401 AUTH_REQUIRED`;
+ * signature/claim failures map to `401 AUTH_INVALID`; expired tokens map to
+ * `401 AUTH_EXPIRED` (all raised by the token service). On success the request
+ * context is derived exclusively from the verified claims — never from headers.
  */
 export function createAuthenticate(tokens: TokenService): RequestHandler {
   return async (req, _res, next) => {
-    const rawToken = req.cookies?.[COOKIE_NAMES.access] as string | undefined;
+    const rawToken =
+      readBearerToken(req) ?? (req.cookies?.[COOKIE_NAMES.access] as string | undefined);
 
     if (!rawToken) {
       return next(new AppError(401, 'AUTH_REQUIRED', 'Se requiere autenticación'));

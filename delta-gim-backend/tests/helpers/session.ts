@@ -2,9 +2,9 @@ import { COOKIE_NAMES } from '../../src/auth/cookies.js';
 import { createCsrfToken } from '../../src/auth/csrf.js';
 import { highestRole, type Role } from '../../src/auth/roles.js';
 import { createTokenService, parseDuration } from '../../src/auth/tokens.js';
-import { env } from '../../src/config/env.js';
+import { allowedOrigins, env } from '../../src/config/env.js';
 
-export const ORIGIN = env.CORS_ORIGIN;
+export const ORIGIN = allowedOrigins()[0] ?? 'http://localhost:5173';
 
 export interface TestActor {
   userId: string;

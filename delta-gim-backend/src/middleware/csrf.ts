@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express';
 
 import { COOKIE_NAMES } from '../auth/cookies.js';
 import { verifyCsrfToken } from '../auth/csrf.js';
-import { env } from '../config/env.js';
+import { allowedOrigins, env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -13,6 +13,17 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * Paths are compared AFTER stripping the configured API base prefix.
  */
 const TOKEN_EXEMPT_PATHS = new Set(['/auth/google', '/auth/logout']);
+
+/**
+ * A bearer token is presented explicitly by the client instead of riding along
+ * with cookies, so a cross-site request cannot forge it. Any well-formed
+ * `Authorization: Bearer` header opts out of the double-submit check; the
+ * token itself is verified later by `authenticate`.
+ */
+function hasBearerAuthorization(req: Parameters<RequestHandler>[0]): boolean {
+  const header = req.get('authorization');
+  return typeof header === 'string' && /^Bearer\s+\S+/i.test(header);
+}
 
 function requestOrigin(req: Parameters<RequestHandler>[0]): string | null {
   const origin = req.get('origin');
@@ -47,9 +58,10 @@ function normalizePath(req: Parameters<RequestHandler>[0], apiBasePath: string):
 /**
  * CSRF defence for state-changing requests.
  *
- * Requires a same-origin `Origin`/`Referer` and, unless the endpoint is
- * token-exempt, a double-submit token: the readable `csrf_token` cookie must
- * match the `X-CSRF-Token` header and carry a valid HMAC. Failures are
+ * Requires an `Origin`/`Referer` from the configured allowlist and, unless the
+ * request carries a bearer token or the endpoint is token-exempt, a
+ * double-submit token: the readable `csrf_token` cookie must match the
+ * `X-CSRF-Token` header and carry a valid HMAC. Failures are
  * `403 CSRF_INVALID` and the handler never runs.
  *
  * `apiBasePath` is injected so the exemption list stays correct regardless of
@@ -62,11 +74,11 @@ export function createCsrfProtection(apiBasePath: string): RequestHandler {
     }
 
     const origin = requestOrigin(req);
-    if (!origin || origin !== env.CORS_ORIGIN) {
+    if (!origin || !allowedOrigins().includes(origin)) {
       return next(new AppError(403, 'CSRF_INVALID', 'Origen de la solicitud no válido'));
     }
 
-    if (TOKEN_EXEMPT_PATHS.has(normalizePath(req, apiBasePath))) {
+    if (hasBearerAuthorization(req) || TOKEN_EXEMPT_PATHS.has(normalizePath(req, apiBasePath))) {
       return next();
     }
 

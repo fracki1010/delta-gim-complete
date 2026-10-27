@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { EnvValidationError, MIN_SECRET_LENGTH, loadEnv, parseEnv } from '../../src/config/env.js';
+import {
+  EnvValidationError,
+  MIN_SECRET_LENGTH,
+  loadEnv,
+  parseAllowedOrigins,
+  parseEnv,
+} from '../../src/config/env.js';
 
 const validSource = {
   NODE_ENV: 'test',
@@ -90,6 +96,19 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...validSource, PORT: 'not-a-number' })).toThrowError(
       EnvValidationError,
     );
+  });
+});
+
+describe('parseAllowedOrigins', () => {
+  it('splits a comma-separated list, trimming entries and dropping empties', () => {
+    expect(parseAllowedOrigins(' https://deltagim.web.app , http://localhost:5173, , ')).toEqual([
+      'https://deltagim.web.app',
+      'http://localhost:5173',
+    ]);
+  });
+
+  it('keeps a single origin intact', () => {
+    expect(parseAllowedOrigins('http://localhost:5173')).toEqual(['http://localhost:5173']);
   });
 });
 

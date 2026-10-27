@@ -5,13 +5,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import type { GoogleIdentity, GoogleTokenVerifier } from '../../src/auth/google-token-verifier.js';
+import { allowedOrigins } from '../../src/config/env.js';
 import { AppError } from '../../src/errors/app-error.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { InvitationModel } from '../../src/models/invitation.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
 import { UserModel } from '../../src/models/user.js';
 
-const ORIGIN = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
+const ORIGIN = allowedOrigins()[0] ?? 'http://localhost:5173';
+const CROSS_ORIGIN = 'https://deltagim.web.app';
 const TENANT_A = '64b7f0c2f1a2b3c4d5e6f701';
 const TENANT_B = '64b7f0c2f1a2b3c4d5e6f702';
 
@@ -156,7 +158,7 @@ function refreshRequest(session: SessionCookies, rawRefreshToken: string) {
 }
 
 describe('POST /auth/google', () => {
-  it('issues httpOnly session cookies and never returns tokens in the body', async () => {
+  it('issues httpOnly session cookies and returns tokens in the body', async () => {
     const response = await login('admin-token');
 
     expect(response.status).toBe(200);
@@ -168,9 +170,10 @@ describe('POST /auth/google', () => {
     });
 
     const session = readSession(response);
-    expect(JSON.stringify(response.body)).not.toContain(session.access);
-    expect(response.body).not.toHaveProperty('accessToken');
-    expect(response.body).not.toHaveProperty('refreshToken');
+    expect(response.body).toMatchObject({
+      accessToken: session.access,
+      refreshToken: session.refresh,
+    });
 
     const raw = response.headers['set-cookie'] as unknown as string[];
     expect(raw.find((cookie) => cookie.startsWith('dg_access='))).toMatch(/HttpOnly/);
@@ -423,6 +426,98 @@ describe('refresh rotation and logout', () => {
       .set('Cookie', [`dg_refresh=${session.refresh}`]);
 
     expect(secondLogout.status).toBe(204);
+  });
+});
+
+describe('bearer token transport', () => {
+  it('authenticates a protected route from Authorization only, without cookies', async () => {
+    const session = await loginSession('admin-token');
+
+    const response = await request(app)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${session.access}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user).toMatchObject({
+      email: 'admin@example.com',
+      tenantId: TENANT_A,
+    });
+  });
+
+  it('rotates a body refresh token and revokes the family on reuse', async () => {
+    const session = await loginSession('admin-token');
+
+    const rotated = await request(app)
+      .post('/auth/refresh')
+      .set('Origin', CROSS_ORIGIN)
+      .set('Authorization', `Bearer ${session.access}`)
+      .send({ refreshToken: session.refresh });
+
+    expect(rotated.status).toBe(200);
+    expect(rotated.body.accessToken).toBeTruthy();
+    expect(rotated.body.refreshToken).toBeTruthy();
+    expect(rotated.body.refreshToken).not.toBe(session.refresh);
+
+    const reused = await request(app)
+      .post('/auth/refresh')
+      .set('Origin', CROSS_ORIGIN)
+      .set('Authorization', `Bearer ${rotated.body.accessToken}`)
+      .send({ refreshToken: session.refresh });
+
+    expect(reused.status).toBe(401);
+    expect(reused.body.error.code).toBe('REFRESH_REUSED');
+  });
+
+  it('logs out with a body refresh token and ends the session', async () => {
+    const session = await loginSession('admin-token');
+
+    const logout = await request(app)
+      .post('/auth/logout')
+      .set('Origin', CROSS_ORIGIN)
+      .set('Authorization', `Bearer ${session.access}`)
+      .send({ refreshToken: session.refresh });
+
+    expect(logout.status).toBe(204);
+
+    const retry = await request(app)
+      .post('/auth/refresh')
+      .set('Origin', CROSS_ORIGIN)
+      .set('Authorization', `Bearer ${session.access}`)
+      .send({ refreshToken: session.refresh });
+
+    expect(retry.status).toBe(401);
+  });
+
+  it('allows a bearer mutation without a CSRF token', async () => {
+    const session = await loginSession('admin-token');
+
+    const response = await request(app)
+      .post('/invitations')
+      .set('Origin', CROSS_ORIGIN)
+      .set('Authorization', `Bearer ${session.access}`)
+      .send({ email: 'bearer@example.com', role: 'coach' });
+
+    expect(response.status).toBe(201);
+  });
+
+  it('still rejects a disallowed origin for bearer mutations', async () => {
+    const session = await loginSession('admin-token');
+
+    const response = await request(app)
+      .post('/invitations')
+      .set('Origin', 'http://evil.example')
+      .set('Authorization', `Bearer ${session.access}`)
+      .send({ email: 'blocked@example.com', role: 'coach' });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('CSRF_INVALID');
+  });
+
+  it('echoes the allowed cross-origin in CORS responses', async () => {
+    const response = await request(app).get('/health').set('Origin', CROSS_ORIGIN);
+
+    expect(response.headers['access-control-allow-origin']).toBe(CROSS_ORIGIN);
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
   });
 });
 

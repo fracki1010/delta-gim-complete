@@ -10,6 +10,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
+import { BOTTOM_NAV_HEIGHT, chromeSurface } from '../theme/chrome';
 
 const BOOKING = { path: '/member', label: 'Reservar', icon: 'calendar_month' } as const;
 const MY_CLASSES = {
@@ -38,7 +39,6 @@ export function MemberLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const active = resolveDestination(pathname);
-  const { color } = theme.tokens;
 
   return (
     <Box sx={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -46,10 +46,11 @@ export function MemberLayout() {
         position="sticky"
         elevation={0}
         sx={{
-          bgcolor: color.surfaceContainerLowest,
-          backgroundImage: 'none',
+          ...chromeSurface(theme),
           borderBottom: 1,
           borderColor: 'divider',
+          // Keep the bar below the status bar / notch in standalone mode.
+          pt: 'env(safe-area-inset-top)',
         }}
       >
         <Toolbar sx={{ gap: 1 }}>
@@ -66,7 +67,14 @@ export function MemberLayout() {
         </Toolbar>
       </AppBar>
 
-      <Box sx={{ flexGrow: 1, pb: 10 }}>
+      <Box
+        sx={{
+          flexGrow: 1,
+          // Never let the fixed navigation cover the last row of content, and
+          // leave room for the home indicator on iOS.
+          pb: `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom))`,
+        }}
+      >
         <Outlet />
       </Box>
 
@@ -74,20 +82,26 @@ export function MemberLayout() {
         component="nav"
         elevation={0}
         sx={{
+          ...chromeSurface(theme),
           position: 'fixed',
           insetInline: 0,
           bottom: 0,
           zIndex: theme.zIndex.appBar,
           borderTop: 1,
           borderColor: 'divider',
-          bgcolor: color.surfaceContainerLowest,
+          pb: 'env(safe-area-inset-bottom)',
         }}
       >
         <BottomNavigation
           showLabels
           value={active.path}
           onChange={(_event, value) => navigate(String(value))}
-          sx={{ bgcolor: 'transparent' }}
+          sx={{
+            bgcolor: 'transparent',
+            '& .MuiBottomNavigationAction-root': { color: 'text.secondary' },
+            '& .Mui-selected': { color: 'primary.main' },
+            '& .MuiBottomNavigationAction-label.Mui-selected': { fontWeight: 600 },
+          }}
         >
           {DESTINATIONS.map((destination) => (
             <BottomNavigationAction

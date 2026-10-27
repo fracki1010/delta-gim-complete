@@ -41,6 +41,20 @@ export const theme = createTheme({
     },
   },
   shape: { borderRadius: 12 },
+  components: {
+    // Surfaces stay flat and quiet: a hairline border reads better than a
+    // shadow on the dark palette, and radius follows the theme scale.
+    MuiCard: {
+      defaultProps: { elevation: 0 },
+      styleOverrides: {
+        root: {
+          backgroundImage: 'none',
+          border: `1px solid ${color.outlineVariant}`,
+          borderRadius: 24,
+        },
+      },
+    },
+  },
   typography: {
     fontFamily: font.body,
     h1: { fontFamily: font.headline, fontWeight: 600 },

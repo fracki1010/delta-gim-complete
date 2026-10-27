@@ -19,6 +19,7 @@ import {
   staffDestinationsForRoles,
   type StaffDestination,
 } from '../features/staff/nav';
+import { chromeSurface } from '../theme/chrome';
 
 const DRAWER_WIDTH = 248;
 
@@ -76,7 +77,6 @@ export function StaffLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const destinations = staffDestinationsForRoles(roles);
   const active = resolveStaffDestination(pathname);
-  const { color } = theme.tokens;
 
   const closeMobile = () => setMobileOpen(false);
 
@@ -86,11 +86,12 @@ export function StaffLayout() {
         position="fixed"
         elevation={0}
         sx={{
+          ...chromeSurface(theme),
           zIndex: theme.zIndex.drawer + 1,
-          bgcolor: color.surfaceContainerLowest,
-          backgroundImage: 'none',
           borderBottom: 1,
           borderColor: 'divider',
+          // Keep the bar below the status bar / notch in standalone mode.
+          pt: 'env(safe-area-inset-top)',
         }}
       >
         <Toolbar sx={{ gap: 1 }}>
@@ -122,11 +123,12 @@ export function StaffLayout() {
           width: DRAWER_WIDTH,
           flexShrink: 0,
           '& .MuiDrawer-paper': {
+            ...chromeSurface(theme),
             width: DRAWER_WIDTH,
             boxSizing: 'border-box',
-            bgcolor: color.surface,
             borderRight: 1,
             borderColor: 'divider',
+            pt: 'env(safe-area-inset-top)',
           },
         }}
       >
@@ -145,9 +147,10 @@ export function StaffLayout() {
         sx={{
           display: { xs: 'block', md: 'none' },
           '& .MuiDrawer-paper': {
+            ...chromeSurface(theme),
             width: DRAWER_WIDTH,
             boxSizing: 'border-box',
-            bgcolor: color.surface,
+            pt: 'env(safe-area-inset-top)',
           },
         }}
       >
@@ -163,8 +166,19 @@ export function StaffLayout() {
         component="main"
         sx={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}
       >
-        <Toolbar />
-        <Box sx={{ flexGrow: 1, p: { xs: 2, md: 4 } }}>
+        <Box sx={{ pt: 'env(safe-area-inset-top)' }}>
+          <Toolbar />
+        </Box>
+        <Box
+          sx={{
+            flexGrow: 1,
+            p: { xs: 2, md: 4 },
+            pb: {
+              xs: 'calc(16px + env(safe-area-inset-bottom))',
+              md: 'calc(32px + env(safe-area-inset-bottom))',
+            },
+          }}
+        >
           <Outlet />
         </Box>
       </Box>

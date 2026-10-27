@@ -18,6 +18,8 @@ interface LoginLocationState {
 /** Google Identity Services accepts a button width between 200 and 400 px. */
 const MIN_GOOGLE_WIDTH = 200;
 const MAX_GOOGLE_WIDTH = 400;
+/** GIS `size="large"` renders a 40px-tall button; the wrapper must match it 1:1. */
+const GOOGLE_BUTTON_HEIGHT = 40;
 
 const riseIn = keyframes`
   from {
@@ -364,93 +366,89 @@ export function LoginPage() {
             {clientId ? (
               <Box
                 ref={googleSlotRef}
-                aria-busy={isSubmitting}
-                sx={{
-                  position: 'relative',
-                  width: '100%',
-                  height: 56,
-                  borderRadius: '999px',
-                  transition: 'transform 120ms ease, box-shadow 160ms ease, opacity 120ms ease',
-                  pointerEvents: isSubmitting ? 'none' : 'auto',
-                  opacity: isSubmitting ? 0.6 : 1,
-                  '&:active': { transform: 'scale(0.99)' },
-                  '&:focus-within': {
-                    boxShadow: `0 0 0 3px ${alpha(color.primaryContainer, 0.45)}`,
-                  },
-                  '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-                }}
+                sx={{ display: 'flex', justifyContent: 'center', width: '100%' }}
               >
-                {/* Decorative branded surface: the real control is the invisible GIS iframe. */}
                 <Box
-                  aria-hidden="true"
+                  aria-busy={isSubmitting}
                   sx={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'flex',
+                    position: 'relative',
+                    display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: 1.25,
-                    px: 2,
+                    width: googleWidth,
+                    height: GOOGLE_BUTTON_HEIGHT,
                     borderRadius: '999px',
-                    bgcolor: color.primaryContainer,
-                    color: color.onPrimary,
-                    fontFamily: font.headline,
-                    fontWeight: 700,
-                    fontSize: '1rem',
-                    letterSpacing: '-0.01em',
-                    pointerEvents: 'none',
+                    transition: 'transform 120ms ease, box-shadow 160ms ease, opacity 120ms ease',
+                    pointerEvents: isSubmitting ? 'none' : 'auto',
+                    opacity: isSubmitting ? 0.6 : 1,
+                    '&:active': { transform: 'scale(0.99)' },
+                    '&:focus-within': {
+                      boxShadow: `0 0 0 3px ${alpha(color.primaryContainer, 0.45)}`,
+                    },
+                    '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
                   }}
                 >
-                  <GoogleMark />
-                  <Box component="span">Continuar con Google</Box>
-                </Box>
-
-                {/*
-                  GIS owns the iframe content, so it cannot be recolored. The iframe
-                  stays fully interactive but is stretched over the branded surface and
-                  made transparent. Only the iframe and its wrapper are hidden, so the
-                  overlay still forwards pointer events to the real Google control.
-                */}
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    inset: 0,
-                    zIndex: 1,
-                    '& > div': {
-                      position: 'absolute !important',
-                      inset: 0,
-                      width: '100% !important',
-                      height: '100% !important',
-                      overflow: 'hidden',
-                      borderRadius: '999px',
-                    },
-                    '& iframe': {
+                  {/* Decorative branded surface: the real control is the invisible GIS iframe. */}
+                  <Box
+                    aria-hidden="true"
+                    sx={{
                       position: 'absolute',
                       inset: 0,
-                      width: '100% !important',
-                      height: '100% !important',
-                      margin: '0 !important',
-                      border: 0,
-                      opacity: 0,
-                      cursor: 'pointer',
-                      zIndex: 1,
-                    },
-                  }}
-                >
-                  <GoogleLogin
-                    onSuccess={(response) => {
-                      if (response.credential) {
-                        void handleCredential(response.credential);
-                      }
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 1.25,
+                      px: 2,
+                      borderRadius: '999px',
+                      bgcolor: color.primaryContainer,
+                      color: color.onPrimary,
+                      fontFamily: font.headline,
+                      fontWeight: 700,
+                      fontSize: '1rem',
+                      letterSpacing: '-0.01em',
+                      pointerEvents: 'none',
                     }}
-                    onError={() => setError('El inicio de sesión con Google se canceló o falló.')}
-                    theme="filled_black"
-                    shape="pill"
-                    text="continue_with"
-                    size="large"
-                    width={String(googleWidth)}
-                    containerProps={{ style: { width: '100%', height: '100%' } }}
-                  />
+                  >
+                    <GoogleMark />
+                    <Box component="span">Continuar con Google</Box>
+                  </Box>
+
+                  {/*
+                    WHY THE GIS IFRAME MUST KEEP ITS NATIVE SIZE:
+                    GIS only forwards clicks to its internal Google button, which is
+                    ~40px tall and exactly `width` px wide. Stretching the iframe to the
+                    wrapper (as this page used to) left most of the transparent surface
+                    as dead space, so taps landed on nothing. The wrapper below is sized
+                    to match the native GIS button 1:1, and the iframe is centered over
+                    it. Never override the iframe's width/height/margin again — only
+                    hide it. `opacity: 0` keeps it clickable; pointer-events stay on.
+                  */}
+                  <Box
+                    sx={{
+                      position: 'absolute',
+                      inset: 0,
+                      zIndex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: 0,
+                      pointerEvents: 'auto',
+                    }}
+                  >
+                    <GoogleLogin
+                      onSuccess={(response) => {
+                        if (response.credential) {
+                          void handleCredential(response.credential);
+                        }
+                      }}
+                      onError={() => setError('El inicio de sesión con Google se canceló o falló.')}
+                      theme="filled_black"
+                      shape="pill"
+                      text="continue_with"
+                      size="large"
+                      width={String(googleWidth)}
+                    />
+                  </Box>
                 </Box>
               </Box>
             ) : (

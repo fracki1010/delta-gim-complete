@@ -1,14 +1,11 @@
 import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import { Outlet, useLocation } from 'react-router';
-import { brandTokens } from '../theme/tokens';
+import { Outlet } from 'react-router';
 
+/**
+ * App root. Each area (member, staff, public) owns its own chrome, so this
+ * layout only establishes the full-height flex column and renders the route.
+ */
 export function RootLayout() {
-  const { pathname } = useLocation();
-  // The login screen owns the full viewport: its hero carries the wordmark, so
-  // the global brand bar would only repeat it and steal vertical space.
-  const showBrandBar = pathname !== '/login';
-
   return (
     <Box
       sx={{
@@ -18,25 +15,6 @@ export function RootLayout() {
         flexDirection: 'column',
       }}
     >
-      {showBrandBar ? (
-        <Box
-          component="header"
-          sx={{
-            px: { xs: 2, md: 4 },
-            py: 2,
-            borderBottom: 1,
-            borderColor: 'divider',
-          }}
-        >
-          <Typography
-            variant="h6"
-            component="p"
-            sx={{ fontFamily: brandTokens.font.headline, m: 0 }}
-          >
-            DELTA GIM
-          </Typography>
-        </Box>
-      ) : null}
       <Box component="main" sx={{ flexGrow: 1 }}>
         <Outlet />
       </Box>

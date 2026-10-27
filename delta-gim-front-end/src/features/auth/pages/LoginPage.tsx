@@ -74,6 +74,24 @@ function DeltaMark({ size = 20, tone = 'primary' }: { size?: number; tone?: 'pri
   );
 }
 
+/** Monochrome Google "G" mark for the custom sign-in button. */
+function GoogleMark() {
+  return (
+    <Box
+      component="svg"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      sx={{ width: 20, height: 20, flexShrink: 0 }}
+    >
+      <path
+        fill="currentColor"
+        d="M21.35 11.1h-9.17v2.96h5.27c-.23 1.35-1.62 3.96-5.27 3.96-3.17 0-5.76-2.62-5.76-5.85s2.59-5.85 5.76-5.85c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.61 3.64 14.58 2.7 12.18 2.7 6.9 2.7 2.63 6.97 2.63 12.2s4.27 9.5 9.55 9.5c5.51 0 9.16-3.87 9.16-9.32 0-.63-.07-1.11-.16-1.58z"
+      />
+    </Box>
+  );
+}
+
 /** The signature element: a huge, quiet delta bleeding off the hero corner. */
 function DeltaOutline({ color }: { readonly color: string }) {
   return (
@@ -348,15 +366,13 @@ export function LoginPage() {
                 ref={googleSlotRef}
                 aria-busy={isSubmitting}
                 sx={{
+                  position: 'relative',
                   width: '100%',
-                  minHeight: 48,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  height: 56,
                   borderRadius: '999px',
-                  transition: 'transform 120ms ease, box-shadow 160ms ease',
+                  transition: 'transform 120ms ease, box-shadow 160ms ease, opacity 120ms ease',
                   pointerEvents: isSubmitting ? 'none' : 'auto',
-                  opacity: isSubmitting ? 0.55 : 1,
+                  opacity: isSubmitting ? 0.6 : 1,
                   '&:active': { transform: 'scale(0.99)' },
                   '&:focus-within': {
                     boxShadow: `0 0 0 3px ${alpha(color.primaryContainer, 0.45)}`,
@@ -364,19 +380,78 @@ export function LoginPage() {
                   '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
                 }}
               >
-                <GoogleLogin
-                  onSuccess={(response) => {
-                    if (response.credential) {
-                      void handleCredential(response.credential);
-                    }
+                {/* Decorative branded surface: the real control is the invisible GIS iframe. */}
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 1.25,
+                    px: 2,
+                    borderRadius: '999px',
+                    bgcolor: color.primaryContainer,
+                    color: color.onPrimary,
+                    fontFamily: font.headline,
+                    fontWeight: 700,
+                    fontSize: '1rem',
+                    letterSpacing: '-0.01em',
+                    pointerEvents: 'none',
                   }}
-                  onError={() => setError('El inicio de sesión con Google se canceló o falló.')}
-                  theme="filled_black"
-                  shape="pill"
-                  text="continue_with"
-                  size="large"
-                  width={String(googleWidth)}
-                />
+                >
+                  <GoogleMark />
+                  <Box component="span">Continuar con Google</Box>
+                </Box>
+
+                {/*
+                  GIS owns the iframe content, so it cannot be recolored. The iframe
+                  stays fully interactive but is stretched over the branded surface and
+                  made transparent. Only the iframe and its wrapper are hidden, so the
+                  overlay still forwards pointer events to the real Google control.
+                */}
+                <Box
+                  sx={{
+                    position: 'absolute',
+                    inset: 0,
+                    zIndex: 1,
+                    '& > div': {
+                      position: 'absolute !important',
+                      inset: 0,
+                      width: '100% !important',
+                      height: '100% !important',
+                      overflow: 'hidden',
+                      borderRadius: '999px',
+                    },
+                    '& iframe': {
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100% !important',
+                      height: '100% !important',
+                      margin: '0 !important',
+                      border: 0,
+                      opacity: 0,
+                      cursor: 'pointer',
+                      zIndex: 1,
+                    },
+                  }}
+                >
+                  <GoogleLogin
+                    onSuccess={(response) => {
+                      if (response.credential) {
+                        void handleCredential(response.credential);
+                      }
+                    }}
+                    onError={() => setError('El inicio de sesión con Google se canceló o falló.')}
+                    theme="filled_black"
+                    shape="pill"
+                    text="continue_with"
+                    size="large"
+                    width={String(googleWidth)}
+                    containerProps={{ style: { width: '100%', height: '100%' } }}
+                  />
+                </Box>
               </Box>
             ) : (
               <Alert severity="error" sx={{ width: '100%', borderRadius: 2 }}>

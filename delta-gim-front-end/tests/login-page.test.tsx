@@ -102,6 +102,12 @@ describe('LoginPage', () => {
     expect(screen.getByText('El acceso es por invitación.')).toBeInTheDocument();
   });
 
+  it('renders the custom branded Google button label', () => {
+    renderLogin(vi.fn());
+
+    expect(screen.getByText('Continuar con Google')).toBeInTheDocument();
+  });
+
   it('shows an approval-pending message and stays unauthenticated', async () => {
     const login = vi
       .fn()

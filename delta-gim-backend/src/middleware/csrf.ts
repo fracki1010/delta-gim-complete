@@ -12,7 +12,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * pre-existing double-submit token. They still require a same-origin request.
  * Paths are compared AFTER stripping the configured API base prefix.
  */
-const TOKEN_EXEMPT_PATHS = new Set(['/auth/google', '/auth/logout']);
+const TOKEN_EXEMPT_PATHS = new Set(['/auth/google', '/auth/refresh', '/auth/logout']);
 
 /**
  * A bearer token is presented explicitly by the client instead of riding along

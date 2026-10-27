@@ -1,15 +1,8 @@
 {
   "hosting": {
-    "public": "delta-gim-front-end/dist",
+    "public": "firebase-hosting",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
-      {
-        "source": "/api/**",
-        "run": {
-          "serviceId": "delta-gim-api",
-          "region": "southamerica-east1"
-        }
-      },
       {
         "source": "**",
         "destination": "/index.html"
@@ -22,15 +15,6 @@
           {
             "key": "Cache-Control",
             "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/assets/**",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "public, max-age=31536000, immutable"
           }
         ]
       }

@@ -3,16 +3,24 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../src/features/auth/context';
 import { useAuth } from '../src/features/auth/hooks';
+import type { AuthSession } from '../src/features/auth/api';
 import type { AuthUser } from '../src/features/auth/types';
-import { AUTH_EXPIRED_EVENT, ApiError } from '../src/lib/api-client';
+import {
+  REFRESH_TOKEN_STORAGE_KEY,
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  setTokens,
+} from '../src/features/auth/token-store';
+import { AUTH_EXPIRED_EVENT } from '../src/lib/api-client';
 
 vi.mock('../src/features/auth/api', () => ({
-  getCurrentUser: vi.fn(),
+  bootstrapSession: vi.fn(),
   loginWithGoogle: vi.fn(),
   logoutSession: vi.fn(),
 }));
 
-import { getCurrentUser, loginWithGoogle, logoutSession } from '../src/features/auth/api';
+import { bootstrapSession, loginWithGoogle, logoutSession } from '../src/features/auth/api';
 
 const user: AuthUser = {
   id: 'user-1',
@@ -22,6 +30,12 @@ const user: AuthUser = {
   roles: ['admin'],
   tenantId: 'tenant-1',
   status: 'active',
+};
+
+const session: AuthSession = {
+  user,
+  accessToken: 'access-1',
+  refreshToken: 'refresh-1',
 };
 
 function Probe() {
@@ -45,10 +59,12 @@ function Probe() {
 describe('AuthProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearTokens();
+    localStorage.clear();
   });
 
-  it('bootstraps the session from /auth/me', async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue(user);
+  it('restores the session from the persisted refresh token on mount', async () => {
+    vi.mocked(bootstrapSession).mockResolvedValue(user);
 
     render(
       <AuthProvider>
@@ -64,13 +80,11 @@ describe('AuthProvider', () => {
 
     expect(screen.getByTestId('loading')).toHaveTextContent('false');
     expect(screen.getByTestId('authenticated')).toHaveTextContent('true');
-    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(bootstrapSession).toHaveBeenCalledTimes(1);
   });
 
-  it('treats a 401 bootstrap as guest state', async () => {
-    vi.mocked(getCurrentUser).mockRejectedValue(
-      new ApiError(401, 'AUTH_REQUIRED', 'Authentication required'),
-    );
+  it('treats a failed bootstrap as guest state', async () => {
+    vi.mocked(bootstrapSession).mockResolvedValue(null);
 
     render(
       <AuthProvider>
@@ -86,7 +100,7 @@ describe('AuthProvider', () => {
     expect(screen.getByTestId('email')).toHaveTextContent('none');
   });
 
-  it('uses initialUser as a test seam without calling the API', () => {
+  it('uses initialUser as a test seam without bootstrapping', () => {
     render(
       <AuthProvider initialUser={user}>
         <Probe />
@@ -95,11 +109,11 @@ describe('AuthProvider', () => {
 
     expect(screen.getByTestId('loading')).toHaveTextContent('false');
     expect(screen.getByTestId('email')).toHaveTextContent('admin@example.com');
-    expect(getCurrentUser).not.toHaveBeenCalled();
+    expect(bootstrapSession).not.toHaveBeenCalled();
   });
 
-  it('logs in with a Google credential', async () => {
-    vi.mocked(loginWithGoogle).mockResolvedValue(user);
+  it('logs in with a Google credential and stores the token pair', async () => {
+    vi.mocked(loginWithGoogle).mockResolvedValue(session);
     const events = userEvent.setup();
 
     render(
@@ -114,9 +128,13 @@ describe('AuthProvider', () => {
       expect(screen.getByTestId('email')).toHaveTextContent('admin@example.com');
     });
     expect(loginWithGoogle).toHaveBeenCalledWith('credential');
+    expect(getAccessToken()).toBe('access-1');
+    expect(getRefreshToken()).toBe('refresh-1');
+    expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('refresh-1');
   });
 
-  it('logs out and clears local auth state', async () => {
+  it('logs out, clears the stored tokens, and clears local auth state', async () => {
+    setTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' });
     vi.mocked(logoutSession).mockResolvedValue(undefined);
     const events = userEvent.setup();
 
@@ -131,11 +149,15 @@ describe('AuthProvider', () => {
     await waitFor(() => {
       expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
     });
-    expect(logoutSession).toHaveBeenCalledTimes(1);
+    expect(logoutSession).toHaveBeenCalledWith('refresh-1');
     expect(screen.getByTestId('email')).toHaveTextContent('none');
+    expect(getAccessToken()).toBeNull();
+    expect(getRefreshToken()).toBeNull();
   });
 
-  it('clears the user when the session expires elsewhere', () => {
+  it('clears the user and tokens when the session expires elsewhere', () => {
+    setTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' });
+
     render(
       <AuthProvider initialUser={user}>
         <Probe />
@@ -147,5 +169,7 @@ describe('AuthProvider', () => {
     });
 
     expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
+    expect(getAccessToken()).toBeNull();
+    expect(getRefreshToken()).toBeNull();
   });
 });

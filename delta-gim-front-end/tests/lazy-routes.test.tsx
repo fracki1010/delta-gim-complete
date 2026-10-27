@@ -20,7 +20,7 @@ vi.mock('@react-oauth/google', () => ({
 // A never-resolving bootstrap keeps the session in its loading state so the
 // guards cannot redirect while the deferred decision is pending.
 vi.mock('../src/features/auth/api', () => ({
-  getCurrentUser: () => new Promise<never>(() => {}),
+  bootstrapSession: () => new Promise<never>(() => {}),
   loginWithGoogle: vi.fn(),
   logoutSession: vi.fn(),
 }));

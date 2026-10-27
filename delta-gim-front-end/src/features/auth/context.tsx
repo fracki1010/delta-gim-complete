@@ -1,7 +1,8 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AUTH_EXPIRED_EVENT } from '../../lib/api-client';
-import { getCurrentUser, loginWithGoogle, logoutSession } from './api';
+import { bootstrapSession, loginWithGoogle, logoutSession } from './api';
+import { clearTokens, getRefreshToken, setTokens } from './token-store';
 import type { AuthContextValue, AuthUser } from './types';
 
 export const AuthContext = createContext<AuthContextValue>({
@@ -19,8 +20,8 @@ export interface AuthProviderProps {
   readonly children: ReactNode;
   /**
    * Test seam. When the prop is present (including `null`), the provider skips
-   * the `/auth/me` bootstrap and starts from that value. When omitted, the
-   * provider bootstraps the session from the server.
+   * the bootstrap refresh and starts from that value. When omitted, the
+   * provider restores the session from the persisted refresh token.
    */
   readonly initialUser?: AuthUser | null;
 }
@@ -37,14 +38,14 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
 
     let cancelled = false;
 
-    getCurrentUser()
+    bootstrapSession()
       .then((next) => {
         if (!cancelled) {
           setUser(next);
         }
       })
       .catch(() => {
-        // A 401 bootstrap means guest; the API client already attempted refresh.
+        // A failed bootstrap means guest; tokens are already cleared.
         if (!cancelled) {
           setUser(null);
         }
@@ -61,22 +62,29 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   }, [isSeeded]);
 
   useEffect(() => {
-    const handleExpired = () => setUser(null);
+    const handleExpired = () => {
+      clearTokens();
+      setUser(null);
+    };
     window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
   }, []);
 
   const login = useCallback(async (credential: string) => {
-    const next = await loginWithGoogle(credential);
-    setUser(next);
-    return next;
+    const session = await loginWithGoogle(credential);
+    setTokens(session);
+    setUser(session.user);
+    return session.user;
   }, []);
 
   const logout = useCallback(async () => {
+    const refreshToken = getRefreshToken();
+
     try {
-      await logoutSession();
+      await logoutSession(refreshToken);
     } finally {
       // Local state must never outlive the server session.
+      clearTokens();
       setUser(null);
     }
   }, []);

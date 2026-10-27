@@ -22,7 +22,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   roles: Role[];
   isAuthenticated: boolean;
-  /** True while the session bootstraps from `GET /auth/me`. */
+  /** True while the session restores from the persisted refresh token. */
   isLoading: boolean;
   /** Submit a Google Identity Services credential and start a session. */
   login: (credential: string) => Promise<AuthUser>;

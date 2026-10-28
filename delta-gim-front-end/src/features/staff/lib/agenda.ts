@@ -60,6 +60,57 @@ export function formatRange(mode: AgendaMode, from: string, to: string): string 
   return mode === 'day' ? formatDayLabel(from) : `${formatDayShort(from)} – ${formatDayShort(to)}`;
 }
 
+/**
+ * ISO-8601 week number for a `YYYY-MM-DD` key. Weeks start on Monday and week 1
+ * is the one containing the first Thursday, so the label matches the calendar.
+ */
+export function isoWeekNumber(key: string): number {
+  const [year, month, day] = key.split('-').map(Number);
+  if (!year || !month || !day) {
+    return 0;
+  }
+
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const weekday = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - weekday);
+
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return Math.ceil(((date.getTime() - yearStart) / 86_400_000 + 1) / 7);
+}
+
+/** Day-and-month span for the week selector, for example `26 oct – 1 nov`. */
+export function formatWeekRange(from: string, to: string): string {
+  const format = (key: string) => {
+    const [year, month, day] = key.split('-').map(Number);
+    if (!year || !month || !day) {
+      return key;
+    }
+    return new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short' }).format(
+      new Date(year, month - 1, day),
+    );
+  };
+
+  return `${format(from)} – ${format(to)}`;
+}
+
+/** Month name, or the two months a week spans, for example `octubre – noviembre`. */
+export function formatWeekMonths(from: string, to: string): string {
+  const format = (key: string) => {
+    const [year, month, day] = key.split('-').map(Number);
+    if (!year || !month || !day) {
+      return key;
+    }
+    const label = new Intl.DateTimeFormat('es-AR', { month: 'long' }).format(
+      new Date(year, month - 1, day),
+    );
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  };
+
+  const start = format(from);
+  const end = format(to);
+  return start === end ? start : `${start} – ${end}`;
+}
+
 /** Weekday, date and start time in the session's own IANA zone. */
 export function formatSessionTime(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat('es-AR', {

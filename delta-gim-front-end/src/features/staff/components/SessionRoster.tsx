@@ -1,6 +1,13 @@
+import Avatar from '@mui/material/Avatar';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
+import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import type { ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
 import { useMarkAttendance, useSessionRoster } from '../../bookings/hooks';
@@ -9,7 +16,6 @@ import type { Booking, BookingStatus } from '../../bookings/types';
 import type { MemberSummary } from '../../users/types';
 import { useSessionWaitlist } from '../../waitlist/hooks';
 import type { WaitlistEntry } from '../../waitlist/types';
-import { DataTable, type DataTableColumn } from './DataTable';
 import { QueryStateBoundary } from './QueryStateBoundary';
 import { StatusChip, type StatusTone } from './StatusChip';
 
@@ -25,18 +31,8 @@ const STATUS: Record<BookingStatus, { label: string; tone: StatusTone }> = {
   cancelled: { label: 'Cancelada', tone: 'default' },
 };
 
-/** Roster identity is resolved server-side; writes intentionally omit it. */
-function MemberCell({ member }: { readonly member?: MemberSummary | null }) {
-  return (
-    <Stack>
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        {member?.name ?? 'Socio desconocido'}
-      </Typography>
-      <Typography variant="caption" color="text.secondary">
-        {member?.email ?? 'Identidad no disponible'}
-      </Typography>
-    </Stack>
-  );
+function initialOf(name: string | null | undefined): string {
+  return name?.trim().charAt(0).toUpperCase() || '?';
 }
 
 function attendanceError(error: unknown): string {
@@ -48,12 +44,100 @@ function attendanceError(error: unknown): string {
     : 'No se pudo actualizar la asistencia. Inténtalo de nuevo.';
 }
 
+function memberName(member: MemberSummary | null | undefined): string {
+  return member?.name ?? 'Socio desconocido';
+}
+
+interface RosterCardProps {
+  readonly booking: Booking;
+  readonly pending: boolean;
+  readonly onMark: (bookingId: string, status: AttendanceStatus) => void;
+}
+
+/** One booked member as a touch card; actions disappear once attendance is set. */
+function RosterCard({ booking, pending, onMark }: RosterCardProps) {
+  const theme = useTheme();
+  const { color } = theme.tokens;
+  const status = STATUS[booking.status];
+  const name = memberName(booking.member);
+
+  return (
+    <Card sx={{ bgcolor: color.surfaceContainerLow }}>
+      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1.5}
+          sx={{ alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between' }}
+        >
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <Avatar
+              aria-hidden
+              sx={{
+                width: 40,
+                height: 40,
+                fontWeight: 700,
+                color: color.primaryContainer,
+                bgcolor: alpha(color.primaryContainer, 0.14),
+                border: `1px solid ${alpha(color.primaryContainer, 0.35)}`,
+              }}
+            >
+              {initialOf(booking.member?.name)}
+            </Avatar>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700 }}>
+                {name}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" noWrap component="p">
+                {booking.member?.email ?? 'Identidad no disponible'}
+              </Typography>
+            </Box>
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
+          >
+            <StatusChip label={status.label} tone={status.tone} />
+            {booking.status === 'booked' ? (
+              <>
+                <Button
+                  size="small"
+                  variant="contained"
+                  disabled={pending}
+                  onClick={() => onMark(booking.id, 'attended')}
+                  startIcon={<MaterialSymbol name="how_to_reg" size={16} />}
+                  sx={{ minHeight: 40 }}
+                >
+                  Check-in
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="error"
+                  disabled={pending}
+                  onClick={() => onMark(booking.id, 'no_show')}
+                  sx={{ minHeight: 40 }}
+                >
+                  Ausente
+                </Button>
+              </>
+            ) : null}
+          </Stack>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * Shared staff roster: booked members with identity, attendance actions, and
  * the FIFO waitlist. Attendance is optimistic and rolls back on failure, so a
  * `409 SESSION_NOT_STARTED` never changes the visible booking.
  */
 export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
+  const theme = useTheme();
+  const { color } = theme.tokens;
   const rosterQuery = useSessionRoster(sessionId);
   const waitlistQuery = useSessionWaitlist(sessionId);
   const attendance = useMarkAttendance();
@@ -73,94 +157,100 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
     }
   };
 
-  const bookedColumns: readonly DataTableColumn<Booking>[] = [
-    { id: 'member', header: 'Socio', render: (booking) => <MemberCell member={booking.member} /> },
-    {
-      id: 'status',
-      header: 'Asistencia',
-      render: (booking) => (
-        <StatusChip label={STATUS[booking.status].label} tone={STATUS[booking.status].tone} />
-      ),
-    },
-    {
-      id: 'actions',
-      header: 'Acciones',
-      align: 'right',
-      render: (booking) =>
-        booking.status === 'booked' ? (
-          <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
-            <Button
-              size="small"
-              disabled={attendance.isPending}
-              onClick={() => void mark(booking.id, 'attended')}
-            >
-              Registrar ingreso
-            </Button>
-            <Button
-              size="small"
-              color="error"
-              disabled={attendance.isPending}
-              onClick={() => void mark(booking.id, 'no_show')}
-            >
-              Marcar ausente
-            </Button>
-          </Stack>
-        ) : null,
-    },
-  ];
-
-  const waitlistColumns: readonly DataTableColumn<WaitlistEntry>[] = [
-    {
-      id: 'position',
-      header: 'Puesto',
-      align: 'right',
-      render: (entry) => (entry.position !== undefined ? `#${entry.position}` : '—'),
-    },
-    { id: 'member', header: 'Socio', render: (entry) => <MemberCell member={entry.member} /> },
-    {
-      id: 'status',
-      header: 'Estado',
-      render: () => <StatusChip label="En espera" tone="warning" />,
-    },
-  ];
-
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
-        <Typography variant="subtitle1">Asistentes</Typography>
-        <Typography variant="caption" color="text.secondary">
-          {bookings.length} {bookings.length === 1 ? 'reservado' : 'reservados'}
-        </Typography>
-      </Stack>
+    <Stack spacing={2.5}>
+      <Box component="section" aria-label="Inscriptos de la sesión">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 1 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            Asistentes
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {bookings.length} {bookings.length === 1 ? 'reservado' : 'reservados'}
+          </Typography>
+        </Stack>
 
-      <QueryStateBoundary
-        isLoading={rosterQuery.isLoading}
-        error={rosterQuery.error}
-        onRetry={() => void rosterQuery.refetch()}
-      >
-        <DataTable
-          label="Inscriptos de la sesión"
-          columns={bookedColumns}
-          rows={bookings}
-          getRowKey={(booking) => booking.id}
+        <QueryStateBoundary
+          isLoading={rosterQuery.isLoading}
+          error={rosterQuery.error}
+          isEmpty={bookings.length === 0}
           emptyMessage="Aún no hay socios con reserva."
-        />
-      </QueryStateBoundary>
+          onRetry={() => void rosterQuery.refetch()}
+        >
+          <Stack spacing={1}>
+            {bookings.map((booking) => (
+              <RosterCard
+                key={booking.id}
+                booking={booking}
+                pending={attendance.isPending}
+                onMark={(bookingId, status) => void mark(bookingId, status)}
+              />
+            ))}
+          </Stack>
+        </QueryStateBoundary>
+      </Box>
 
-      <Typography variant="subtitle2">Lista de espera</Typography>
-      <QueryStateBoundary
-        isLoading={waitlistQuery.isLoading}
-        error={waitlistQuery.error}
-        onRetry={() => void waitlistQuery.refetch()}
-      >
-        <DataTable
-          label="Lista de espera de la sesión"
-          columns={waitlistColumns}
-          rows={waitlist}
-          getRowKey={(entry) => entry.id}
+      <Box component="section" aria-label="Lista de espera de la sesión">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 1 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            Lista de espera
+          </Typography>
+          {waitlist.length > 0 ? (
+            <Typography variant="caption" color="text.secondary">
+              {waitlist.length} en espera
+            </Typography>
+          ) : null}
+        </Stack>
+
+        <QueryStateBoundary
+          isLoading={waitlistQuery.isLoading}
+          error={waitlistQuery.error}
+          isEmpty={waitlist.length === 0}
           emptyMessage="Nadie está esperando esta sesión."
-        />
-      </QueryStateBoundary>
+          onRetry={() => void waitlistQuery.refetch()}
+        >
+          <Card sx={{ bgcolor: color.surfaceContainerLow }}>
+            <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+              <Stack divider={<Divider flexItem />}>
+                {waitlist.map((entry: WaitlistEntry) => (
+                  <Stack
+                    key={entry.id}
+                    direction="row"
+                    spacing={1.5}
+                    sx={{ alignItems: 'center', px: 1.5, py: 1.25 }}
+                  >
+                    <Box
+                      sx={{
+                        minWidth: 36,
+                        height: 28,
+                        px: 0.75,
+                        borderRadius: 999,
+                        display: 'grid',
+                        placeItems: 'center',
+                        fontFamily: theme.tokens.font.headline,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: color.primaryContainer,
+                        bgcolor: alpha(color.primaryContainer, 0.12),
+                      }}
+                    >
+                      {entry.position !== undefined ? `#${entry.position}` : '—'}
+                    </Box>
+                    <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                      <Typography variant="subtitle2" noWrap sx={{ fontWeight: 600 }}>
+                        {memberName(entry.member)}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" noWrap component="p">
+                        {entry.member?.email ?? 'Identidad no disponible'}
+                      </Typography>
+                    </Box>
+                    <StatusChip label="En espera" tone="warning" />
+                  </Stack>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        </QueryStateBoundary>
+      </Box>
     </Stack>
   );
 }

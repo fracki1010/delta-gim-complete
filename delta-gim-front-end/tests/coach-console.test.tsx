@@ -239,11 +239,14 @@ describe('coach console', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
 
-    expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
-    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
-    expect(screen.getByText('#1')).toBeInTheDocument();
-    expect(screen.getByText('1 reservado')).toBeInTheDocument();
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    expect(within(roster).getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(within(roster).getByText('ada@example.com')).toBeInTheDocument();
+    expect(within(roster).getByText('1 reservado')).toBeInTheDocument();
+
+    const waitlist = screen.getByRole('region', { name: 'Lista de espera de la sesión' });
+    expect(within(waitlist).getByText('Grace Hopper')).toBeInTheDocument();
+    expect(within(waitlist).getByText('#1')).toBeInTheDocument();
   });
 
   it('checks a member in optimistically and confirms the change', async () => {
@@ -252,11 +255,11 @@ describe('coach console', () => {
     renderCoach();
 
     await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
-    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Registrar ingreso' }));
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Check-in' }));
 
     expect(await screen.findByText('Ingreso registrado.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('Asistió', {}, WAIT)).toBeInTheDocument();
+    expect(await within(roster).findByText('Asistió', {}, WAIT)).toBeInTheDocument();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(String(attendanceCall?.[0])).toContain(
@@ -271,11 +274,11 @@ describe('coach console', () => {
     renderCoach();
 
     await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
-    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Marcar ausente' }));
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Ausente' }));
 
     expect(await screen.findByText('Socio marcado como ausente.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('No asistió', {}, WAIT)).toBeInTheDocument();
+    expect(await within(roster).findByText('No asistió', {}, WAIT)).toBeInTheDocument();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
@@ -287,14 +290,18 @@ describe('coach console', () => {
     renderCoach();
 
     await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
-    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Registrar ingreso' }));
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Check-in' }));
 
     expect(
       await screen.findByText(/La asistencia aún no está abierta/, {}, WAIT),
     ).toBeInTheDocument();
 
-    const rosterAfter = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
+    const rosterAfter = await screen.findByRole(
+      'region',
+      { name: 'Inscriptos de la sesión' },
+      WAIT,
+    );
     expect(within(rosterAfter).getByText('Reservada')).toBeInTheDocument();
     expect(within(rosterAfter).queryByText('Asistió')).toBeNull();
   });

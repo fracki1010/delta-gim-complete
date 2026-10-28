@@ -130,10 +130,12 @@ function json(body: unknown, status = 200): Response {
 
 interface StubDeskOptions {
   readonly lookupFails?: boolean;
+  readonly sessions?: readonly Session[];
 }
 
-function stubDesk({ lookupFails = false }: StubDeskOptions = {}) {
-  const sessions = [
+function stubDesk({
+  lookupFails = false,
+  sessions = [
     makeSession(),
     makeSession({
       id: 'session-2',
@@ -143,7 +145,8 @@ function stubDesk({ lookupFails = false }: StubDeskOptions = {}) {
       status: 'cancelled',
       cancelledAt: '2026-10-20T00:00:00.000Z',
     }),
-  ];
+  ],
+}: StubDeskOptions = {}) {
   const state = { roster: [makeBooking()] };
 
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -271,12 +274,16 @@ describe('reception console', () => {
     if (!first) throw new Error('Session rail is empty');
     await user.click(first);
 
-    expect(
-      await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
-    expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
-    expect(screen.getByText('#1')).toBeInTheDocument();
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    expect(within(roster).getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(within(roster).getByText('ada@example.com')).toBeInTheDocument();
+    expect(within(roster).getByRole('button', { name: 'Check-in' })).toBeInTheDocument();
+
+    const waitlist = screen.getByRole('region', { name: 'Lista de espera de la sesión' });
+    expect(within(waitlist).getByText('Grace Hopper')).toBeInTheDocument();
+    expect(within(waitlist).getByText('#1')).toBeInTheDocument();
+    expect(within(waitlist).getByText('En espera')).toBeInTheDocument();
+
     expect(sessionRail()).toHaveLength(2);
   });
 
@@ -343,11 +350,12 @@ describe('reception console', () => {
     if (!first) throw new Error('Session rail is empty');
     await user.click(first);
 
-    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Marcar ausente' }));
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Ausente' }));
 
     expect(await screen.findByText('Socio marcado como ausente.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('No asistió', {}, WAIT)).toBeInTheDocument();
+    expect(await within(roster).findByText('No asistió', {}, WAIT)).toBeInTheDocument();
+    expect(within(roster).queryByRole('button', { name: 'Check-in' })).toBeNull();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
@@ -363,11 +371,12 @@ describe('reception console', () => {
     if (!first) throw new Error('Session rail is empty');
     await user.click(first);
 
-    const roster = await screen.findByRole('table', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Registrar ingreso' }));
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Check-in' }));
 
     expect(await screen.findByText('Ingreso registrado.', {}, WAIT)).toBeInTheDocument();
-    expect(await screen.findByText('Asistió', {}, WAIT)).toBeInTheDocument();
+    expect(await within(roster).findByText('Asistió', {}, WAIT)).toBeInTheDocument();
+    expect(within(roster).queryByRole('button', { name: 'Check-in' })).toBeNull();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'attended' });

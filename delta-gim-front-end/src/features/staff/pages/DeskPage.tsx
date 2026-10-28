@@ -627,7 +627,7 @@ export function DeskPage() {
                 Hoy
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                {formatDayShort(today)} · desliza para ver más
+                Desliza para ver más
               </Typography>
             </Stack>
 

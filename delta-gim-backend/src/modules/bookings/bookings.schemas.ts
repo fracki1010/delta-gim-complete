@@ -25,6 +25,14 @@ const isoInstant = z
 /** Session-scoped booking actions use the session id from the path. */
 export const bookingSessionParams = z.object({ sessionId: objectId });
 
+/**
+ * Staff booking a member on their behalf carries the target identity in the
+ * body; the acting identity still comes from the verified token.
+ */
+export const bookingOnBehalfBody = z.object({ userId: objectId });
+
+export type BookingOnBehalfBody = z.infer<typeof bookingOnBehalfBody>;
+
 /** Rosters are addressed by the session id. */
 export const sessionRosterParams = z.object({ id: objectId });
 

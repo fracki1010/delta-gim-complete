@@ -1,11 +1,16 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
-import type { AttendanceBody, ListMyBookingsQuery } from './bookings.schemas.js';
+import type {
+  AttendanceBody,
+  BookingOnBehalfBody,
+  ListMyBookingsQuery,
+} from './bookings.schemas.js';
 import type { BookingService } from './bookings.service.js';
 
 export interface BookingController {
   book: RequestHandler;
+  bookOnBehalf: RequestHandler;
   cancel: RequestHandler;
   listMine: RequestHandler;
   roster: RequestHandler;
@@ -34,6 +39,13 @@ export function createBookingController(service: BookingService): BookingControl
     book: async (req, res) => {
       const { sessionId } = req.validated.params as { sessionId: string };
       const booking = await service.book(tenantOf(req), actorOf(req), sessionId);
+      res.status(201).json({ booking });
+    },
+
+    bookOnBehalf: async (req, res) => {
+      const { sessionId } = req.validated.params as { sessionId: string };
+      const { userId } = req.validated.body as BookingOnBehalfBody;
+      const booking = await service.bookOnBehalf(tenantOf(req), userId, sessionId);
       res.status(201).json({ booking });
     },
 

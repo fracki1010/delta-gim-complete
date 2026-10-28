@@ -8,6 +8,7 @@ import {
   attendanceBody,
   attendanceParams,
   bookingIdParams,
+  bookingOnBehalfBody,
   bookingSessionParams,
   listMyBookingsQuery,
   sessionRosterParams,
@@ -35,6 +36,15 @@ export function createBookingRouter(
     ...guard,
     validate({ params: bookingSessionParams }),
     controller.book,
+  );
+  // Staff book a member on their behalf; the actor books themselves via the
+  // self-scoped route above. Both share the same booking pipeline.
+  router.post(
+    '/sessions/:sessionId/bookings/on-behalf',
+    ...guard,
+    requireRole('reception', 'admin'),
+    validate({ params: bookingSessionParams, body: bookingOnBehalfBody }),
+    controller.bookOnBehalf,
   );
   router.get(
     '/sessions/:id/bookings',

@@ -6,6 +6,7 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
 import { createBookingService } from '../../src/modules/bookings/bookings.service.js';
@@ -29,6 +30,7 @@ let mongo: MongoMemoryServer;
 let memberA1: TestSession;
 let memberA2: TestSession;
 let receptionA: TestSession;
+let adminA: TestSession;
 let coachA: TestSession;
 let memberB: TestSession;
 
@@ -62,6 +64,13 @@ beforeAll(async () => {
     name: 'Reception A',
     tenantId: TENANT_A,
     roles: ['reception'],
+  });
+  adminA = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f713',
+    email: 'admin@tenant-a.test',
+    name: 'Admin A',
+    tenantId: TENANT_A,
+    roles: ['admin'],
   });
   coachA = await createSession({
     userId: '64b7f0c2f1a2b3c4d5e6f715',
@@ -99,6 +108,13 @@ function bookRequest(session: TestSession, sessionId: string, body?: Record<stri
 
 function cancelRequest(session: TestSession, bookingId: string) {
   return request(app).delete(`/api/bookings/${bookingId}`).set(writeHeaders(session));
+}
+
+function bookOnBehalfRequest(session: TestSession, sessionId: string, userId: string) {
+  return request(app)
+    .post(`/api/sessions/${sessionId}/bookings/on-behalf`)
+    .set(writeHeaders(session))
+    .send({ userId });
 }
 
 describe('POST /api/sessions/:sessionId/bookings', () => {
@@ -191,6 +207,157 @@ describe('POST /api/sessions/:sessionId/bookings', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.booking.tenantId).toBe(TENANT_A);
+  });
+});
+
+describe('POST /api/sessions/:sessionId/bookings/on-behalf', () => {
+  async function seedTargetMember(): Promise<void> {
+    await seedUser(memberA2.actor.userId, {
+      tenantId: TENANT_A,
+      name: 'Member Two',
+      email: 'member2@tenant-a.test',
+    });
+  }
+
+  it('lets reception book a member and consumes that member credit', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 4 });
+    await seedTargetMember();
+    const passId = await seedPass(TENANT_A, memberA2.actor.userId, { credits: 3 });
+
+    const response = await bookOnBehalfRequest(receptionA, sessionId, memberA2.actor.userId);
+
+    expect(response.status).toBe(201);
+    expect(response.body.booking).toMatchObject({
+      tenantId: TENANT_A,
+      sessionId,
+      userId: memberA2.actor.userId,
+      status: 'booked',
+    });
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(2);
+    // The acting staff user is never booked.
+    expect(await BookingModel.countDocuments({ userId: receptionA.actor.userId })).toBe(0);
+  });
+
+  it('lets an admin book on behalf and forbids members', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 4 });
+    await seedTargetMember();
+    await seedPass(TENANT_A, memberA2.actor.userId, { credits: 2 });
+
+    const forbidden = await bookOnBehalfRequest(memberA1, sessionId, memberA2.actor.userId);
+    const admin = await bookOnBehalfRequest(adminA, sessionId, memberA2.actor.userId);
+
+    expect(forbidden.status).toBe(403);
+    expect(admin.status).toBe(201);
+    expect(admin.body.booking.userId).toBe(memberA2.actor.userId);
+  });
+
+  it('rejects unknown and foreign-tenant targets without leaking existence', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 4 });
+    await seedUser(memberB.actor.userId, {
+      tenantId: TENANT_B,
+      name: 'Member B',
+      email: 'member@tenant-b.test',
+    });
+
+    const foreign = await bookOnBehalfRequest(receptionA, sessionId, memberB.actor.userId);
+    const missing = await bookOnBehalfRequest(receptionA, sessionId, '64b7f0c2f1a2b3c4d5e6f799');
+
+    expect(foreign.status).toBe(404);
+    expect(foreign.body.error.code).toBe('USER_NOT_FOUND');
+    expect(missing.status).toBe(404);
+    expect(missing.body.error.code).toBe('USER_NOT_FOUND');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+  });
+
+  it('rejects a malformed target id at the edge', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 4 });
+
+    const response = await bookOnBehalfRequest(receptionA, sessionId, 'not-an-object-id');
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('fails with NO_ACTIVE_PASS and leaks no seat when the member has no pass', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 4 });
+    await seedTargetMember();
+
+    const response = await bookOnBehalfRequest(receptionA, sessionId, memberA2.actor.userId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('NO_ACTIVE_PASS');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
+    expect(await BookingModel.countDocuments({ sessionId })).toBe(0);
+  });
+
+  it('fails with SESSION_FULL and keeps the member credit intact', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 1, bookedCount: 1 });
+    await seedTargetMember();
+    const passId = await seedPass(TENANT_A, memberA2.actor.userId, { credits: 3 });
+
+    const response = await bookOnBehalfRequest(receptionA, sessionId, memberA2.actor.userId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SESSION_FULL');
+    expect((await PassModel.findById(passId).lean())?.remaining).toBe(3);
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+  });
+
+  it('rejects a duplicate on-behalf booking for the same member', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 4 });
+    await seedTargetMember();
+    await seedPass(TENANT_A, memberA2.actor.userId, { credits: 3 });
+
+    const first = await bookOnBehalfRequest(receptionA, sessionId, memberA2.actor.userId);
+    const duplicate = await bookOnBehalfRequest(adminA, sessionId, memberA2.actor.userId);
+
+    expect(first.status).toBe(201);
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error.code).toBe('ALREADY_BOOKED');
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
+    expect(await BookingModel.countDocuments({ sessionId })).toBe(1);
+  });
+
+  it('maps started and cancelled sessions to precise errors', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const startedId = await seedSession(TENANT_A, activityId, { startAt: pastDate() });
+    const cancelledId = await seedSession(TENANT_A, activityId, { status: 'cancelled' });
+    await seedTargetMember();
+    await seedPass(TENANT_A, memberA2.actor.userId, { credits: 3 });
+
+    const started = await bookOnBehalfRequest(receptionA, startedId, memberA2.actor.userId);
+    const cancelled = await bookOnBehalfRequest(receptionA, cancelledId, memberA2.actor.userId);
+
+    expect(started.status).toBe(409);
+    expect(started.body.error.code).toBe('SESSION_STARTED');
+    expect(cancelled.status).toBe(409);
+    expect(cancelled.body.error.code).toBe('SESSION_CANCELLED');
+  });
+
+  it('reactivates the same row when a cancelled member is booked again', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 4 });
+    await seedTargetMember();
+    await seedPass(TENANT_A, memberA2.actor.userId, { credits: 3 });
+    const existingId = await seedBooking(TENANT_A, sessionId, memberA2.actor.userId, {
+      status: 'cancelled',
+    });
+
+    const response = await bookOnBehalfRequest(receptionA, sessionId, memberA2.actor.userId);
+
+    expect(response.status).toBe(201);
+    expect(response.body.booking.id).toBe(existingId);
+    expect(response.body.booking.status).toBe('booked');
+    expect(await BookingModel.countDocuments({ sessionId })).toBe(1);
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(1);
   });
 });
 

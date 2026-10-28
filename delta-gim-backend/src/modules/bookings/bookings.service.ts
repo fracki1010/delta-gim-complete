@@ -6,6 +6,7 @@ import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
+import { UserModel } from '../../models/user.js';
 import { attendanceOpensAt } from './attendance-window.js';
 import { releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
@@ -26,6 +27,7 @@ export interface BookingServiceDeps {
 
 export interface BookingService {
   book(tenantId: string, actorId: string, sessionId: string): Promise<BookingView>;
+  bookOnBehalf(tenantId: string, targetUserId: string, sessionId: string): Promise<BookingView>;
   cancel(
     tenantId: string,
     actorId: string,
@@ -95,9 +97,10 @@ function reservationError(session: SessionLike | null, now: Date): AppError {
  * A pass credit is consumed before capacity is reserved, then the seat is
  * claimed before the booking row is written. Every downstream failure releases
  * both the seat and the credit, so the only possible leak is an under-capacity
- * counter — never an oversold session or a silently spent credit. The acting
- * user always comes from the verified token; no method reads an identity from
- * the request body.
+ * counter — never an oversold session or a silently spent credit. Self-booking
+ * derives the member from the verified token; staff on-behalf booking resolves
+ * the target through a tenant-scoped lookup and always books that member, never
+ * the acting staff user.
  */
 export function createBookingService(deps: BookingServiceDeps = {}): BookingService {
   const notificationPort = deps.notificationPort ?? noopNotificationPort;
@@ -124,93 +127,122 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
     }
   }
 
-  return {
-    async book(tenantId, actorId, sessionId) {
-      const tenant = new Types.ObjectId(tenantId);
-      const user = new Types.ObjectId(actorId);
-      const sessionObjectId = new Types.ObjectId(sessionId);
-      const now = new Date();
+  /**
+   * Book a seat for one concrete member inside a tenant.
+   *
+   * Self-booking and staff on-behalf booking share this pipeline so both enforce
+   * the same invariants: one row per `(sessionId, userId)`, one credit per seat,
+   * and a full compensation of every partially applied step.
+   */
+  async function bookForUser(
+    tenantId: string,
+    userId: string,
+    sessionId: string,
+  ): Promise<BookingView> {
+    const tenant = new Types.ObjectId(tenantId);
+    const user = new Types.ObjectId(userId);
+    const sessionObjectId = new Types.ObjectId(sessionId);
+    const now = new Date();
 
-      const session = await loadSession(tenant, sessionObjectId);
-      if (session.status !== 'scheduled') {
-        throw new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
-      }
-      if (session.startAt.getTime() <= now.getTime()) {
-        throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
-      }
+    const session = await loadSession(tenant, sessionObjectId);
+    if (session.status !== 'scheduled') {
+      throw new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
+    }
+    if (session.startAt.getTime() <= now.getTime()) {
+      throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
+    }
 
-      const existing = await BookingModel.findOne({
-        tenantId: tenant,
-        sessionId: sessionObjectId,
-        userId: user,
-      }).lean();
+    const existing = await BookingModel.findOne({
+      tenantId: tenant,
+      sessionId: sessionObjectId,
+      userId: user,
+    }).lean();
 
-      if (existing && existing.status !== 'cancelled') {
-        throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
-      }
+    if (existing && existing.status !== 'cancelled') {
+      throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
+    }
 
-      // Take the credit before claiming a seat. If the seat or the booking row
-      // cannot be secured, the orphan credit is released below; the reverse
-      // order could seat a member without ever charging the bundle.
-      const credit = await passService.consumeCredit(tenantId, actorId, now);
+    // Take the credit before claiming a seat. If the seat or the booking row
+    // cannot be secured, the orphan credit is released below; the reverse
+    // order could seat a member without ever charging the bundle.
+    const credit = await passService.consumeCredit(tenantId, userId, now);
 
-      const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
-      if (!reserved) {
-        await refundOrphanCredit(credit.passId, user, tenant);
-        const latest = await ScheduledSessionModel.findOne({
-          _id: sessionObjectId,
-          tenantId: tenant,
-        }).lean();
-        throw reservationError(latest, now);
-      }
-
-      let booking;
-      try {
-        booking = await activateBooking({
-          tenantId: tenant,
-          sessionId: sessionObjectId,
-          userId: user,
-          passId: credit.passId,
-          bookedAt: now,
-        });
-      } catch (error) {
-        await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-        await refundOrphanCredit(credit.passId, user, tenant);
-        if (isDuplicateKeyError(error)) {
-          throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
-        }
-        throw error;
-      }
-
-      // The session may have been cancelled between the preload and the insert.
-      // Cancel the in-flight row, release the seat, and fail the request. The
-      // marker-based refund is safe even if the cascade already cancelled it.
-      const fresh = await ScheduledSessionModel.findOne({
+    const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
+    if (!reserved) {
+      await refundOrphanCredit(credit.passId, user, tenant);
+      const latest = await ScheduledSessionModel.findOne({
         _id: sessionObjectId,
         tenantId: tenant,
       }).lean();
+      throw reservationError(latest, now);
+    }
 
-      if (!fresh || fresh.status !== 'scheduled') {
-        await BookingModel.updateOne(
-          { _id: booking._id, tenantId: tenant, status: 'booked' },
-          {
-            $set: {
-              status: 'cancelled',
-              cancelledAt: new Date(),
-              cancelledBy: 'session_cancelled',
-            },
+    let booking;
+    try {
+      booking = await activateBooking({
+        tenantId: tenant,
+        sessionId: sessionObjectId,
+        userId: user,
+        passId: credit.passId,
+        bookedAt: now,
+      });
+    } catch (error) {
+      await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
+      await refundOrphanCredit(credit.passId, user, tenant);
+      if (isDuplicateKeyError(error)) {
+        throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
+      }
+      throw error;
+    }
+
+    // The session may have been cancelled between the preload and the insert.
+    // Cancel the in-flight row, release the seat, and fail the request. The
+    // marker-based refund is safe even if the cascade already cancelled it.
+    const fresh = await ScheduledSessionModel.findOne({
+      _id: sessionObjectId,
+      tenantId: tenant,
+    }).lean();
+
+    if (!fresh || fresh.status !== 'scheduled') {
+      await BookingModel.updateOne(
+        { _id: booking._id, tenantId: tenant, status: 'booked' },
+        {
+          $set: {
+            status: 'cancelled',
+            cancelledAt: new Date(),
+            cancelledBy: 'session_cancelled',
           },
-        );
-        await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-        await refundBookingCredit({
-          tenantId: tenant,
-          bookingId: booking._id,
-          passService,
-        });
-        throw new AppError(409, 'SESSION_CANCELLED', 'La sesión fue cancelada');
+        },
+      );
+      await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
+      await refundBookingCredit({
+        tenantId: tenant,
+        bookingId: booking._id,
+        passService,
+      });
+      throw new AppError(409, 'SESSION_CANCELLED', 'La sesión fue cancelada');
+    }
+
+    return toBookingView(booking);
+  }
+
+  return {
+    async book(tenantId, actorId, sessionId) {
+      return bookForUser(tenantId, actorId, sessionId);
+    },
+
+    async bookOnBehalf(tenantId, targetUserId, sessionId) {
+      const tenant = new Types.ObjectId(tenantId);
+      const target = new Types.ObjectId(targetUserId);
+
+      // A foreign-tenant target is indistinguishable from an unknown id, so
+      // staff can never book (or probe) another tenant's members.
+      const exists = await UserModel.exists({ _id: target, tenantId: tenant });
+      if (!exists) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toBookingView(booking);
+      return bookForUser(tenantId, targetUserId, sessionId);
     },
 
     async cancel(tenantId, actorId, roles, bookingId) {

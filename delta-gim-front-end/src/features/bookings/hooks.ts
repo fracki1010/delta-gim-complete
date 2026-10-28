@@ -3,6 +3,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
 import type { Session } from '../sessions/types';
 import {
+  bookOnBehalf,
   bookSession,
   cancelBooking,
   getSessionRoster,
@@ -16,6 +17,12 @@ import type { Booking } from './types';
 export interface CancelBookingVariables {
   readonly bookingId: string;
   readonly sessionId: string;
+}
+
+/** Variables for staff on-behalf booking: the session and the target member. */
+export interface BookOnBehalfVariables {
+  readonly sessionId: string;
+  readonly userId: string;
 }
 
 type Snapshot<T> = ReadonlyArray<readonly [QueryKey, T | undefined]>;
@@ -125,6 +132,23 @@ export function useBookSession() {
     },
     onError: (_error, _sessionId, snapshot) => restoreCaches(queryClient, snapshot),
     onSettled: () => invalidateBookings(queryClient),
+  });
+}
+
+/**
+ * Reception books a member into a session on their behalf. The write response
+ * omits the resolved member identity, so the roster and agenda are refetched
+ * instead of merged optimistically.
+ */
+export function useBookOnBehalf() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ sessionId, userId }: BookOnBehalfVariables) => bookOnBehalf(sessionId, userId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.rosterAll() });
+    },
   });
 }
 

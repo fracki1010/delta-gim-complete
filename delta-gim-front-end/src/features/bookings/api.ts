@@ -19,6 +19,18 @@ export async function bookSession(sessionId: string): Promise<Booking> {
   return booking;
 }
 
+/**
+ * Staff book a member into a session on their behalf. Identity comes from the
+ * acting staff token; `userId` is the target member resolved by the desk.
+ */
+export async function bookOnBehalf(sessionId: string, userId: string): Promise<Booking> {
+  const { booking } = await apiFetch<BookingEnvelope>(`/sessions/${sessionId}/bookings/on-behalf`, {
+    method: 'POST',
+    body: JSON.stringify({ userId }),
+  });
+  return booking;
+}
+
 /** Read the member's own booking history (all statuses). */
 export async function listMyBookings(): Promise<Booking[]> {
   const { bookings } = await apiFetch<BookingsEnvelope>('/bookings/me');

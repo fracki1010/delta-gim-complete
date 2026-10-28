@@ -11,6 +11,8 @@ export interface FormDialogProps {
   readonly title: string;
   readonly submitLabel: string;
   readonly isSubmitting?: boolean;
+  /** Blocks submit until the form holds a valid value. */
+  readonly submitDisabled?: boolean;
   /** API or validation failure shown inside the dialog without closing it. */
   readonly error?: string | null;
   readonly onClose: () => void;
@@ -24,6 +26,7 @@ export function FormDialog({
   title,
   submitLabel,
   isSubmitting = false,
+  submitDisabled = false,
   error,
   onClose,
   onSubmit,
@@ -48,7 +51,7 @@ export function FormDialog({
           <Button onClick={onClose} disabled={isSubmitting}>
             Cancelar
           </Button>
-          <Button type="submit" variant="contained" disabled={isSubmitting}>
+          <Button type="submit" variant="contained" disabled={isSubmitting || submitDisabled}>
             {submitLabel}
           </Button>
         </DialogActions>

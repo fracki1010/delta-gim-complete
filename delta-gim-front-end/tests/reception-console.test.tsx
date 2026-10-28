@@ -142,6 +142,10 @@ function json(body: unknown, status = 200): Response {
 interface StubDeskOptions {
   readonly lookupFails?: boolean;
   readonly sessions?: readonly Session[];
+  /** Extra directory rows merged into the tenant for one test. */
+  readonly extraUsers?: readonly UserSummary[];
+  /** Forces the on-behalf POST to fail with the given code. */
+  readonly onBehalfError?: { readonly status: number; readonly code: string };
 }
 
 function stubDesk({
@@ -157,14 +161,43 @@ function stubDesk({
       cancelledAt: '2026-10-20T00:00:00.000Z',
     }),
   ],
+  extraUsers = [],
+  onBehalfError,
 }: StubDeskOptions = {}) {
   const state = { roster: [makeBooking()] };
-  const users: UserSummary[] = USERS.map((user) => ({ ...user }));
+  const users: UserSummary[] = [...USERS, ...extraUsers].map((user) => ({ ...user }));
 
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
     const method = (init?.method ?? 'GET').toUpperCase();
+
+    if (path.endsWith('/bookings/on-behalf') && method === 'POST') {
+      if (onBehalfError) {
+        return Promise.resolve(
+          json(
+            { error: { code: onBehalfError.code, message: 'On-behalf booking failed' } },
+            onBehalfError.status,
+          ),
+        );
+      }
+
+      const body = JSON.parse(String(init?.body)) as { userId: string };
+      const target = users.find((user) => user.id === body.userId);
+      if (!target) {
+        return Promise.resolve(
+          json({ error: { code: 'USER_NOT_FOUND', message: 'Usuario no encontrado' } }, 404),
+        );
+      }
+
+      const booking = makeBooking({
+        id: `booking-${target.id}`,
+        userId: target.id,
+        member: { id: target.id, name: target.name, email: target.email },
+      });
+      state.roster = [...state.roster, booking];
+      return Promise.resolve(json({ booking }, 201));
+    }
 
     if (path.endsWith('/attendance') && method === 'PATCH') {
       const body = JSON.parse(String(init?.body)) as { status: Booking['status'] };
@@ -304,6 +337,27 @@ function sessionCards(): HTMLElement[] {
 function sessionRail(): HTMLElement[] {
   return screen.getAllByRole('button', { name: /Ver lista/ });
 }
+
+/** Select the first session and open the roster's on-behalf dialog. */
+async function openAddMemberDialog(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  const [first] = sessionRail();
+  if (!first) throw new Error('Session rail is empty');
+  await user.click(first);
+
+  const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+  await user.click(within(roster).getByRole('button', { name: 'Anotar' }));
+
+  return screen.findByRole('dialog', {}, WAIT);
+}
+
+const ADD_MEMBER: UserSummary = {
+  ...EMPTY_PROFILE,
+  id: 'member-9',
+  name: 'Grace Hopper',
+  email: 'grace@example.com',
+  roles: ['member'],
+  status: 'active',
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -587,6 +641,70 @@ describe('reception console', () => {
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'attended' });
+  });
+
+  it('adds a member on their behalf and refreshes the roster and agenda', async () => {
+    const { fetchMock } = stubDesk({ extraUsers: [ADD_MEMBER] });
+    const user = userEvent.setup();
+    renderDesk();
+
+    await screen.findByText('Pilates', {}, WAIT);
+    const dialog = await openAddMemberDialog(user);
+    expect(within(dialog).getByText('Anotar socio en la sesión')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Anotar en la sesión' })).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText('Buscar socio'), 'grace');
+    const option = await within(dialog).findByRole('button', { name: /Grace Hopper/ }, WAIT);
+    await user.click(option);
+
+    await waitFor(() => expect(option).toHaveAttribute('aria-pressed', 'true'));
+    const submit = within(dialog).getByRole('button', { name: 'Anotar en la sesión' });
+    expect(submit).toBeEnabled();
+
+    const countCalls = (needle: string, method = 'GET') =>
+      fetchMock.mock.calls.filter(
+        ([input, init]) =>
+          String(input).includes(needle) && (init?.method ?? 'GET').toUpperCase() === method,
+      ).length;
+    const rosterBefore = countCalls('/bookings');
+    const sessionsBefore = countCalls('/sessions?');
+
+    await user.click(submit);
+
+    expect(await screen.findByText('Socio anotado.', {}, WAIT)).toBeInTheDocument();
+
+    const call = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).includes('/bookings/on-behalf') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(String(call?.[0])).toContain('/sessions/session-1/bookings/on-behalf');
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ userId: 'member-9' });
+
+    await waitFor(() => expect(countCalls('/bookings')).toBeGreaterThan(rosterBefore));
+    await waitFor(() => expect(countCalls('/sessions?')).toBeGreaterThan(sessionsBefore));
+  });
+
+  it.each([
+    { code: 'SESSION_FULL', message: 'La sesión está llena.' },
+    { code: 'NO_ACTIVE_PASS', message: 'El socio no tiene créditos activos.' },
+    { code: 'ALREADY_BOOKED', message: 'El socio ya tiene una reserva en esta sesión.' },
+    { code: 'SESSION_STARTED', message: 'La sesión ya comenzó.' },
+  ])('maps the $code on-behalf error to Spanish copy', async ({ code, message }) => {
+    stubDesk({ onBehalfError: { status: 409, code } });
+    const user = userEvent.setup();
+    renderDesk();
+
+    await screen.findByText('Pilates', {}, WAIT);
+    const dialog = await openAddMemberDialog(user);
+
+    await user.type(within(dialog).getByLabelText('Buscar socio'), 'ada');
+    const option = await within(dialog).findByRole('button', { name: /Ada Lovelace/ }, WAIT);
+    await user.click(option);
+    await user.click(within(dialog).getByRole('button', { name: 'Anotar en la sesión' }));
+
+    expect(await within(dialog).findByText(message, {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('renders a forbidden state instead of desk data on a 403', async () => {

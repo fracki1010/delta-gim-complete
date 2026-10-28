@@ -20,11 +20,13 @@ import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
 import { useActivities } from '../../activities/hooks';
-import { roleLabel } from '../../auth/roles';
+import { useAuth } from '../../auth/hooks';
+import { hasAnyRole, roleLabel } from '../../auth/roles';
 import { useAgenda } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
 import { usePayMembership, useUpdateMedical, useUsers } from '../../users/hooks';
 import type { MembershipState, MedicalState, UserSummary } from '../../users/types';
+import { BookOnBehalfDialog } from '../components/BookOnBehalfDialog';
 import { FormDialog } from '../components/FormDialog';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
@@ -641,6 +643,7 @@ interface SelectedSessionPanelProps {
   readonly activityName: string;
   readonly coachName: string | null;
   readonly state: SessionState;
+  readonly canBookOnBehalf: boolean;
   readonly onFeedback: (toast: ToastMessage) => void;
 }
 
@@ -649,6 +652,7 @@ function SelectedSessionPanel({
   activityName,
   coachName,
   state,
+  canBookOnBehalf,
   onFeedback,
 }: SelectedSessionPanelProps) {
   const theme = useTheme();
@@ -656,6 +660,7 @@ function SelectedSessionPanel({
   const cancelled = state === 'cancelled';
   const occupancy = occupancyOf(session.bookedCount, session.capacity);
   const progress = percentOf(occupancy);
+  const [addOpen, setAddOpen] = useState(false);
 
   return (
     <Box component="section" aria-label="Sesión seleccionada">
@@ -742,8 +747,16 @@ function SelectedSessionPanel({
           onFeedback={onFeedback}
           attendedLabel="Presente"
           availableSpots={session.availableSpots}
+          onAddMember={canBookOnBehalf ? () => setAddOpen(true) : undefined}
         />
       </Box>
+
+      <BookOnBehalfDialog
+        open={addOpen}
+        sessionId={session.id}
+        onClose={() => setAddOpen(false)}
+        onFeedback={onFeedback}
+      />
     </Box>
   );
 }
@@ -752,6 +765,7 @@ function SelectedSessionPanel({
 export function DeskPage() {
   const [today] = useState(todayKey);
   const now = useNow();
+  const { roles } = useAuth();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -783,6 +797,9 @@ export function DeskPage() {
   const spotsToday = scheduled.reduce((sum, session) => sum + session.availableSpots, 0);
 
   const syncing = sessionsQuery.isFetching || activitiesQuery.isFetching || coachesQuery.isFetching;
+  // Only reception and admin may add a member on their behalf; coaches keep the
+  // self-service flow and the roster's attendance actions.
+  const canBookOnBehalf = hasAnyRole(roles, ['reception', 'admin']);
 
   const syncAll = () => {
     void sessionsQuery.refetch();
@@ -950,6 +967,7 @@ export function DeskPage() {
           activityName={activityNames.get(selected.activityId) ?? 'Sesión'}
           coachName={coachNames.get(selected.coachId ?? '') ?? null}
           state={sessionState(selected, now)}
+          canBookOnBehalf={canBookOnBehalf}
           onFeedback={setToast}
         />
       ) : null}

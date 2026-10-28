@@ -27,6 +27,8 @@ export interface SessionRosterProps {
   readonly attendedLabel?: string;
   /** Free seats left; when provided the desk shows a capacity notice. */
   readonly availableSpots?: number;
+  /** Reception/admin action rendered in the roster header to add a member. */
+  readonly onAddMember?: () => void;
 }
 
 const STATUS: Record<BookingStatus, { label: string; tone: StatusTone }> = {
@@ -146,6 +148,7 @@ export function SessionRoster({
   onFeedback,
   attendedLabel = 'Check-in',
   availableSpots,
+  onAddMember,
 }: SessionRosterProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
@@ -178,6 +181,17 @@ export function SessionRoster({
           <Typography variant="caption" color="text.secondary">
             {bookings.length} {bookings.length === 1 ? 'reservado' : 'reservados'}
           </Typography>
+          {onAddMember ? (
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={onAddMember}
+              startIcon={<MaterialSymbol name="person_add" size={16} />}
+              sx={{ ml: 'auto', minHeight: 36, alignSelf: 'center' }}
+            >
+              Anotar
+            </Button>
+          ) : null}
         </Stack>
 
         {availableSpots === undefined ? null : (

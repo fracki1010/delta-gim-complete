@@ -14,7 +14,7 @@ service with the prefix intact, so session cookies stay first-party.
 - **Same-origin fallback:** `https://delta.padexa.online` also serves the SPA (built
   without `VITE_API_URL`, so `/api` stays relative) and keeps working.
 - **Google OAuth:** the Web Client ID must list `https://deltagim.web.app` **and**
-  `https://delta.padexa.online` under *Authorized JavaScript origins*.
+  `https://delta.padexa.online` under _Authorized JavaScript origins_.
 
 ### Deploying the Firebase SPA
 

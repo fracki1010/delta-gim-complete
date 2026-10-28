@@ -264,6 +264,19 @@ describe('reception console', () => {
     expect(first).toHaveTextContent('Coach Ana');
   });
 
+  it('summarizes the day with metrics that ignore cancelled sessions', async () => {
+    stubDesk();
+    renderDesk();
+
+    const classes = await screen.findByRole('group', { name: 'Clases hoy' }, WAIT);
+    const reservations = screen.getByRole('group', { name: 'Reservas hoy' });
+    const spots = screen.getByRole('group', { name: 'Cupos libres' });
+
+    expect(within(classes).getByText('1')).toBeInTheDocument();
+    expect(within(reservations).getByText('1')).toBeInTheDocument();
+    expect(within(spots).getByText('11')).toBeInTheDocument();
+  });
+
   it('reveals the selected roster inline without hiding the rail', async () => {
     stubDesk();
     const user = userEvent.setup();
@@ -285,6 +298,17 @@ describe('reception console', () => {
     expect(within(waitlist).getByText('En espera')).toBeInTheDocument();
 
     expect(sessionRail()).toHaveLength(2);
+  });
+
+  it('shows an explicit empty state when there are no sessions today', async () => {
+    stubDesk({ sessions: [] });
+    renderDesk();
+
+    expect(
+      await screen.findByText('No hay sesiones programadas para hoy.', {}, WAIT),
+    ).toBeInTheDocument();
+    const classes = screen.getByRole('group', { name: 'Clases hoy' });
+    expect(within(classes).getByText('0')).toBeInTheDocument();
   });
 
   it('looks up active members by name or email and hides inactive accounts', async () => {

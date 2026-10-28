@@ -42,3 +42,25 @@ export function formatSessionTime(iso: string, timeZone: string): string {
     timeZone,
   }).format(new Date(iso));
 }
+
+/** Clock-only start time; the departure-board hero of a session card. */
+export function formatSessionClock(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('es-AR', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+  }).format(new Date(iso));
+}
+
+/** Long local date for a `YYYY-MM-DD` key, without the UTC shift of `new Date(key)`. */
+export function formatDayLabel(key: string): string {
+  const [year, month, day] = key.split('-').map(Number);
+  if (!year || !month || !day) {
+    return key;
+  }
+  return new Intl.DateTimeFormat('es-AR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(year, month - 1, day));
+}

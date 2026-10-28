@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../errors/app-error.js';
 import { InvitationModel } from '../../models/invitation.js';
 import { UserModel, type User } from '../../models/user.js';
+import { ensureMemberNumber } from '../users/member-number.js';
 
 /** A provisioning grant derived from config or an invitation. */
 interface Grant {
@@ -103,6 +104,7 @@ export async function provisionUser(identity: GoogleIdentity): Promise<Provision
     if (existing.status === 'active') {
       existing.set({ lastLoginAt: now });
       await existing.save();
+      await ensureMemberNumber(existing);
       return { user: existing, status: 'active' };
     }
 
@@ -119,6 +121,7 @@ export async function provisionUser(identity: GoogleIdentity): Promise<Provision
       lastLoginAt: now,
     });
     await existing.save();
+    await ensureMemberNumber(existing);
     await acceptInvitation(grant);
 
     return { user: existing, status: 'active' };
@@ -138,6 +141,7 @@ export async function provisionUser(identity: GoogleIdentity): Promise<Provision
     status: 'active',
     lastLoginAt: now,
   });
+  await ensureMemberNumber(user);
   await acceptInvitation(grant);
 
   return { user, status: 'active' };

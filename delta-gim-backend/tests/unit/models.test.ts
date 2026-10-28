@@ -8,6 +8,7 @@ import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel } from '../../src/models/pass.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { TenantCounterModel } from '../../src/models/tenant-counter.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 
@@ -35,6 +36,12 @@ describe('User model', () => {
 
   it('declares the tenant/role compound index', () => {
     expect(findIndex(UserModel.schema, { tenantId: 1, roles: 1 })).toBeDefined();
+  });
+
+  it('keeps member numbers unique per tenant and sparse for staff', () => {
+    const index = findIndex(UserModel.schema, { tenantId: 1, memberNumber: 1 });
+
+    expect(index?.[1]).toMatchObject({ unique: true, sparse: true });
   });
 
   it('defaults new users to pending with no roles', () => {
@@ -232,6 +239,23 @@ describe('Notification model', () => {
 
     notification.type = 'unknown' as never;
     await expect(notification.validate()).rejects.toBeDefined();
+  });
+});
+
+describe('TenantCounter model', () => {
+  it('is unique per tenant and counter key', () => {
+    const index = findIndex(TenantCounterModel.schema, { tenantId: 1, key: 1 });
+
+    expect(index?.[1]).toMatchObject({ unique: true });
+  });
+
+  it('starts the sequence at zero', () => {
+    const counter = new TenantCounterModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      key: 'memberNumber',
+    });
+
+    expect(counter.seq).toBe(0);
   });
 });
 

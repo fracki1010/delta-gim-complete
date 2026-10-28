@@ -21,6 +21,14 @@ export interface User {
   roles: Role[];
   status: UserStatus;
   lastLoginAt?: Date;
+  /** Sequential member number, scoped to the tenant. */
+  memberNumber?: number | null;
+  /** End of the currently paid membership period. */
+  membershipDueDate?: Date | null;
+  /** When the last membership payment was recorded. */
+  membershipPaidAt?: Date | null;
+  /** Expiry of the medical certificate presented by the member. */
+  medicalExpiresAt?: Date | null;
 }
 
 const userSchema = new Schema<User>(
@@ -36,11 +44,18 @@ const userSchema = new Schema<User>(
     roles: { type: [String], enum: [...ROLES], default: [] },
     status: { type: String, enum: [...USER_STATUSES], default: 'pending', index: true },
     lastLoginAt: { type: Date },
+    memberNumber: { type: Number, min: 1 },
+    membershipDueDate: { type: Date, default: null },
+    membershipPaidAt: { type: Date, default: null },
+    medicalExpiresAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
 
 // Supports per-tenant role lookups (staff lists, RBAC queries).
 userSchema.index({ tenantId: 1, roles: 1 });
+
+// A member number is unique inside a tenant; sparse lets staff accounts omit it.
+userSchema.index({ tenantId: 1, memberNumber: 1 }, { unique: true, sparse: true });
 
 export const UserModel = model<User>('User', userSchema);

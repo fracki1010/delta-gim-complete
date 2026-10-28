@@ -55,7 +55,12 @@ const userSchema = new Schema<User>(
 // Supports per-tenant role lookups (staff lists, RBAC queries).
 userSchema.index({ tenantId: 1, roles: 1 });
 
-// A member number is unique inside a tenant; sparse lets staff accounts omit it.
-userSchema.index({ tenantId: 1, memberNumber: 1 }, { unique: true, sparse: true });
+// A member number is unique inside a tenant. A compound sparse index would
+// still index staff (tenantId is always present) and collide on a null number,
+// so only documents that actually carry a numeric number are indexed.
+userSchema.index(
+  { tenantId: 1, memberNumber: 1 },
+  { unique: true, partialFilterExpression: { memberNumber: { $type: 'number' } } },
+);
 
 export const UserModel = model<User>('User', userSchema);

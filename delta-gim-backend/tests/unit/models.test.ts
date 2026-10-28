@@ -38,10 +38,13 @@ describe('User model', () => {
     expect(findIndex(UserModel.schema, { tenantId: 1, roles: 1 })).toBeDefined();
   });
 
-  it('keeps member numbers unique per tenant and sparse for staff', () => {
+  it('keeps member numbers unique per tenant and skips unnumbered accounts', () => {
     const index = findIndex(UserModel.schema, { tenantId: 1, memberNumber: 1 });
 
-    expect(index?.[1]).toMatchObject({ unique: true, sparse: true });
+    expect(index?.[1]).toMatchObject({
+      unique: true,
+      partialFilterExpression: { memberNumber: { $type: 'number' } },
+    });
   });
 
   it('defaults new users to pending with no roles', () => {

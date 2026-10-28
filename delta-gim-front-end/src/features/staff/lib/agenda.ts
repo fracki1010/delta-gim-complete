@@ -55,9 +55,9 @@ export function shiftAnchor(mode: AgendaMode, anchor: string, delta: number): st
   return addDaysToKey(anchor, mode === 'week' ? delta * 7 : delta);
 }
 
-/** Visible range label; date-only keys stay readable and timezone-free. */
+/** Visible range label: a long date for one day, a short span for a week. */
 export function formatRange(mode: AgendaMode, from: string, to: string): string {
-  return mode === 'day' ? from : `${from} — ${to}`;
+  return mode === 'day' ? formatDayLabel(from) : `${formatDayShort(from)} – ${formatDayShort(to)}`;
 }
 
 /** Weekday, date and start time in the session's own IANA zone. */

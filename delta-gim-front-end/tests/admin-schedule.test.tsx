@@ -11,10 +11,12 @@ import type { AuthUser } from '../src/features/auth/types';
 import { startOfWeek } from '../src/features/booking/lib/dates';
 import type { Session } from '../src/features/sessions/types';
 import type { UserSummary } from '../src/features/users/types';
+import { formatDayLabel } from '../src/features/staff/lib/agenda';
 import { theme } from '../src/theme/theme';
 
 const WAIT = { timeout: 5_000 } as const;
 const WEEK_START = startOfWeek();
+const MONDAY_LABEL = `Sesiones del ${formatDayLabel(WEEK_START)}`;
 
 const admin: AuthUser = {
   id: 'user-admin',
@@ -22,6 +24,16 @@ const admin: AuthUser = {
   displayName: 'Admin',
   avatarUrl: null,
   roles: ['admin'],
+  tenantId: 'tenant-1',
+  status: 'active',
+};
+
+const coachUser: AuthUser = {
+  id: 'coach-1',
+  email: 'ana@example.com',
+  displayName: 'Coach Ana',
+  avatarUrl: null,
+  roles: ['coach'],
   tenantId: 'tenant-1',
   status: 'active',
 };
@@ -175,7 +187,7 @@ function stubSchedule() {
   return { fetchMock, sessions };
 }
 
-function renderSchedule() {
+function renderSchedule(user: AuthUser = admin) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: 0 } },
   });
@@ -184,7 +196,7 @@ function renderSchedule() {
   return render(
     <ThemeProvider theme={theme} defaultMode="dark">
       <QueryClientProvider client={queryClient}>
-        <AuthProvider initialUser={admin}>
+        <AuthProvider initialUser={user}>
           <RouterProvider router={router} />
         </AuthProvider>
       </QueryClientProvider>
@@ -192,9 +204,13 @@ function renderSchedule() {
   );
 }
 
-function scheduleRows(): HTMLElement[] {
-  const table = screen.getByRole('table', { name: 'Horario semanal' });
-  return within(table).getAllByRole('row').slice(1);
+/** The Monday section of the visible week, addressed by its accessible name. */
+function findMonday(): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: MONDAY_LABEL }, WAIT);
+}
+
+function sessionCard(container: HTMLElement, id: string): HTMLElement {
+  return within(container).getByTestId(`session-card-${id}`);
 }
 
 async function chooseActivity(name = 'Pilates') {
@@ -208,21 +224,25 @@ afterEach(() => {
 });
 
 describe('admin weekly schedule', () => {
-  it('lists the week in start order and hides cancelled sessions by default', async () => {
+  it('groups the week by day and hides cancelled sessions by default', async () => {
     stubSchedule();
     const user = userEvent.setup();
     renderSchedule();
 
-    expect(await screen.findByText('Pilates', {}, WAIT)).toBeInTheDocument();
-    expect(scheduleRows()).toHaveLength(1);
+    const monday = await findMonday();
+    expect(within(monday).getByText('Pilates')).toBeInTheDocument();
+    expect(within(monday).getAllByTestId(/^session-card-/)).toHaveLength(1);
+
+    // Empty days keep the week structure and say so instead of disappearing.
+    expect(screen.getAllByText('Sin sesiones').length).toBe(6);
 
     await user.click(screen.getByRole('switch', { name: 'Mostrar canceladas' }));
 
     expect(await screen.findByText('Cancelada', {}, WAIT)).toBeInTheDocument();
-    const rows = scheduleRows();
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent('Pilates');
-    expect(rows[1]).toHaveTextContent('Pilates');
+    const cards = within(await findMonday()).getAllByTestId(/^session-card-/);
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveAttribute('data-testid', 'session-card-session-1');
+    expect(cards[1]).toHaveAttribute('data-testid', 'session-card-session-2');
   });
 
   it('creates a one-off session and refreshes the week', async () => {
@@ -230,7 +250,7 @@ describe('admin weekly schedule', () => {
     const user = userEvent.setup();
     renderSchedule();
 
-    await screen.findByText('Pilates', {}, WAIT);
+    await findMonday();
     await user.click(screen.getByRole('button', { name: 'Nueva sesión' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -257,10 +277,8 @@ describe('admin weekly schedule', () => {
     const user = userEvent.setup();
     renderSchedule();
 
-    await screen.findByText('Pilates', {}, WAIT);
-    await user.click(
-      within(scheduleRows()[0] as HTMLElement).getByRole('button', { name: 'Editar' }),
-    );
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Editar/ }));
 
     const dialog = await screen.findByRole('dialog');
     const capacity = within(dialog).getByLabelText('Capacidad');
@@ -275,12 +293,32 @@ describe('admin weekly schedule', () => {
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true);
   });
 
+  it('cancels a session with an optional reason and refreshes the week', async () => {
+    const { fetchMock } = stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Cancelar/ }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Pilates');
+    await user.type(within(dialog).getByLabelText('Motivo (opcional)'), 'Lluvia');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar sesión' }));
+
+    expect(await screen.findByText('Sesión cancelada.', {}, WAIT)).toBeInTheDocument();
+
+    const deleteCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
+    expect(String(deleteCall?.[0])).toContain('/sessions/session-1');
+    expect(JSON.parse(String(deleteCall?.[1]?.body))).toEqual({ cancellationReason: 'Lluvia' });
+  });
+
   it('reports created and skipped occurrences and stays idempotent', async () => {
     const { fetchMock } = stubSchedule();
     const user = userEvent.setup();
     renderSchedule();
 
-    await screen.findByText('Pilates', {}, WAIT);
+    await findMonday();
     await user.click(screen.getByRole('button', { name: 'Generar semana' }));
 
     let dialog = await screen.findByRole('dialog');
@@ -307,7 +345,25 @@ describe('admin weekly schedule', () => {
     });
   });
 
-  it('renders a forbidden state instead of the schedule on a 403', async () => {
+  it('coach sees the same week read-only with no write actions', async () => {
+    const { fetchMock } = stubSchedule();
+    renderSchedule(coachUser);
+
+    const monday = await findMonday();
+    expect(within(monday).getByText('Pilates')).toBeInTheDocument();
+
+    const sessionCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/sessions?'),
+    );
+    expect(String(sessionCall?.[0])).toContain('coachId=coach-1');
+
+    expect(screen.queryByRole('button', { name: 'Nueva sesión' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Generar semana' })).toBeNull();
+    expect(within(monday).queryByRole('button', { name: /^Editar/ })).toBeNull();
+    expect(within(monday).queryByRole('button', { name: /^Cancelar/ })).toBeNull();
+  });
+
+  it('renders a forbidden state instead of the agenda on a 403', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -317,6 +373,7 @@ describe('admin weekly schedule', () => {
     renderSchedule();
 
     expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Horario semanal' })).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Sesiones del/ })).toBeNull();
+    expect(screen.queryByText('Sin sesiones')).toBeNull();
   });
 });

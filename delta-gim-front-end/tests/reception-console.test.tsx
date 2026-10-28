@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import type { Session } from '../src/features/sessions/types';
 import type { UserSummary } from '../src/features/users/types';
 import type { WaitlistEntry } from '../src/features/waitlist/types';
 import { theme } from '../src/theme/theme';
+import { EMPTY_PROFILE } from './utils/userProfile';
 
 const WAIT = { timeout: 5_000 } as const;
 
@@ -27,6 +28,7 @@ const reception: AuthUser = {
 };
 
 const COACH: UserSummary = {
+  ...EMPTY_PROFILE,
   id: 'coach-1',
   name: 'Coach Ana',
   email: 'ana@example.com',
@@ -37,13 +39,22 @@ const COACH: UserSummary = {
 const USERS: readonly UserSummary[] = [
   COACH,
   {
+    ...EMPTY_PROFILE,
     id: 'member-1',
     name: 'Ada Lovelace',
     email: 'ada@example.com',
     roles: ['member'],
     status: 'active',
+    memberNumber: 42,
+    membership: {
+      status: 'active',
+      dueDate: '2026-11-30T00:00:00.000Z',
+      paidAt: '2026-11-01T10:00:00.000Z',
+    },
+    medical: { status: 'expired', expiresAt: '2026-01-15T00:00:00.000Z' },
   },
   {
+    ...EMPTY_PROFILE,
     id: 'member-2',
     name: 'Nina Inactive',
     email: 'nina@example.com',
@@ -148,6 +159,7 @@ function stubDesk({
   ],
 }: StubDeskOptions = {}) {
   const state = { roster: [makeBooking()] };
+  const users: UserSummary[] = USERS.map((user) => ({ ...user }));
 
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
@@ -164,6 +176,55 @@ function stubDesk({
       );
       const updated = state.roster.find((booking) => booking.id === bookingId);
       return Promise.resolve(json({ booking: { ...updated, member: null } }));
+    }
+
+    const payMatch = path.match(/\/users\/([^/]+)\/membership\/pay$/);
+    if (payMatch && method === 'POST') {
+      const index = users.findIndex((user) => user.id === payMatch[1]);
+      const current = users[index];
+      if (index < 0 || !current) {
+        return Promise.resolve(
+          json({ error: { code: 'USER_NOT_FOUND', message: 'Usuario no encontrado' } }, 404),
+        );
+      }
+
+      const now = new Date();
+      const currentDue = current.membership.dueDate;
+      const base =
+        currentDue && Date.parse(currentDue) > now.getTime() ? new Date(currentDue) : now;
+      const dueDate = new Date(base);
+      dueDate.setUTCMonth(dueDate.getUTCMonth() + 1);
+      users[index] = {
+        ...current,
+        membership: {
+          status: 'active',
+          dueDate: dueDate.toISOString(),
+          paidAt: now.toISOString(),
+        },
+      };
+      return Promise.resolve(json({ user: users[index] }));
+    }
+
+    const medicalMatch = path.match(/\/users\/([^/]+)\/medical$/);
+    if (medicalMatch && method === 'PATCH') {
+      const index = users.findIndex((user) => user.id === medicalMatch[1]);
+      const current = users[index];
+      if (index < 0 || !current) {
+        return Promise.resolve(
+          json({ error: { code: 'USER_NOT_FOUND', message: 'Usuario no encontrado' } }, 404),
+        );
+      }
+
+      const body = JSON.parse(String(init?.body)) as { expiresAt: string | null };
+      const medical: UserSummary['medical'] =
+        body.expiresAt === null
+          ? { status: 'none', expiresAt: null }
+          : {
+              status: Date.parse(body.expiresAt) >= Date.now() ? 'valid' : 'expired',
+              expiresAt: body.expiresAt,
+            };
+      users[index] = { ...current, medical };
+      return Promise.resolve(json({ user: users[index] }));
     }
 
     if (path.includes('/bookings') && method === 'GET') {
@@ -197,8 +258,8 @@ function stubDesk({
 
       const allowedRoles = roles?.split(',');
       const byRole = allowedRoles
-        ? USERS.filter((user) => user.roles.some((role) => allowedRoles.includes(role)))
-        : USERS;
+        ? users.filter((user) => user.roles.some((role) => allowedRoles.includes(role)))
+        : users;
       const matches = search
         ? byRole.filter(
             (user) =>
@@ -391,6 +452,65 @@ describe('reception console', () => {
       String(input).includes('search=example.com'),
     );
     expect(lookupCall).toBeTruthy();
+  });
+
+  it('shows the member number, fee state and medical certificate on the member card', async () => {
+    stubDesk();
+    const user = userEvent.setup();
+    renderDesk();
+
+    const field = await screen.findByLabelText('Buscar un socio', {}, WAIT);
+    await user.type(field, 'ada');
+
+    expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByText('#42')).toBeInTheDocument();
+    expect(screen.getByText('Al día')).toBeInTheDocument();
+    expect(screen.getByText('Vencido')).toBeInTheDocument();
+    expect(screen.getAllByText(/^vence /)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Marcar cuota pagada' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Actualizar apto' })).toBeInTheDocument();
+  });
+
+  it('records a membership payment from the member card', async () => {
+    const { fetchMock } = stubDesk();
+    const user = userEvent.setup();
+    renderDesk();
+
+    const field = await screen.findByLabelText('Buscar un socio', {}, WAIT);
+    await user.type(field, 'ada');
+    await screen.findByText('Ada Lovelace', {}, WAIT);
+
+    await user.click(screen.getByRole('button', { name: 'Marcar cuota pagada' }));
+
+    expect(await screen.findByText('Cuota registrada.', {}, WAIT)).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([input]) => String(input).includes('/membership/pay'));
+    expect(call?.[1]?.method).toBe('POST');
+  });
+
+  it('updates the medical certificate from the member card dialog', async () => {
+    const { fetchMock } = stubDesk();
+    const user = userEvent.setup();
+    renderDesk();
+
+    const field = await screen.findByLabelText('Buscar un socio', {}, WAIT);
+    await user.type(field, 'ada');
+    await screen.findByText('Ada Lovelace', {}, WAIT);
+
+    await user.click(screen.getByRole('button', { name: 'Actualizar apto' }));
+    const dialog = await screen.findByRole('dialog', {}, WAIT);
+    fireEvent.change(within(dialog).getByLabelText(/Vence/), {
+      target: { value: '2030-12-31' },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText('Apto médico actualizado.', {}, WAIT)).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).includes('/medical') && (init?.method ?? 'GET').toUpperCase() === 'PATCH',
+    );
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      expiresAt: '2030-12-31T23:59:59.999Z',
+    });
   });
 
   it('shows an empty state when no member matches the search', async () => {

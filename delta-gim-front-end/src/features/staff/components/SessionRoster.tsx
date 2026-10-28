@@ -1,3 +1,4 @@
+import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -22,6 +23,10 @@ import { StatusChip, type StatusTone } from './StatusChip';
 export interface SessionRosterProps {
   readonly sessionId: string;
   readonly onFeedback: (toast: ToastMessage) => void;
+  /** Label for the attended action; the coach console keeps the default. */
+  readonly attendedLabel?: string;
+  /** Free seats left; when provided the desk shows a capacity notice. */
+  readonly availableSpots?: number;
 }
 
 const STATUS: Record<BookingStatus, { label: string; tone: StatusTone }> = {
@@ -51,11 +56,12 @@ function memberName(member: MemberSummary | null | undefined): string {
 interface RosterCardProps {
   readonly booking: Booking;
   readonly pending: boolean;
+  readonly attendedLabel: string;
   readonly onMark: (bookingId: string, status: AttendanceStatus) => void;
 }
 
 /** One booked member as a touch card; actions disappear once attendance is set. */
-function RosterCard({ booking, pending, onMark }: RosterCardProps) {
+function RosterCard({ booking, pending, attendedLabel, onMark }: RosterCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
   const status = STATUS[booking.status];
@@ -109,7 +115,7 @@ function RosterCard({ booking, pending, onMark }: RosterCardProps) {
                   startIcon={<MaterialSymbol name="how_to_reg" size={16} />}
                   sx={{ minHeight: 40 }}
                 >
-                  Check-in
+                  {attendedLabel}
                 </Button>
                 <Button
                   size="small"
@@ -135,7 +141,12 @@ function RosterCard({ booking, pending, onMark }: RosterCardProps) {
  * the FIFO waitlist. Attendance is optimistic and rolls back on failure, so a
  * `409 SESSION_NOT_STARTED` never changes the visible booking.
  */
-export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
+export function SessionRoster({
+  sessionId,
+  onFeedback,
+  attendedLabel = 'Check-in',
+  availableSpots,
+}: SessionRosterProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
   const rosterQuery = useSessionRoster(sessionId);
@@ -169,6 +180,24 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
           </Typography>
         </Stack>
 
+        {availableSpots === undefined ? null : (
+          <Alert
+            severity="info"
+            icon={false}
+            sx={{
+              mb: 1.5,
+              py: 0.5,
+              bgcolor: alpha(color.primaryContainer, 0.08),
+              border: `1px solid ${alpha(color.primaryContainer, 0.24)}`,
+              color: 'text.secondary',
+            }}
+          >
+            {availableSpots > 0
+              ? `Quedan ${availableSpots} ${availableSpots === 1 ? 'cupo libre' : 'cupos libres'} para esta sesión.`
+              : 'No quedan cupos libres para esta sesión.'}
+          </Alert>
+        )}
+
         <QueryStateBoundary
           isLoading={rosterQuery.isLoading}
           error={rosterQuery.error}
@@ -182,6 +211,7 @@ export function SessionRoster({ sessionId, onFeedback }: SessionRosterProps) {
                 key={booking.id}
                 booking={booking}
                 pending={attendance.isPending}
+                attendedLabel={attendedLabel}
                 onMark={(bookingId, status) => void mark(bookingId, status)}
               />
             ))}

@@ -41,3 +41,20 @@ export async function updateUser(id: string, input: UpdateUserInput): Promise<Us
   });
   return user;
 }
+
+/** Record a fee payment and return the refreshed directory row. */
+export async function payMembership(id: string): Promise<UserSummary> {
+  const { user } = await apiFetch<UserEnvelope>(`/users/${id}/membership/pay`, {
+    method: 'POST',
+  });
+  return user;
+}
+
+/** Set or clear the medical certificate expiry; `null` removes it. */
+export async function updateMedical(id: string, expiresAt: string | null): Promise<UserSummary> {
+  const { user } = await apiFetch<UserEnvelope>(`/users/${id}/medical`, {
+    method: 'PATCH',
+    body: JSON.stringify({ expiresAt }),
+  });
+  return user;
+}

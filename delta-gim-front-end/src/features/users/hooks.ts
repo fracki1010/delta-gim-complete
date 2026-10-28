@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
-import { listUsers, updateUser } from './api';
+import { listUsers, payMembership, updateMedical, updateUser } from './api';
 import type { UpdateUserInput, UserListFilters } from './types';
 
 const DEFAULT_LIMIT = 20;
@@ -28,6 +28,31 @@ export function useUpdateUser() {
 
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateUserInput }) => updateUser(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all() });
+    },
+  });
+}
+
+/** Record a fee payment; the refreshed directory row replaces the stale copy. */
+export function usePayMembership() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => payMembership(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all() });
+    },
+  });
+}
+
+/** Set or clear a medical certificate expiry from the desk. */
+export function useUpdateMedical() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, expiresAt }: { id: string; expiresAt: string | null }) =>
+      updateMedical(id, expiresAt),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all() });
     },

@@ -11,6 +11,7 @@ import type { AuthUser } from '../src/features/auth/types';
 import { startOfWeek } from '../src/features/booking/lib/dates';
 import type { Session } from '../src/features/sessions/types';
 import type { UserSummary } from '../src/features/users/types';
+import { EMPTY_PROFILE } from './utils/userProfile';
 import { formatDayChip } from '../src/features/booking/lib/dates';
 import { formatDayLabel } from '../src/features/staff/lib/agenda';
 import { theme } from '../src/theme/theme';
@@ -40,6 +41,7 @@ const coachUser: AuthUser = {
 };
 
 const COACH: UserSummary = {
+  ...EMPTY_PROFILE,
   id: 'coach-1',
   name: 'Coach Ana',
   email: 'ana@example.com',

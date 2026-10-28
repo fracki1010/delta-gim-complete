@@ -9,6 +9,7 @@ import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
 import type { Invitation } from '../src/features/team/types';
 import type { UserSummary } from '../src/features/users/types';
+import { EMPTY_PROFILE } from './utils/userProfile';
 import { theme } from '../src/theme/theme';
 
 const WAIT = { timeout: 5_000 } as const;
@@ -25,6 +26,7 @@ const admin: AuthUser = {
 
 const USERS: readonly UserSummary[] = [
   {
+    ...EMPTY_PROFILE,
     id: 'user-admin',
     name: 'Admin User',
     email: 'boss@example.com',
@@ -32,6 +34,7 @@ const USERS: readonly UserSummary[] = [
     status: 'active',
   },
   {
+    ...EMPTY_PROFILE,
     id: 'coach-1',
     name: 'Coach Ana',
     email: 'ana@example.com',
@@ -39,6 +42,7 @@ const USERS: readonly UserSummary[] = [
     status: 'active',
   },
   {
+    ...EMPTY_PROFILE,
     id: 'member-1',
     name: 'Ada Lovelace',
     email: 'ada@example.com',

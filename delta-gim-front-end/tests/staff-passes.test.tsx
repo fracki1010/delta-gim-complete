@@ -9,6 +9,7 @@ import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
 import type { Pass, PassSummary } from '../src/features/passes/types';
 import type { UserSummary } from '../src/features/users/types';
+import { EMPTY_PROFILE } from './utils/userProfile';
 import { theme } from '../src/theme/theme';
 
 const WAIT = { timeout: 5_000 } as const;
@@ -24,6 +25,7 @@ const reception: AuthUser = {
 };
 
 const ada: UserSummary = {
+  ...EMPTY_PROFILE,
   id: 'member-1',
   name: 'Ada Lovelace',
   email: 'ada@example.com',

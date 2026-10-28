@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserSummary } from '../src/features/users/types';
+import { EMPTY_PROFILE } from './utils/userProfile';
+
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+
+vi.mock('../src/lib/api-client', () => ({ apiFetch }));
+
+import { payMembership, updateMedical } from '../src/features/users/api';
+
+const user: UserSummary = {
+  ...EMPTY_PROFILE,
+  id: 'member-1',
+  name: 'Ada Lovelace',
+  email: 'ada@example.com',
+  roles: ['member'],
+  status: 'active',
+};
+
+describe('users membership api', () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+  });
+
+  it('posts a payment and unwraps the refreshed user', async () => {
+    apiFetch.mockResolvedValueOnce({ user });
+
+    await expect(payMembership('member-1')).resolves.toEqual(user);
+    expect(apiFetch).toHaveBeenCalledWith('/users/member-1/membership/pay', {
+      method: 'POST',
+    });
+  });
+
+  it('patches a certificate expiry and can clear it', async () => {
+    apiFetch.mockResolvedValueOnce({ user });
+
+    await expect(updateMedical('member-1', '2030-12-31T23:59:59.999Z')).resolves.toEqual(user);
+    expect(apiFetch).toHaveBeenLastCalledWith('/users/member-1/medical', {
+      method: 'PATCH',
+      body: JSON.stringify({ expiresAt: '2030-12-31T23:59:59.999Z' }),
+    });
+
+    apiFetch.mockResolvedValueOnce({ user });
+
+    await expect(updateMedical('member-1', null)).resolves.toEqual(user);
+    expect(apiFetch).toHaveBeenLastCalledWith('/users/member-1/medical', {
+      method: 'PATCH',
+      body: JSON.stringify({ expiresAt: null }),
+    });
+  });
+});

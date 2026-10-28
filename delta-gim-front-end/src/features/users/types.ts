@@ -8,10 +8,32 @@ export interface MemberSummary {
   email: string;
 }
 
+/** Membership state derived by the backend from the paid period. */
+export type MembershipStatus = 'none' | 'active' | 'expired';
+
+/** Medical certificate state derived by the backend from its expiry. */
+export type MedicalStatus = 'none' | 'valid' | 'expired';
+
+/** Fee period exposed on the directory row. */
+export interface MembershipState {
+  status: MembershipStatus;
+  dueDate: string | null;
+  paidAt: string | null;
+}
+
+/** Medical certificate exposed on the directory row. */
+export interface MedicalState {
+  status: MedicalStatus;
+  expiresAt: string | null;
+}
+
 /** Directory row returned by the staff-only `GET /users` lookup. */
 export interface UserSummary extends MemberSummary {
   roles: Role[];
   status: UserStatus;
+  memberNumber: number | null;
+  membership: MembershipState;
+  medical: MedicalState;
 }
 
 /** Directory filters. `limit` is capped server-side at 50. */

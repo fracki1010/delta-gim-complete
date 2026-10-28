@@ -1,12 +1,21 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import InputAdornment from '@mui/material/InputAdornment';
+import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
+import { Link } from 'react-router';
+import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import {
   useActivities,
@@ -24,11 +33,13 @@ import {
   type ActivityFormErrors,
   type ActivityFormValues,
 } from '../../activities/validation';
+import { useAgenda } from '../../sessions/hooks';
+import type { Session } from '../../sessions/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { FormDialog } from '../components/FormDialog';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip } from '../components/StatusChip';
+import { agendaRange, todayKey } from '../lib/agenda';
 
 const CATEGORY_LABELS: Record<ActivityCategory, string> = {
   cross: 'Cross',
@@ -36,13 +47,338 @@ const CATEGORY_LABELS: Record<ActivityCategory, string> = {
   other: 'Otras',
 };
 
+const CATEGORY_FALLBACK_ICONS: Record<ActivityCategory, string> = {
+  cross: 'fitness_center',
+  cycle: 'directions_bike',
+  other: 'self_improvement',
+};
+
+type CategoryFilter = 'all' | ActivityCategory;
+
+interface WeekStats {
+  sessions: number;
+  booked: number;
+  capacity: number;
+}
+
+/** Case- and accent-insensitive match key for the catalog search. */
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-/** Admin activity catalog: list active/inactive templates and manage them. */
+/** Aggregate the week's sessions per activity so each card can show its own load. */
+function collectWeekStats(sessions: readonly Session[]): Map<string, WeekStats> {
+  const stats = new Map<string, WeekStats>();
+
+  for (const session of sessions) {
+    const current = stats.get(session.activityId) ?? { sessions: 0, booked: 0, capacity: 0 };
+    current.sessions += 1;
+    current.booked += session.bookedCount;
+    current.capacity += session.capacity;
+    stats.set(session.activityId, current);
+  }
+
+  return stats;
+}
+
+/** Occupancy ratio, or `null` when there is nothing to divide by. */
+function occupancyOf(booked: number, capacity: number): number | null {
+  return capacity > 0 ? booked / capacity : null;
+}
+
+function formatPercent(rate: number | null): string {
+  return rate === null ? '—' : `${Math.round(rate * 100)}%`;
+}
+
+function sessionsLabel(count: number): string {
+  if (count === 0) {
+    return 'Sin sesiones esta semana';
+  }
+  return count === 1 ? '1 sesión esta semana' : `${count} sesiones esta semana`;
+}
+
+interface MetricCardProps {
+  readonly label: string;
+  readonly value: string;
+  readonly hint?: string;
+}
+
+function MetricCard({ label, value, hint }: MetricCardProps) {
+  return (
+    <Card role="group" aria-label={label} sx={{ height: '100%' }}>
+      <CardContent
+        sx={{
+          p: { xs: 1.5, sm: 2 },
+          '&:last-child': { pb: { xs: 1.5, sm: 2 } },
+        }}
+      >
+        <Typography
+          variant="overline"
+          color="text.secondary"
+          sx={{ display: 'block', lineHeight: 1.4, letterSpacing: '0.06em' }}
+        >
+          {label}
+        </Typography>
+        <Typography variant="h5" component="p" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+          {value}
+        </Typography>
+        {hint ? (
+          <Typography variant="caption" color="text.secondary">
+            {hint}
+          </Typography>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+interface CategoryPillProps {
+  readonly label: string;
+  readonly active: boolean;
+  readonly onClick: () => void;
+}
+
+function CategoryPill({ label, active, onClick }: CategoryPillProps) {
+  return (
+    <Button
+      size="small"
+      onClick={onClick}
+      aria-pressed={active}
+      variant={active ? 'contained' : 'outlined'}
+      sx={{ borderRadius: 999, flexShrink: 0, px: 2, minHeight: 36, whiteSpace: 'nowrap' }}
+    >
+      {label}
+    </Button>
+  );
+}
+
+interface ActivityCardProps {
+  readonly activity: Activity;
+  readonly week: WeekStats | undefined;
+  readonly busy: boolean;
+  readonly onEdit: (activity: Activity) => void;
+  readonly onDeactivate: (activity: Activity) => void;
+  readonly onReactivate: (activity: Activity) => void;
+}
+
+function ActivityCard({
+  activity,
+  week,
+  busy,
+  onEdit,
+  onDeactivate,
+  onReactivate,
+}: ActivityCardProps) {
+  const theme = useTheme();
+  const { color } = theme.tokens;
+  const inactive = !activity.isActive;
+  const accent = activity.color ?? color.primaryContainer;
+  const occupancy = week ? occupancyOf(week.booked, week.capacity) : null;
+  const progress = occupancy === null ? 0 : Math.round(occupancy * 100);
+  const place = [activity.location, activity.zone].filter(Boolean).join(' · ');
+
+  return (
+    <Card
+      component="article"
+      aria-label={activity.name}
+      sx={{
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        borderStyle: inactive ? 'dashed' : 'solid',
+        bgcolor: inactive ? color.surfaceContainerLow : undefined,
+        opacity: inactive ? 0.78 : 1,
+      }}
+    >
+      <CardContent
+        sx={{ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, minWidth: 0 }}
+      >
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
+          <Box
+            aria-hidden
+            sx={{
+              width: 48,
+              height: 48,
+              borderRadius: 2,
+              flexShrink: 0,
+              display: 'grid',
+              placeItems: 'center',
+              color: accent,
+              bgcolor: alpha(accent, 0.16),
+              border: `1px solid ${alpha(accent, 0.4)}`,
+            }}
+          >
+            <MaterialSymbol
+              name={activity.icon ?? CATEGORY_FALLBACK_ICONS[activity.category]}
+              size={26}
+            />
+          </Box>
+          <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ alignItems: 'center', justifyContent: 'space-between', minWidth: 0 }}
+            >
+              <Typography
+                variant="subtitle1"
+                component="h2"
+                sx={{
+                  fontWeight: 700,
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  textDecoration: inactive ? 'line-through' : 'none',
+                }}
+              >
+                {activity.name}
+              </Typography>
+              <StatusChip
+                label={inactive ? 'Inactiva' : 'Activa'}
+                tone={inactive ? 'default' : 'success'}
+              />
+            </Stack>
+            <Stack
+              direction="row"
+              spacing={0.5}
+              sx={{ alignItems: 'center', color: 'text.secondary', minWidth: 0 }}
+            >
+              <Typography variant="caption">{CATEGORY_LABELS[activity.category]}</Typography>
+              {place ? (
+                <>
+                  <Typography variant="caption" aria-hidden>
+                    ·
+                  </Typography>
+                  <MaterialSymbol name="location_on" size={14} />
+                  <Typography variant="caption" noWrap>
+                    {place}
+                  </Typography>
+                </>
+              ) : null}
+            </Stack>
+          </Box>
+        </Stack>
+
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5 }}>
+          <Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              Duración
+            </Typography>
+            <Typography variant="body1" sx={{ fontWeight: 600 }}>
+              {activity.durationMinutes} min
+            </Typography>
+          </Box>
+          <Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              Capacidad
+            </Typography>
+            <Typography variant="body1" sx={{ fontWeight: 600 }}>
+              {activity.defaultCapacity} lugares
+            </Typography>
+          </Box>
+        </Box>
+
+        <Box>
+          <Stack
+            direction="row"
+            sx={{ alignItems: 'baseline', justifyContent: 'space-between', mb: 0.5 }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              Ocupación semanal
+            </Typography>
+            <Typography variant="caption" sx={{ fontWeight: 600 }}>
+              {formatPercent(occupancy)}
+            </Typography>
+          </Stack>
+          <LinearProgress
+            variant="determinate"
+            value={progress}
+            aria-label={`Ocupación de ${activity.name}`}
+            sx={{
+              height: 6,
+              borderRadius: 999,
+              bgcolor: color.surfaceContainerHigh,
+              '& .MuiLinearProgress-bar': {
+                borderRadius: 999,
+                backgroundColor: occupancy === null ? color.surfaceContainerHighest : accent,
+              },
+            }}
+          />
+        </Box>
+
+        <Box sx={{ mt: 'auto' }}>
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ alignItems: 'center', color: 'text.secondary', mb: 1.5 }}
+          >
+            <MaterialSymbol name="event" size={16} />
+            <Typography variant="caption">{sessionsLabel(week?.sessions ?? 0)}</Typography>
+          </Stack>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              flexWrap: 'wrap',
+              gap: 1,
+              pt: 1.5,
+              borderTop: 1,
+              borderColor: 'divider',
+              alignItems: 'center',
+            }}
+          >
+            <Button
+              size="small"
+              variant="outlined"
+              component={Link}
+              to="/staff/schedule"
+              startIcon={<MaterialSymbol name="calendar_month" size={16} />}
+            >
+              Horarios
+            </Button>
+            <Button size="small" onClick={() => onEdit(activity)}>
+              Editar
+            </Button>
+            {inactive ? (
+              <Button
+                size="small"
+                variant="contained"
+                disabled={busy}
+                onClick={() => onReactivate(activity)}
+              >
+                Reactivar
+              </Button>
+            ) : (
+              <Button
+                size="small"
+                color="error"
+                disabled={busy}
+                onClick={() => onDeactivate(activity)}
+              >
+                Desactivar
+              </Button>
+            )}
+          </Stack>
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Admin activity catalog: card-based templates with weekly usage and management. */
 export function ActivitiesPage() {
+  const theme = useTheme();
+  const { color } = theme.tokens;
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
   const [formValues, setFormValues] = useState<ActivityFormValues>(EMPTY_ACTIVITY_FORM);
@@ -56,7 +392,60 @@ export function ActivitiesPage() {
   const createMutation = useCreateActivity();
   const updateMutation = useUpdateActivity();
   const deactivateMutation = useDeactivateActivity();
+
+  const range = useMemo(() => agendaRange('week', todayKey()), []);
+  const sessionsQuery = useAgenda(range.from, range.to);
+  const sessions = sessionsQuery.data ?? [];
+  const weekStats = useMemo(() => collectWeekStats(sessions), [sessions]);
+
   const activities = activitiesQuery.data ?? [];
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<ActivityCategory, number> = { cross: 0, cycle: 0, other: 0 };
+    for (const activity of activities) {
+      counts[activity.category] += 1;
+    }
+    return counts;
+  }, [activities]);
+
+  const activeCount = activities.filter((activity) => activity.isActive).length;
+
+  const totalCapacity = activities.reduce((sum, activity) => sum + activity.defaultCapacity, 0);
+
+  const averageOccupancy = useMemo(() => {
+    const catalogIds = new Set(activities.map((activity) => activity.id));
+    let booked = 0;
+    let capacity = 0;
+    for (const session of sessions) {
+      if (catalogIds.has(session.activityId)) {
+        booked += session.bookedCount;
+        capacity += session.capacity;
+      }
+    }
+    return occupancyOf(booked, capacity);
+  }, [activities, sessions]);
+
+  const filteredActivities = useMemo(() => {
+    const term = normalizeText(search.trim());
+    return activities.filter((activity) => {
+      if (categoryFilter !== 'all' && activity.category !== categoryFilter) {
+        return false;
+      }
+      if (!term) {
+        return true;
+      }
+      return [activity.name, activity.location ?? '', activity.zone ?? ''].some((value) =>
+        normalizeText(value).includes(term),
+      );
+    });
+  }, [activities, categoryFilter, search]);
+
+  const hasFilters = search.trim().length > 0 || categoryFilter !== 'all';
+  const emptyMessage = hasFilters
+    ? 'No hay actividades que coincidan con la búsqueda o el filtro.'
+    : includeInactive
+      ? 'Aún no hay actividades.'
+      : 'No hay actividades activas. Crea una para empezar.';
 
   const openCreate = () => {
     setEditing(null);
@@ -119,91 +508,56 @@ export function ActivitiesPage() {
     }
   };
 
-  const columns: readonly DataTableColumn<Activity>[] = [
-    {
-      id: 'name',
-      header: 'Nombre',
-      render: (activity) => (
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-          {activity.name}
-        </Typography>
-      ),
-    },
-    {
-      id: 'category',
-      header: 'Categoría',
-      render: (activity) => CATEGORY_LABELS[activity.category],
-    },
-    {
-      id: 'duration',
-      header: 'Duración',
-      align: 'right',
-      render: (activity) => `${activity.durationMinutes} min`,
-    },
-    {
-      id: 'capacity',
-      header: 'Capacidad',
-      align: 'right',
-      render: (activity) => activity.defaultCapacity,
-    },
-    {
-      id: 'status',
-      header: 'Estado',
-      render: (activity) => (
-        <StatusChip
-          label={activity.isActive ? 'Activa' : 'Inactiva'}
-          tone={activity.isActive ? 'success' : 'default'}
-        />
-      ),
-    },
-    {
-      id: 'actions',
-      header: 'Acciones',
-      align: 'right',
-      render: (activity) => (
-        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
-          <Button size="small" onClick={() => openEdit(activity)}>
-            Editar
-          </Button>
-          <Button
-            size="small"
-            color="error"
-            disabled={!activity.isActive}
-            onClick={() => {
-              setConfirmError(null);
-              setPendingDeactivate(activity);
-            }}
-          >
-            Desactivar
-          </Button>
-        </Stack>
-      ),
-    },
-  ];
+  const reactivate = async (activity: Activity) => {
+    try {
+      await updateMutation.mutateAsync({ id: activity.id, input: { isActive: true } });
+      setToast({ message: 'Actividad reactivada.', severity: 'success' });
+    } catch (error) {
+      setToast({
+        message: messageOf(error, 'No se pudo reactivar la actividad.'),
+        severity: 'error',
+      });
+    }
+  };
 
   return (
-    <Stack spacing={2}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-        <Box sx={{ flexGrow: 1, minWidth: 200 }}>
+    <Stack spacing={3}>
+      <Box>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="h4" component="h1">
             Actividades
           </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Crea y mantén las plantillas desde las que reservan los socios.
-          </Typography>
-        </Box>
-        <FormControlLabel
-          control={
-            <Switch
-              checked={includeInactive}
-              onChange={(event) => setIncludeInactive(event.target.checked)}
-            />
-          }
-          label="Mostrar inactivas"
-        />
-        <Button variant="contained" onClick={openCreate}>
-          Nueva actividad
-        </Button>
+          <Chip
+            label="STAFF"
+            size="small"
+            variant="outlined"
+            sx={{
+              height: 22,
+              fontFamily: theme.tokens.font.headline,
+              fontSize: 11,
+              fontWeight: 700,
+              letterSpacing: '0.12em',
+              color: color.primaryContainer,
+              borderColor: alpha(color.primaryContainer, 0.45),
+              bgcolor: alpha(color.primaryContainer, 0.1),
+            }}
+          />
+          <Chip
+            label={`${activeCount} activas`}
+            size="small"
+            variant="outlined"
+            sx={{
+              height: 22,
+              fontWeight: 600,
+              color: color.tertiaryContainer,
+              borderColor: alpha(color.tertiaryContainer, 0.4),
+              bgcolor: alpha(color.tertiaryContainer, 0.12),
+            }}
+          />
+        </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          Crea y mantén las plantillas desde las que reservan los socios.
+        </Typography>
       </Box>
 
       <QueryStateBoundary
@@ -211,17 +565,117 @@ export function ActivitiesPage() {
         error={activitiesQuery.error}
         onRetry={() => void activitiesQuery.refetch()}
       >
-        <DataTable
-          label="Catálogo de actividades"
-          columns={columns}
-          rows={activities}
-          getRowKey={(activity) => activity.id}
-          emptyMessage={
-            includeInactive
-              ? 'Aún no hay actividades.'
-              : 'No hay actividades activas. Crea una para empezar.'
-          }
-        />
+        <Stack spacing={3}>
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 2,
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            }}
+          >
+            <MetricCard label="Total plantillas" value={String(activities.length)} />
+            <MetricCard label="Capacidad total" value={String(totalCapacity)} />
+            <MetricCard label="Ocupación media" value={formatPercent(averageOccupancy)} />
+          </Box>
+
+          <Card>
+            <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="Buscar actividades"
+                  placeholder="Nombre, ubicación o zona"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <MaterialSymbol name="search" size={18} />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+                <Button
+                  variant="contained"
+                  onClick={openCreate}
+                  startIcon={<MaterialSymbol name="add" size={18} />}
+                  sx={{ flexShrink: 0, minHeight: 44 }}
+                >
+                  Nueva actividad
+                </Button>
+              </Stack>
+
+              <Box
+                role="group"
+                aria-label="Filtrar por categoría"
+                sx={{
+                  display: 'flex',
+                  gap: 1,
+                  overflowX: 'auto',
+                  pb: 0.5,
+                  scrollbarWidth: 'none',
+                  '&::-webkit-scrollbar': { display: 'none' },
+                }}
+              >
+                <CategoryPill
+                  label={`Todas (${activities.length})`}
+                  active={categoryFilter === 'all'}
+                  onClick={() => setCategoryFilter('all')}
+                />
+                {ACTIVITY_CATEGORIES.map((category) => (
+                  <CategoryPill
+                    key={category}
+                    label={`${CATEGORY_LABELS[category]} (${categoryCounts[category]})`}
+                    active={categoryFilter === category}
+                    onClick={() => setCategoryFilter(category)}
+                  />
+                ))}
+              </Box>
+
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={includeInactive}
+                    onChange={(event) => setIncludeInactive(event.target.checked)}
+                  />
+                }
+                label="Mostrar inactivas"
+                sx={{ m: 0, alignSelf: 'flex-start' }}
+              />
+            </CardContent>
+          </Card>
+
+          {filteredActivities.length === 0 ? (
+            <Alert severity="info">{emptyMessage}</Alert>
+          ) : (
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 2,
+                gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+                alignItems: 'stretch',
+              }}
+            >
+              {filteredActivities.map((activity) => (
+                <ActivityCard
+                  key={activity.id}
+                  activity={activity}
+                  week={weekStats.get(activity.id)}
+                  busy={updateMutation.isPending || deactivateMutation.isPending}
+                  onEdit={openEdit}
+                  onDeactivate={(target) => {
+                    setConfirmError(null);
+                    setPendingDeactivate(target);
+                  }}
+                  onReactivate={(target) => void reactivate(target)}
+                />
+              ))}
+            </Box>
+          )}
+        </Stack>
       </QueryStateBoundary>
 
       <FormDialog

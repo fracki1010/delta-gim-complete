@@ -11,6 +11,7 @@ import type { AuthUser } from '../src/features/auth/types';
 import { startOfWeek } from '../src/features/booking/lib/dates';
 import type { Session } from '../src/features/sessions/types';
 import type { UserSummary } from '../src/features/users/types';
+import { formatDayChip } from '../src/features/booking/lib/dates';
 import { formatDayLabel } from '../src/features/staff/lib/agenda';
 import { theme } from '../src/theme/theme';
 
@@ -59,6 +60,14 @@ const ACTIVITY: Activity = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+const CROSS_ACTIVITY: Activity = {
+  ...ACTIVITY,
+  id: 'activity-cross',
+  name: 'Cross Training',
+  category: 'cross',
+  color: '#4ade80',
+};
+
 function makeSession(overrides: Partial<Session> = {}): Session {
   return {
     id: 'session-1',
@@ -89,8 +98,11 @@ function json(body: unknown, status = 200): Response {
 }
 
 /** Stateful stub for the schedule, recurrence and catalog endpoints. */
-function stubSchedule() {
-  const sessions: Session[] = [
+function stubSchedule(
+  options: { readonly activities?: Activity[]; readonly sessions?: Session[] } = {},
+) {
+  const activities = options.activities ?? [ACTIVITY];
+  const sessions: Session[] = options.sessions ?? [
     makeSession(),
     makeSession({
       id: 'session-2',
@@ -173,7 +185,7 @@ function stubSchedule() {
     }
 
     if (path.includes('/activities')) {
-      return Promise.resolve(json({ activities: [ACTIVITY] }));
+      return Promise.resolve(json({ activities }));
     }
 
     if (path.includes('/users')) {
@@ -243,6 +255,106 @@ describe('admin weekly schedule', () => {
     expect(cards).toHaveLength(2);
     expect(cards[0]).toHaveAttribute('data-testid', 'session-card-session-1');
     expect(cards[1]).toHaveAttribute('data-testid', 'session-card-session-2');
+  });
+
+  it('summarizes the scheduled week with session, capacity and occupancy KPIs', async () => {
+    stubSchedule();
+    renderSchedule();
+
+    await findMonday();
+    const sessionsKpi = await screen.findByRole('group', { name: 'Sesiones' }, WAIT);
+    expect(within(sessionsKpi).getByText('1')).toBeInTheDocument();
+
+    const capacityKpi = screen.getByRole('group', { name: 'Cupos totales' });
+    expect(within(capacityKpi).getByText('12')).toBeInTheDocument();
+
+    const occupancyKpi = screen.getByRole('group', { name: 'Ocupación' });
+    expect(within(occupancyKpi).getByText('33%')).toBeInTheDocument();
+    expect(within(occupancyKpi).getByText('4 de 12 reservados')).toBeInTheDocument();
+  });
+
+  it('narrows the agenda to a day pill and restores the whole week', async () => {
+    stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    const { weekday, day } = formatDayChip(WEEK_START);
+    const dayLabel = `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${day}`;
+    await user.click(screen.getByRole('button', { name: dayLabel }));
+
+    expect(screen.getAllByRole('region', { name: /^Sesiones del/ })).toHaveLength(1);
+    expect(screen.getByRole('region', { name: MONDAY_LABEL })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Semana' }));
+    expect(screen.getAllByRole('region', { name: /^Sesiones del/ })).toHaveLength(7);
+  });
+
+  it('filters sessions by activity category and shows an empty filter state', async () => {
+    const crossSession = makeSession({
+      id: 'session-cross',
+      activityId: CROSS_ACTIVITY.id,
+      startAt: `${WEEK_START}T10:00:00.000Z`,
+      endAt: `${WEEK_START}T10:45:00.000Z`,
+    });
+    stubSchedule({
+      activities: [ACTIVITY, CROSS_ACTIVITY],
+      sessions: [makeSession(), crossSession],
+    });
+    const user = userEvent.setup();
+    renderSchedule();
+
+    const monday = await findMonday();
+    expect(within(monday).getByText('Pilates')).toBeInTheDocument();
+    expect(within(monday).getByText('Cross Training')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cross' }));
+    expect(within(await findMonday()).getByText('Cross Training')).toBeInTheDocument();
+    expect(screen.queryByText('Pilates')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Cycle' }));
+    expect(await screen.findByText('No hay sesiones para este filtro.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Otras' }));
+    expect(within(await findMonday()).getByText('Pilates')).toBeInTheDocument();
+    expect(screen.queryByText('Cross Training')).toBeNull();
+  });
+
+  it('opens the shared roster dialog from a session card', async () => {
+    const { fetchMock } = stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Ver inscriptos \(4\)/ }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Asistentes')).toBeInTheDocument();
+    expect(within(dialog).getByText('Lista de espera')).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes('/sessions/session-1/bookings'),
+        ),
+      ).toBe(true),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('opens the recurrence dialog from the bottom banner', async () => {
+    stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    expect(screen.getByText('Plantilla recurrente')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Replicar horario' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Generar semana')).toBeInTheDocument();
   });
 
   it('creates a one-off session and refreshes the week', async () => {
@@ -359,6 +471,9 @@ describe('admin weekly schedule', () => {
 
     expect(screen.queryByRole('button', { name: 'Nueva sesión' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Generar semana' })).toBeNull();
+    expect(screen.queryByText('Plantilla recurrente')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replicar horario' })).toBeNull();
+    expect(within(monday).getByRole('button', { name: /^Ver inscriptos/ })).toBeInTheDocument();
     expect(within(monday).queryByRole('button', { name: /^Editar/ })).toBeNull();
     expect(within(monday).queryByRole('button', { name: /^Cancelar/ })).toBeNull();
   });

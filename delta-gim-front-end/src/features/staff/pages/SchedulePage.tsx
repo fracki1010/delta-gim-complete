@@ -5,7 +5,13 @@ import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import IconButton from '@mui/material/IconButton';
+import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
@@ -13,11 +19,12 @@ import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
+import { alpha, keyframes, useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
 import { useActivities } from '../../activities/hooks';
+import type { Activity, ActivityCategory } from '../../activities/types';
 import { hasAnyRole } from '../../auth/roles';
 import { useAuth } from '../../auth/hooks';
 import {
@@ -39,16 +46,20 @@ import { useUsers } from '../../users/hooks';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { FormDialog } from '../components/FormDialog';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
-import { StatusChip } from '../components/StatusChip';
+import { SessionRoster } from '../components/SessionRoster';
+import { StatusChip, type StatusTone } from '../components/StatusChip';
 import {
   agendaRange,
   formatDayLabel,
-  formatRange,
   formatSessionClock,
   formatSessionTime,
+  formatWeekMonths,
+  formatWeekRange,
+  isoWeekNumber,
   sessionState,
   shiftAnchor,
   todayKey,
+  type SessionState,
 } from '../lib/agenda';
 import {
   emptyRecurrenceForm,
@@ -75,6 +86,40 @@ const WEEKDAYS = [
   { value: 7, label: 'Dom' },
 ] as const;
 
+type ActivityFilter = 'all' | ActivityCategory;
+
+const ACTIVITY_FILTERS: readonly { value: ActivityFilter; label: string }[] = [
+  { value: 'all', label: 'Todas' },
+  { value: 'cross', label: 'Cross' },
+  { value: 'cycle', label: 'Cycle' },
+  { value: 'other', label: 'Otras' },
+];
+
+const CATEGORY_LABEL: Record<ActivityCategory, string> = {
+  cross: 'Cross',
+  cycle: 'Cycle',
+  other: 'Otras',
+};
+
+/** Session lifecycle as a staff member reads it in the week agenda. */
+const STATE_META: Record<SessionState, { readonly label: string; readonly tone: StatusTone }> = {
+  live: { label: 'En curso', tone: 'success' },
+  upcoming: { label: 'Confirmada', tone: 'info' },
+  finished: { label: 'Finalizada', tone: 'default' },
+  cancelled: { label: 'Cancelada', tone: 'error' },
+};
+
+/** Soft breathing ring for the live indicator; color stays on the token layer. */
+const pulse = keyframes`
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+`;
+
 function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
@@ -96,36 +141,112 @@ function seatsLabel(session: Session): string {
   return free === 1 ? '1 lugar libre' : `${free} lugares libres`;
 }
 
+function percentOf(booked: number, capacity: number): number {
+  return capacity > 0 ? Math.round((booked / capacity) * 100) : 0;
+}
+
+/** Small pulsing dot that signals a live system beside the page title. */
+function LiveDot() {
+  const theme = useTheme();
+
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      sx={{
+        width: 8,
+        height: 8,
+        borderRadius: '50%',
+        flexShrink: 0,
+        bgcolor: theme.tokens.color.tertiaryContainer,
+        boxShadow: `0 0 0 4px ${alpha(theme.tokens.color.tertiaryContainer, 0.16)}`,
+        animation: `${pulse} 2.4s ease-in-out infinite`,
+        '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+      }}
+    />
+  );
+}
+
+interface KpiCardProps {
+  readonly label: string;
+  readonly value: string;
+  readonly hint: string;
+}
+
+/** A compact week metric: label, hero number, and what it counts. */
+function KpiCard({ label, value, hint }: KpiCardProps) {
+  return (
+    <Card role="group" aria-label={label} sx={{ height: '100%' }}>
+      <CardContent
+        sx={{
+          p: { xs: 1.25, sm: 2 },
+          '&:last-child': { pb: { xs: 1.25, sm: 2 } },
+        }}
+      >
+        <Typography
+          variant="overline"
+          color="text.secondary"
+          sx={{
+            display: 'block',
+            lineHeight: 1.3,
+            letterSpacing: '0.05em',
+            fontSize: { xs: 10, sm: 12 },
+          }}
+        >
+          {label}
+        </Typography>
+        <Typography variant="h4" component="p" sx={{ fontWeight: 700, lineHeight: 1.15 }}>
+          {value}
+        </Typography>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ display: { xs: 'none', sm: 'block' } }}
+        >
+          {hint}
+        </Typography>
+      </CardContent>
+    </Card>
+  );
+}
+
 interface SessionAgendaCardProps {
   readonly session: Session;
-  readonly activityName: string;
+  readonly activity: Activity | undefined;
   readonly coachName: string | null;
   readonly canManage: boolean;
   /** The next scheduled occurrence gets the single orange accent of the week. */
   readonly highlighted: boolean;
+  readonly onOpenRoster: (session: Session) => void;
   readonly onEdit: (session: Session) => void;
   readonly onCancel: (session: Session) => void;
 }
 
 /**
- * One occurrence in the week agenda. The clock is the hero, the activity and
- * coach are the identity, and seats stay scannable on a phone.
+ * One occurrence in the week agenda. The clock is the hero, the activity chip
+ * carries its category color, and seats stay scannable on a phone.
  */
 function SessionAgendaCard({
   session,
-  activityName,
+  activity,
   coachName,
   canManage,
   highlighted,
+  onOpenRoster,
   onEdit,
   onCancel,
 }: SessionAgendaCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
-  const cancelled = sessionState(session) === 'cancelled';
+  const state = sessionState(session);
+  const meta = STATE_META[state];
+  const cancelled = state === 'cancelled';
   const clock = formatSessionClock(session.startAt, session.timezone);
   const accent = highlighted && !cancelled;
   const coach = coachName ?? session.coach?.name ?? 'Sin asignar';
+  const activityName = activity?.name ?? 'Actividad sin nombre';
+  const category = activity?.category ?? 'other';
+  const categoryColor = activity?.color ?? color.primaryContainer;
 
   return (
     <Card
@@ -157,54 +278,67 @@ function SessionAgendaCard({
           '&:last-child': { pb: { xs: 1.5, sm: 2 } },
         }}
       >
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
-          <Box sx={{ minWidth: 60, flexShrink: 0 }}>
-            <Typography
-              variant="h5"
-              component="p"
-              sx={{
-                fontFamily: theme.tokens.font.headline,
-                fontWeight: 700,
-                lineHeight: 1,
-                letterSpacing: '-0.02em',
-                textDecoration: cancelled ? 'line-through' : 'none',
-              }}
-            >
-              {clock}
-            </Typography>
-          </Box>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center', justifyContent: 'space-between', minWidth: 0 }}
+        >
+          <Typography
+            variant="h5"
+            component="p"
+            sx={{
+              fontFamily: theme.tokens.font.headline,
+              fontWeight: 700,
+              lineHeight: 1,
+              letterSpacing: '-0.02em',
+              textDecoration: cancelled ? 'line-through' : 'none',
+            }}
+          >
+            {clock}
+          </Typography>
+          <StatusChip label={meta.label} tone={meta.tone} />
+        </Stack>
 
-          <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ alignItems: 'center', justifyContent: 'space-between', minWidth: 0 }}
-            >
-              <Typography
-                variant="subtitle1"
-                component="h3"
-                noWrap
-                sx={{
-                  fontWeight: 700,
-                  minWidth: 0,
-                  textDecoration: cancelled ? 'line-through' : 'none',
-                }}
-              >
-                {activityName}
-              </Typography>
-              {cancelled ? <StatusChip label="Cancelada" tone="error" /> : null}
-            </Stack>
-            <Stack
-              direction="row"
-              spacing={0.5}
-              sx={{ alignItems: 'center', color: 'text.secondary', minWidth: 0, mt: 0.25 }}
-            >
-              <MaterialSymbol name="person" size={14} />
-              <Typography variant="caption" noWrap>
-                {coach}
-              </Typography>
-            </Stack>
-          </Box>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}
+        >
+          <Typography
+            variant="subtitle1"
+            component="h3"
+            noWrap
+            sx={{
+              fontWeight: 700,
+              minWidth: 0,
+              textDecoration: cancelled ? 'line-through' : 'none',
+            }}
+          >
+            {activityName}
+          </Typography>
+          <Chip
+            size="small"
+            label={CATEGORY_LABEL[category]}
+            sx={{
+              height: 22,
+              fontSize: 11,
+              fontWeight: 700,
+              color: categoryColor,
+              bgcolor: alpha(categoryColor, 0.14),
+              border: `1px solid ${alpha(categoryColor, 0.35)}`,
+            }}
+          />
+        </Stack>
+
+        <Stack
+          direction="row"
+          spacing={0.5}
+          sx={{ alignItems: 'center', color: 'text.secondary', minWidth: 0 }}
+        >
+          <MaterialSymbol name="person" size={14} />
+          <Typography variant="caption" noWrap>
+            {coach}
+          </Typography>
         </Stack>
 
         <Stack
@@ -230,34 +364,61 @@ function SessionAgendaCard({
           </Typography>
         </Stack>
 
-        {canManage ? (
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            sx={{ pt: 0.5, alignItems: { xs: 'stretch', sm: 'center' } }}
+        <LinearProgress
+          variant="determinate"
+          value={percentOf(session.bookedCount, session.capacity)}
+          aria-label={`Ocupación de ${activityName}`}
+          sx={{
+            height: 6,
+            borderRadius: 999,
+            bgcolor: color.surfaceContainerHigh,
+            '& .MuiLinearProgress-bar': {
+              borderRadius: 999,
+              backgroundColor: cancelled ? color.surfaceContainerHighest : color.primaryContainer,
+            },
+          }}
+        />
+
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1}
+          sx={{ pt: 0.5, alignItems: { xs: 'stretch', sm: 'center' } }}
+        >
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => onOpenRoster(session)}
+            startIcon={<MaterialSymbol name="groups" size={16} />}
+            aria-label={`Ver inscriptos (${session.bookedCount}) de ${activityName} a las ${clock}`}
+            sx={{ minHeight: 44 }}
           >
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={() => onEdit(session)}
-              aria-label={`Editar ${activityName} de las ${clock}`}
-              sx={{ minHeight: 44 }}
-            >
-              Editar
-            </Button>
-            <Button
-              size="small"
-              color="error"
-              variant="text"
-              disabled={cancelled}
-              onClick={() => onCancel(session)}
-              aria-label={`Cancelar ${activityName} de las ${clock}`}
-              sx={{ minHeight: 44 }}
-            >
-              Cancelar
-            </Button>
-          </Stack>
-        ) : null}
+            Ver inscriptos ({session.bookedCount})
+          </Button>
+          {canManage ? (
+            <>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => onEdit(session)}
+                aria-label={`Editar ${activityName} de las ${clock}`}
+                sx={{ minHeight: 44 }}
+              >
+                Editar
+              </Button>
+              <Button
+                size="small"
+                color="error"
+                variant="text"
+                disabled={cancelled}
+                onClick={() => onCancel(session)}
+                aria-label={`Cancelar ${activityName} de las ${clock}`}
+                sx={{ minHeight: 44 }}
+              >
+                Cancelar
+              </Button>
+            </>
+          ) : null}
+        </Stack>
       </CardContent>
     </Card>
   );
@@ -267,10 +428,11 @@ interface AgendaDayProps {
   readonly dayKey: string;
   readonly sessions: readonly Session[];
   readonly isToday: boolean;
-  readonly activityNames: ReadonlyMap<string, string>;
+  readonly activities: ReadonlyMap<string, Activity>;
   readonly coachNames: ReadonlyMap<string, string>;
   readonly canManage: boolean;
   readonly nextUpcomingId: string | null;
+  readonly onOpenRoster: (session: Session) => void;
   readonly onEdit: (session: Session) => void;
   readonly onCancel: (session: Session) => void;
 }
@@ -280,10 +442,11 @@ function AgendaDay({
   dayKey,
   sessions,
   isToday,
-  activityNames,
+  activities,
   coachNames,
   canManage,
   nextUpcomingId,
+  onOpenRoster,
   onEdit,
   onCancel,
 }: AgendaDayProps) {
@@ -332,10 +495,11 @@ function AgendaDay({
             <SessionAgendaCard
               key={session.id}
               session={session}
-              activityName={activityNames.get(session.activityId) ?? 'Actividad sin nombre'}
+              activity={activities.get(session.activityId)}
               coachName={coachNames.get(session.coachId ?? '') ?? null}
               canManage={canManage}
               highlighted={session.id === nextUpcomingId}
+              onOpenRoster={onOpenRoster}
               onEdit={onEdit}
               onCancel={onCancel}
             />
@@ -346,7 +510,11 @@ function AgendaDay({
   );
 }
 
-/** Admin weekly schedule: navigate weeks, manage occurrences and recurrences. */
+/**
+ * Admin weekly schedule: navigate weeks, inspect occupancy, open the roster and
+ * manage occurrences. The day selector defaults to the whole week so no class
+ * is hidden when the page opens; picking a day narrows the list to that day.
+ */
 export function SchedulePage() {
   const theme = useTheme();
   const { roles, user } = useAuth();
@@ -357,6 +525,9 @@ export function SchedulePage() {
 
   const [anchor, setAnchor] = useState(todayKey);
   const [includeCancelled, setIncludeCancelled] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<string>('week');
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
+  const [rosterSession, setRosterSession] = useState<Session | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Session | null>(null);
   const [form, setForm] = useState<SessionFormValues>(emptySessionForm(todayKey()));
@@ -390,8 +561,53 @@ export function SchedulePage() {
   const days = useMemo(() => buildWeekDays(from), [from]);
   // The week is grouped in the agenda's own zone so a late class never jumps days.
   const timeZone = useMemo(() => resolveAgendaTimeZone(sessions), [sessions]);
-  const grouped = useMemo(() => groupSessionsByDay(sessions, timeZone), [sessions, timeZone]);
   const today = useMemo(() => toDateKey(new Date().toISOString(), timeZone), [timeZone]);
+  const activities = useMemo(
+    () => new Map((activitiesQuery.data ?? []).map((activity) => [activity.id, activity])),
+    [activitiesQuery.data],
+  );
+  const coachNames = useMemo(
+    () => new Map((coachesQuery.data ?? []).map((coach) => [coach.id, coach.name || coach.email])),
+    [coachesQuery.data],
+  );
+
+  const filteredSessions = useMemo(() => {
+    if (activityFilter === 'all') {
+      return sessions;
+    }
+    return sessions.filter(
+      (session) => (activities.get(session.activityId)?.category ?? 'other') === activityFilter,
+    );
+  }, [sessions, activityFilter, activities]);
+
+  const grouped = useMemo(
+    () => groupSessionsByDay(filteredSessions, timeZone),
+    [filteredSessions, timeZone],
+  );
+
+  const activeDay = useMemo(() => {
+    if (selectedDay === 'week' || !days.includes(selectedDay)) {
+      return 'week';
+    }
+    return selectedDay;
+  }, [selectedDay, days]);
+  const visibleDays = activeDay === 'week' ? days : [activeDay];
+
+  const dayCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const dayKey of days) {
+      counts[dayKey] = grouped[dayKey]?.length ?? 0;
+    }
+    return counts;
+  }, [days, grouped]);
+
+  const scheduled = useMemo(
+    () => sessions.filter((session) => session.status === 'scheduled'),
+    [sessions],
+  );
+  const totalCapacity = scheduled.reduce((sum, session) => sum + session.capacity, 0);
+  const totalBooked = scheduled.reduce((sum, session) => sum + session.bookedCount, 0);
+  const occupancy = percentOf(totalBooked, totalCapacity);
 
   const nextUpcomingId = useMemo(() => {
     const now = Date.now();
@@ -401,18 +617,15 @@ export function SchedulePage() {
     return upcoming[0]?.id ?? null;
   }, [sessions]);
 
-  const activityNames = useMemo(
-    () => new Map((activitiesQuery.data ?? []).map((activity) => [activity.id, activity.name])),
-    [activitiesQuery.data],
-  );
-  const coachNames = useMemo(
-    () => new Map((coachesQuery.data ?? []).map((coach) => [coach.id, coach.name || coach.email])),
-    [coachesQuery.data],
-  );
-
   if (isForbidden(sessionsQuery.error)) {
     return <ForbiddenState onRetry={() => void sessionsQuery.refetch()} />;
   }
+
+  const shiftWeek = (delta: number) => {
+    setAnchor((current) => shiftAnchor('week', current, delta));
+    // A day chosen in the previous week is not part of the new one.
+    setSelectedDay('week');
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -496,9 +709,12 @@ export function SchedulePage() {
     <Stack spacing={2}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Box sx={{ flexGrow: 1, minWidth: 220 }}>
-          <Typography variant="h4" component="h1">
-            Horario
-          </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography variant="h4" component="h1">
+              Horario
+            </Typography>
+            <LiveDot />
+          </Stack>
           <Typography variant="body2" color="text.secondary">
             Planifica la semana, ajusta la capacidad y genera clases recurrentes.
           </Typography>
@@ -524,6 +740,26 @@ export function SchedulePage() {
         ) : null}
       </Box>
 
+      <Box
+        sx={{
+          display: 'grid',
+          gap: { xs: 1, sm: 2 },
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+        }}
+      >
+        <KpiCard
+          label="Sesiones"
+          value={String(scheduled.length)}
+          hint="programadas en la semana"
+        />
+        <KpiCard label="Cupos totales" value={String(totalCapacity)} hint="suma de capacidades" />
+        <KpiCard
+          label="Ocupación"
+          value={`${occupancy}%`}
+          hint={`${totalBooked} de ${totalCapacity} reservados`}
+        />
+      </Box>
+
       <Card
         sx={{
           bgcolor: alpha(theme.tokens.color.surfaceContainerLow, 0.6),
@@ -542,31 +778,31 @@ export function SchedulePage() {
         >
           <Stack
             direction="row"
-            spacing={1}
-            sx={{ alignItems: 'center', justifyContent: 'space-between', flexGrow: 1, minWidth: 0 }}
+            spacing={0.5}
+            sx={{ alignItems: 'center', flexGrow: 1, minWidth: 0 }}
           >
-            <Button
-              onClick={() => setAnchor((current) => shiftAnchor('week', current, -1))}
+            <IconButton
+              onClick={() => shiftWeek(-1)}
               aria-label="Semana anterior"
-              startIcon={<MaterialSymbol name="chevron_left" size={18} />}
-              sx={{ minHeight: 44, flexShrink: 0 }}
+              sx={{ flexShrink: 0 }}
             >
-              Anterior
-            </Button>
-            <Typography
-              variant="subtitle2"
-              sx={{ textAlign: 'center', fontWeight: 700, minWidth: 0 }}
-            >
-              {formatRange('week', from, to)}
-            </Typography>
-            <Button
-              onClick={() => setAnchor((current) => shiftAnchor('week', current, 1))}
+              <MaterialSymbol name="chevron_left" size={20} />
+            </IconButton>
+            <Box sx={{ minWidth: 0, flexGrow: 1, textAlign: 'center' }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+                {formatWeekRange(from, to)}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Semana {isoWeekNumber(from)} · {formatWeekMonths(from, to)}
+              </Typography>
+            </Box>
+            <IconButton
+              onClick={() => shiftWeek(1)}
               aria-label="Semana siguiente"
-              endIcon={<MaterialSymbol name="chevron_right" size={18} />}
-              sx={{ minHeight: 44, flexShrink: 0 }}
+              sx={{ flexShrink: 0 }}
             >
-              Siguiente
-            </Button>
+              <MaterialSymbol name="chevron_right" size={20} />
+            </IconButton>
           </Stack>
           <FormControlLabel
             control={
@@ -581,6 +817,101 @@ export function SchedulePage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardContent
+          sx={{
+            p: { xs: 1.5, sm: 2 },
+            '&:last-child': { pb: { xs: 1.5, sm: 2 } },
+          }}
+        >
+          <Stack spacing={1.5}>
+            <ToggleButtonGroup
+              exclusive
+              value={activeDay}
+              aria-label="Día de la semana"
+              onChange={(_event, next: string | null) => {
+                if (next) {
+                  setSelectedDay(next);
+                }
+              }}
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',
+                gap: 0.75,
+                '& .MuiToggleButtonGroup-grouped': {
+                  m: 0,
+                  minWidth: 0,
+                  borderRadius: '999px !important',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  px: 0.25,
+                  py: 0.75,
+                  lineHeight: 1.1,
+                  flexDirection: 'column',
+                  gap: 0.25,
+                },
+              }}
+            >
+              <ToggleButton value="week" aria-label="Semana">
+                <Box component="span" sx={{ fontSize: 10, fontWeight: 700 }}>
+                  Semana
+                </Box>
+                <Box component="span" aria-hidden sx={{ fontSize: 9, color: 'text.secondary' }}>
+                  {filteredSessions.length}
+                </Box>
+              </ToggleButton>
+              {days.map((dayKey) => {
+                const { weekday, day } = formatDayChip(dayKey);
+                return (
+                  <ToggleButton
+                    key={dayKey}
+                    value={dayKey}
+                    aria-label={`${capitalize(weekday)} ${day}`}
+                  >
+                    <Box component="span" sx={{ fontSize: 10, fontWeight: 700 }}>
+                      {capitalize(weekday)}
+                    </Box>
+                    <Box component="span" sx={{ fontSize: 9, color: 'text.secondary' }}>
+                      {day}
+                    </Box>
+                    <Box component="span" aria-hidden sx={{ fontSize: 9, color: 'text.secondary' }}>
+                      {dayCounts[dayKey] ?? 0}
+                    </Box>
+                  </ToggleButton>
+                );
+              })}
+            </ToggleButtonGroup>
+
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
+            >
+              <Typography variant="caption" color="text.secondary">
+                Actividad
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={activityFilter}
+                aria-label="Filtrar por actividad"
+                onChange={(_event, next: ActivityFilter | null) => {
+                  if (next) {
+                    setActivityFilter(next);
+                  }
+                }}
+              >
+                {ACTIVITY_FILTERS.map((filter) => (
+                  <ToggleButton key={filter.value} value={filter.value} sx={{ minHeight: 36 }}>
+                    {filter.label}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+            </Stack>
+          </Stack>
+        </CardContent>
+      </Card>
+
       <QueryStateBoundary
         isLoading={sessionsQuery.isLoading}
         error={sessionsQuery.error}
@@ -588,27 +919,119 @@ export function SchedulePage() {
         emptyMessage="No hay sesiones esta semana."
         onRetry={() => void sessionsQuery.refetch()}
       >
-        <Stack spacing={2.5}>
-          {days.map((dayKey) => (
-            <AgendaDay
-              key={dayKey}
-              dayKey={dayKey}
-              sessions={grouped[dayKey] ?? []}
-              isToday={dayKey === today}
-              activityNames={activityNames}
-              coachNames={coachNames}
-              canManage={canManage}
-              nextUpcomingId={nextUpcomingId}
-              onEdit={openEdit}
-              onCancel={(session) => {
-                setCancelReason('');
-                setCancelError(null);
-                setCancelTarget(session);
-              }}
-            />
-          ))}
-        </Stack>
+        {filteredSessions.length === 0 ? (
+          <Alert severity="info">No hay sesiones para este filtro.</Alert>
+        ) : (
+          <Stack spacing={2.5}>
+            {visibleDays.map((dayKey) => (
+              <AgendaDay
+                key={dayKey}
+                dayKey={dayKey}
+                sessions={grouped[dayKey] ?? []}
+                isToday={dayKey === today}
+                activities={activities}
+                coachNames={coachNames}
+                canManage={canManage}
+                nextUpcomingId={nextUpcomingId}
+                onOpenRoster={setRosterSession}
+                onEdit={openEdit}
+                onCancel={(session) => {
+                  setCancelReason('');
+                  setCancelError(null);
+                  setCancelTarget(session);
+                }}
+              />
+            ))}
+          </Stack>
+        )}
       </QueryStateBoundary>
+
+      {canManage ? (
+        <Card
+          aria-label="Plantilla recurrente"
+          sx={{
+            background: `linear-gradient(140deg, ${alpha(
+              theme.tokens.color.primaryContainer,
+              0.12,
+            )}, ${theme.tokens.color.surfaceContainerLow} 72%)`,
+            borderColor: alpha(theme.tokens.color.primaryContainer, 0.45),
+          }}
+        >
+          <CardContent
+            sx={{
+              display: 'flex',
+              flexDirection: { xs: 'column', sm: 'row' },
+              gap: 1.5,
+              alignItems: { xs: 'stretch', sm: 'center' },
+              justifyContent: 'space-between',
+              p: { xs: 1.5, sm: 2 },
+              '&:last-child': { pb: { xs: 1.5, sm: 2 } },
+            }}
+          >
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <Box
+                aria-hidden
+                sx={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: '50%',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0,
+                  color: theme.tokens.color.primaryContainer,
+                  bgcolor: alpha(theme.tokens.color.primaryContainer, 0.14),
+                }}
+              >
+                <MaterialSymbol name="event_repeat" size={22} />
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  Plantilla recurrente
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Replicá el horario de una actividad en toda la semana.
+                </Typography>
+              </Box>
+            </Stack>
+            <Button
+              variant="outlined"
+              onClick={openRecurrence}
+              startIcon={<MaterialSymbol name="event_repeat" size={18} />}
+              sx={{ minHeight: 44, flexShrink: 0 }}
+            >
+              Replicar horario
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Dialog
+        open={rosterSession !== null}
+        onClose={() => setRosterSession(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        {rosterSession ? (
+          <>
+            <DialogTitle>
+              Inscriptos — {activities.get(rosterSession.activityId)?.name ?? 'Sesión'}
+            </DialogTitle>
+            <DialogContent>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {formatSessionTime(rosterSession.startAt, rosterSession.timezone)}
+              </Typography>
+              <SessionRoster
+                sessionId={rosterSession.id}
+                onFeedback={setToast}
+                availableSpots={rosterSession.availableSpots}
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setRosterSession(null)}>Cerrar</Button>
+            </DialogActions>
+          </>
+        ) : null}
+      </Dialog>
 
       <FormDialog
         open={formOpen}
@@ -886,7 +1309,9 @@ export function SchedulePage() {
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2">
             {cancelTarget
-              ? `${activityNames.get(cancelTarget.activityId) ?? 'Esta sesión'} del ${formatSessionTime(
+              ? `${
+                  activities.get(cancelTarget.activityId)?.name ?? 'Esta sesión'
+                } del ${formatSessionTime(
                   cancelTarget.startAt,
                   cancelTarget.timezone,
                 )} se marcará como cancelada.`

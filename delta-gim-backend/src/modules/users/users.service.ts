@@ -22,6 +22,10 @@ export interface UserService {
 
 const GRANTABLE_ROLES: ReadonlySet<string> = new Set(INVITABLE_ROLES);
 
+/** Every column the directory summary needs; never selects credentials. */
+const USER_SUMMARY_FIELDS =
+  'name email roles status memberNumber membershipDueDate membershipPaidAt medicalExpiresAt';
+
 /** Escape user input before building a case-insensitive regex. */
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -51,7 +55,7 @@ export function createUserService(): UserService {
       }
 
       const users = await UserModel.find(filter)
-        .select('name email roles status')
+        .select(USER_SUMMARY_FIELDS)
         .sort({ name: 1, _id: 1 })
         .limit(query.limit)
         .lean();
@@ -65,7 +69,7 @@ export function createUserService(): UserService {
         _id: new Types.ObjectId(userId),
         tenantId: tenant,
       })
-        .select('name email roles status')
+        .select(USER_SUMMARY_FIELDS)
         .lean();
 
       // Foreign-tenant ids are indistinguishable from unknown ids so a tenant
@@ -105,7 +109,7 @@ export function createUserService(): UserService {
         { $set: update },
         { returnDocument: 'after' },
       )
-        .select('name email roles status')
+        .select(USER_SUMMARY_FIELDS)
         .lean();
 
       if (!updated) {

@@ -72,10 +72,30 @@ export interface MemberSummary {
   email: string;
 }
 
+/** Membership states derived from the paid period, never stored. */
+export type MembershipStatus = 'none' | 'active' | 'expired';
+
+/** Medical certificate states derived from its expiry, never stored. */
+export type MedicalStatus = 'none' | 'valid' | 'expired';
+
+export interface MembershipState {
+  status: MembershipStatus;
+  dueDate: string | null;
+  paidAt: string | null;
+}
+
+export interface MedicalState {
+  status: MedicalStatus;
+  expiresAt: string | null;
+}
+
 /** Full directory row returned by `GET /users`. */
 export interface UserSummary extends MemberSummary {
   roles: Role[];
   status: UserStatus;
+  memberNumber: number | null;
+  membership: MembershipState;
+  medical: MedicalState;
 }
 
 export interface MemberLike {
@@ -87,6 +107,26 @@ export interface MemberLike {
 export interface UserLike extends MemberLike {
   roles: Role[];
   status: UserStatus;
+  memberNumber?: number | null;
+  membershipDueDate?: Date | null;
+  membershipPaidAt?: Date | null;
+  medicalExpiresAt?: Date | null;
+}
+
+function isoOrNull(value: Date | null | undefined): string | null {
+  return value ? value.toISOString() : null;
+}
+
+/** `active` while the paid period has not elapsed; `none` without a due date. */
+export function membershipStatusOf(dueDate: Date | null | undefined, now: Date): MembershipStatus {
+  if (!dueDate) return 'none';
+  return dueDate.getTime() >= now.getTime() ? 'active' : 'expired';
+}
+
+/** `valid` while the certificate has not expired; `none` without a date. */
+export function medicalStatusOf(expiresAt: Date | null | undefined, now: Date): MedicalStatus {
+  if (!expiresAt) return 'none';
+  return expiresAt.getTime() >= now.getTime() ? 'valid' : 'expired';
 }
 
 export function toMemberSummary(user: MemberLike): MemberSummary {
@@ -97,10 +137,20 @@ export function toMemberSummary(user: MemberLike): MemberSummary {
   };
 }
 
-export function toUserSummary(user: UserLike): UserSummary {
+export function toUserSummary(user: UserLike, now: Date = new Date()): UserSummary {
   return {
     ...toMemberSummary(user),
     roles: user.roles,
     status: user.status,
+    memberNumber: user.memberNumber ?? null,
+    membership: {
+      status: membershipStatusOf(user.membershipDueDate, now),
+      dueDate: isoOrNull(user.membershipDueDate),
+      paidAt: isoOrNull(user.membershipPaidAt),
+    },
+    medical: {
+      status: medicalStatusOf(user.medicalExpiresAt, now),
+      expiresAt: isoOrNull(user.medicalExpiresAt),
+    },
   };
 }

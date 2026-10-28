@@ -7,7 +7,7 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { UserModel } from '../../src/models/user.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
-import { TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
+import { futureDate, pastDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
 
 const app = buildApp({ apiBasePath: '/api' });
 
@@ -84,6 +84,10 @@ beforeEach(async () => {
       tenantId: new Types.ObjectId(TENANT_A),
       roles: ['member'],
       status: 'active',
+      memberNumber: 1,
+      membershipDueDate: futureDate(30),
+      membershipPaidAt: pastDate(1),
+      medicalExpiresAt: futureDate(60),
     }),
     UserModel.create({
       _id: new Types.ObjectId(BOB_A),
@@ -104,6 +108,9 @@ beforeEach(async () => {
       tenantId: new Types.ObjectId(TENANT_A),
       roles: ['reception'],
       status: 'active',
+      memberNumber: 2,
+      membershipDueDate: pastDate(24),
+      medicalExpiresAt: pastDate(24),
     }),
     UserModel.create({
       _id: new Types.ObjectId(ALICE_B),
@@ -180,7 +187,16 @@ describe('GET /api/users', () => {
       .set(readHeaders(receptionA));
     const user = response.body.users[0];
 
-    expect(Object.keys(user).sort()).toEqual(['email', 'id', 'name', 'roles', 'status']);
+    expect(Object.keys(user).sort()).toEqual([
+      'email',
+      'id',
+      'medical',
+      'memberNumber',
+      'membership',
+      'name',
+      'roles',
+      'status',
+    ]);
     expect(user).not.toHaveProperty('googleId');
     expect(user).not.toHaveProperty('emailVerified');
   });
@@ -199,6 +215,46 @@ describe('GET /api/users', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('member profile in the directory', () => {
+  it('exposes an active membership and a valid medical certificate', async () => {
+    const response = await request(app)
+      .get('/api/users?search=alice&roles=member')
+      .set(readHeaders(receptionA));
+    const user = response.body.users[0];
+
+    expect(user).toMatchObject({
+      id: ALICE_A,
+      memberNumber: 1,
+      membership: { status: 'active', dueDate: expect.any(String), paidAt: expect.any(String) },
+      medical: { status: 'valid', expiresAt: expect.any(String) },
+    });
+  });
+
+  it('derives expired membership and medical states', async () => {
+    const response = await request(app).get('/api/users?search=carol').set(readHeaders(receptionA));
+    const user = response.body.users[0];
+
+    expect(user).toMatchObject({
+      id: CAROL_A,
+      memberNumber: 2,
+      membership: { status: 'expired' },
+      medical: { status: 'expired' },
+    });
+  });
+
+  it('reports none for users without a member profile', async () => {
+    const response = await request(app).get('/api/users?search=bob').set(readHeaders(receptionA));
+    const user = response.body.users[0];
+
+    expect(user).toMatchObject({
+      id: BOB_A,
+      memberNumber: null,
+      membership: { status: 'none', dueDate: null, paidAt: null },
+      medical: { status: 'none', expiresAt: null },
+    });
   });
 });
 
@@ -221,6 +277,9 @@ describe('PATCH /api/users/:id', () => {
       email: 'bob@tenant-a.test',
       roles: ['coach', 'reception'],
       status: 'active',
+      memberNumber: null,
+      membership: { status: 'none', dueDate: null, paidAt: null },
+      medical: { status: 'none', expiresAt: null },
     });
 
     const stored = await UserModel.findById(BOB_A).lean();

@@ -1,17 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
-import CardActionArea from '@mui/material/CardActionArea';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
 import InputAdornment from '@mui/material/InputAdornment';
 import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
+import { alpha, keyframes, useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
@@ -24,10 +25,35 @@ import type { UserSummary } from '../../users/types';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { SessionRoster } from '../components/SessionRoster';
-import { StatusChip } from '../components/StatusChip';
-import { formatDayLabel, formatSessionClock, formatSessionTime, todayKey } from '../lib/agenda';
+import { StatusChip, type StatusTone } from '../components/StatusChip';
+import {
+  formatDayShort,
+  formatSessionClock,
+  formatSessionTime,
+  sessionState,
+  todayKey,
+  type SessionState,
+} from '../lib/agenda';
 
 const MIN_SEARCH_LENGTH = 2;
+
+/** Soft breathing ring for the live indicator; color stays on the token layer. */
+const pulse = keyframes`
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+`;
+
+const STATE_META: Record<SessionState, { readonly label: string; readonly tone: StatusTone }> = {
+  live: { label: 'En curso', tone: 'success' },
+  upcoming: { label: 'Próxima', tone: 'warning' },
+  finished: { label: 'Finalizada', tone: 'default' },
+  cancelled: { label: 'Cancelada', tone: 'error' },
+};
 
 function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
@@ -43,6 +69,109 @@ function occupancyOf(booked: number, capacity: number): number | null {
 
 function percentOf(rate: number | null): number {
   return rate === null ? 0 : Math.round(rate * 100);
+}
+
+/** Re-render the clock-derived states without a manual refresh. */
+function useNow(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+
+  return now;
+}
+
+/** Small pulsing dot that signals a live system or an in-progress session. */
+function LiveDot() {
+  const theme = useTheme();
+
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      sx={{
+        width: 8,
+        height: 8,
+        borderRadius: '50%',
+        flexShrink: 0,
+        bgcolor: theme.tokens.color.tertiaryContainer,
+        boxShadow: `0 0 0 4px ${alpha(theme.tokens.color.tertiaryContainer, 0.16)}`,
+        animation: `${pulse} 2.4s ease-in-out infinite`,
+        '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+      }}
+    />
+  );
+}
+
+function StateBadge({ state }: { readonly state: SessionState }) {
+  const meta = STATE_META[state];
+
+  return (
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
+      {state === 'live' ? <LiveDot /> : null}
+      <StatusChip label={meta.label} tone={meta.tone} />
+    </Stack>
+  );
+}
+
+interface StatusStripProps {
+  readonly dateLabel: string;
+  readonly syncing: boolean;
+  readonly onSync: () => void;
+}
+
+/** Compact system line above the page title: health, date and a manual sync. */
+function StatusStrip({ dateLabel, syncing, onSync }: StatusStripProps) {
+  const theme = useTheme();
+  const { color } = theme.tokens;
+
+  return (
+    <Card
+      sx={{
+        borderRadius: 999,
+        bgcolor: alpha(color.surfaceContainerLow, 0.6),
+        borderColor: alpha(color.outlineVariant, 0.7),
+      }}
+    >
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          rowGap: 0.5,
+          px: { xs: 1.5, sm: 2 },
+          py: 0.75,
+        }}
+      >
+        <LiveDot />
+        <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: '0.04em' }}>
+          Sistema activo
+        </Typography>
+        <Divider
+          orientation="vertical"
+          flexItem
+          sx={{ borderColor: alpha(color.outlineVariant, 0.8), my: 0.25 }}
+        />
+        <Typography variant="caption" color="text.secondary">
+          {dateLabel}
+        </Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Button
+          size="small"
+          variant="text"
+          onClick={onSync}
+          disabled={syncing}
+          startIcon={<MaterialSymbol name="sync" size={16} />}
+          sx={{ minHeight: 32, color: 'text.secondary' }}
+        >
+          Sincronizar
+        </Button>
+      </Stack>
+    </Card>
+  );
 }
 
 interface MetricCardProps {
@@ -91,137 +220,173 @@ interface SessionCardProps {
   readonly session: Session;
   readonly activityName: string;
   readonly coachName: string | null;
+  readonly state: SessionState;
   readonly selected: boolean;
   readonly onSelect: () => void;
 }
 
 /** Departure-board style class card: the clock is the hero, occupancy the detail. */
-function SessionCard({ session, activityName, coachName, selected, onSelect }: SessionCardProps) {
+function SessionCard({
+  session,
+  activityName,
+  coachName,
+  state,
+  selected,
+  onSelect,
+}: SessionCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
-  const cancelled = session.status === 'cancelled';
+  const cancelled = state === 'cancelled';
   const occupancy = occupancyOf(session.bookedCount, session.capacity);
+  const freeSeats = session.availableSpots;
 
   return (
     <Card
       sx={{
         flex: '0 0 auto',
-        minWidth: { xs: 172, sm: 204 },
+        minWidth: { xs: 200, sm: 236 },
         scrollSnapAlign: 'start',
         borderStyle: cancelled ? 'dashed' : 'solid',
-        borderColor: selected ? color.primaryContainer : color.outlineVariant,
-        bgcolor: selected ? alpha(color.primaryContainer, 0.12) : color.surfaceContainerLow,
-        opacity: cancelled ? 0.64 : 1,
-        transition: 'border-color 150ms ease, background-color 150ms ease',
+        background: selected
+          ? `linear-gradient(145deg, ${alpha(color.primaryContainer, 0.16)}, ${color.surfaceContainerLow} 72%)`
+          : color.surfaceContainerLow,
+        borderColor: selected ? alpha(color.primaryContainer, 0.8) : color.outlineVariant,
+        boxShadow: selected ? `inset 0 0 0 1px ${alpha(color.primaryContainer, 0.35)}` : 'none',
+        opacity: cancelled ? 0.7 : 1,
+        transition: 'border-color 150ms ease, background 150ms ease',
         '&:hover': {
-          borderColor: selected ? color.primaryContainer : alpha(color.primaryContainer, 0.5),
+          borderColor: selected
+            ? alpha(color.primaryContainer, 0.8)
+            : alpha(color.primaryContainer, 0.5),
         },
       }}
     >
-      <CardActionArea onClick={onSelect} aria-pressed={selected} sx={{ height: '100%' }}>
-        <CardContent
+      <CardContent
+        sx={{
+          p: 1.75,
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1,
+          '&:last-child': { pb: 1.75 },
+        }}
+      >
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center', justifyContent: 'space-between', minWidth: 0 }}
+        >
+          <Typography
+            variant="h4"
+            component="p"
+            sx={{
+              fontFamily: theme.tokens.font.headline,
+              fontWeight: 700,
+              lineHeight: 1,
+              letterSpacing: '-0.02em',
+            }}
+          >
+            {formatSessionClock(session.startAt, session.timezone)}
+          </Typography>
+          <StateBadge state={state} />
+        </Stack>
+
+        <Typography
+          variant="subtitle2"
+          noWrap
           sx={{
-            p: 1.75,
-            height: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1,
-            '&:last-child': { pb: 1.75 },
+            fontWeight: 600,
+            textDecoration: cancelled ? 'line-through' : 'none',
           }}
         >
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ alignItems: 'center', justifyContent: 'space-between', minWidth: 0 }}
-          >
-            <Typography
-              variant="h4"
-              component="p"
-              sx={{
-                fontFamily: theme.tokens.font.headline,
-                fontWeight: 700,
-                lineHeight: 1,
-                letterSpacing: '-0.02em',
-              }}
-            >
-              {formatSessionClock(session.startAt, session.timezone)}
-            </Typography>
-            {cancelled ? <StatusChip label="Cancelada" tone="error" /> : null}
-          </Stack>
+          {activityName}
+        </Typography>
 
-          <Typography
-            variant="subtitle2"
-            noWrap
-            sx={{
-              fontWeight: 600,
-              textDecoration: cancelled ? 'line-through' : 'none',
-            }}
-          >
-            {activityName}
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary' }}>
+          <MaterialSymbol name="person" size={14} />
+          <Typography variant="caption" noWrap>
+            {coachName ?? 'Sin coach asignado'}
           </Typography>
+        </Stack>
 
-          <Stack
-            direction="row"
-            sx={{ alignItems: 'baseline', justifyContent: 'space-between', mt: 'auto' }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Reservas
-            </Typography>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              {session.bookedCount}/{session.capacity}
-            </Typography>
-          </Stack>
+        <Stack
+          direction="row"
+          sx={{ alignItems: 'baseline', justifyContent: 'space-between', mt: 'auto' }}
+        >
+          <Typography variant="caption" color="text.secondary">
+            Reservas
+          </Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {session.bookedCount}/{session.capacity}
+          </Typography>
+        </Stack>
 
-          <LinearProgress
-            variant="determinate"
-            value={percentOf(occupancy)}
-            aria-label={`Ocupación de ${activityName}`}
-            sx={{
-              height: 6,
+        <LinearProgress
+          variant="determinate"
+          value={percentOf(occupancy)}
+          aria-label={`Ocupación de ${activityName}`}
+          sx={{
+            height: 6,
+            borderRadius: 999,
+            bgcolor: color.surfaceContainerHigh,
+            '& .MuiLinearProgress-bar': {
               borderRadius: 999,
-              bgcolor: color.surfaceContainerHigh,
-              '& .MuiLinearProgress-bar': {
-                borderRadius: 999,
-                backgroundColor: cancelled ? color.surfaceContainerHighest : color.primaryContainer,
-              },
-            }}
-          />
+              backgroundColor: cancelled ? color.surfaceContainerHighest : color.primaryContainer,
+            },
+          }}
+        />
 
-          <Stack
-            direction="row"
-            spacing={0.5}
-            sx={{ alignItems: 'center', color: 'text.secondary' }}
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography variant="caption" color="text.secondary">
+            {freeSeats > 0 ? `${freeSeats} ${freeSeats === 1 ? 'libre' : 'libres'}` : 'Sin cupos'}
+          </Typography>
+          <Button
+            size="small"
+            variant={selected ? 'contained' : 'outlined'}
+            aria-pressed={selected}
+            aria-label={`Ver lista (${session.bookedCount}) de ${activityName}`}
+            onClick={onSelect}
+            sx={{ minHeight: 36 }}
           >
-            <MaterialSymbol name="person" size={14} />
-            <Typography variant="caption" noWrap>
-              {coachName ?? 'Sin coach asignado'}
-            </Typography>
-          </Stack>
-        </CardContent>
-      </CardActionArea>
+            Ver lista ({session.bookedCount})
+          </Button>
+        </Stack>
+      </CardContent>
     </Card>
   );
 }
 
 interface MemberCardProps {
   readonly user: UserSummary;
+  readonly featured?: boolean;
 }
 
-/** Compact directory result: identity first, role chips as secondary metadata. */
-function MemberCard({ user }: MemberCardProps) {
+/** Directory result: identity first, roles and account status as metadata. */
+function MemberCard({ user, featured = false }: MemberCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
+  const active = user.status === 'active';
 
   return (
-    <Card sx={{ bgcolor: color.surfaceContainerLow }}>
-      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+    <Card
+      sx={{
+        background: featured
+          ? `linear-gradient(140deg, ${alpha(color.primaryContainer, 0.2)}, ${alpha(
+              color.surfaceContainerLow,
+              0.96,
+            )} 68%)`
+          : color.surfaceContainerLow,
+        borderColor: featured ? alpha(color.primaryContainer, 0.55) : color.outlineVariant,
+      }}
+    >
+      <CardContent sx={{ p: 1.75, '&:last-child': { pb: 1.75 } }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
           <Avatar
             aria-hidden
             sx={{
-              width: 36,
-              height: 36,
-              fontSize: 15,
+              width: 44,
+              height: 44,
+              fontSize: 17,
               fontWeight: 700,
               color: color.primaryContainer,
               bgcolor: alpha(color.primaryContainer, 0.14),
@@ -231,22 +396,22 @@ function MemberCard({ user }: MemberCardProps) {
             {initialOf(user.name)}
           </Avatar>
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-            <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700 }}>
+            <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700, lineHeight: 1.3 }}>
               {user.name}
             </Typography>
             <Typography variant="caption" color="text.secondary" noWrap component="p">
               {user.email}
             </Typography>
+            <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5, mt: 0.75 }}>
+              {user.roles.map((role) => (
+                <Chip key={role} size="small" variant="outlined" label={roleLabel(role)} />
+              ))}
+              <StatusChip
+                label={active ? 'Activo' : 'Deshabilitado'}
+                tone={active ? 'success' : 'default'}
+              />
+            </Stack>
           </Box>
-          <Stack
-            direction="row"
-            spacing={0.5}
-            sx={{ flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0 }}
-          >
-            {user.roles.map((role) => (
-              <Chip key={role} size="small" variant="outlined" label={roleLabel(role)} />
-            ))}
-          </Stack>
         </Stack>
       </CardContent>
     </Card>
@@ -257,6 +422,7 @@ interface SelectedSessionPanelProps {
   readonly session: Session;
   readonly activityName: string;
   readonly coachName: string | null;
+  readonly state: SessionState;
   readonly onFeedback: (toast: ToastMessage) => void;
 }
 
@@ -264,17 +430,26 @@ function SelectedSessionPanel({
   session,
   activityName,
   coachName,
+  state,
   onFeedback,
 }: SelectedSessionPanelProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
-  const cancelled = session.status === 'cancelled';
+  const cancelled = state === 'cancelled';
   const occupancy = occupancyOf(session.bookedCount, session.capacity);
   const progress = percentOf(occupancy);
 
   return (
     <Box component="section" aria-label="Sesión seleccionada">
-      <Card sx={{ bgcolor: color.surfaceContainerLow }}>
+      <Card
+        sx={{
+          background: `linear-gradient(145deg, ${alpha(
+            color.primaryContainer,
+            0.12,
+          )}, ${color.surfaceContainerLow} 72%)`,
+          borderColor: alpha(color.primaryContainer, 0.5),
+        }}
+      >
         <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: { xs: 2, sm: 2.5 } } }}>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -295,7 +470,7 @@ function SelectedSessionPanel({
                 >
                   {formatSessionClock(session.startAt, session.timezone)}
                 </Typography>
-                {cancelled ? <StatusChip label="Cancelada" tone="error" /> : null}
+                <StateBadge state={state} />
               </Stack>
               <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
                 {activityName}
@@ -344,7 +519,12 @@ function SelectedSessionPanel({
       </Card>
 
       <Box sx={{ mt: 2 }}>
-        <SessionRoster sessionId={session.id} onFeedback={onFeedback} />
+        <SessionRoster
+          sessionId={session.id}
+          onFeedback={onFeedback}
+          attendedLabel="Presente"
+          availableSpots={session.availableSpots}
+        />
       </Box>
     </Box>
   );
@@ -352,9 +532,8 @@ function SelectedSessionPanel({
 
 /** Reception workspace: today's rail, member lookup, inline roster and check-in. */
 export function DeskPage() {
-  const theme = useTheme();
-  const { color } = theme.tokens;
   const [today] = useState(todayKey);
+  const now = useNow();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -385,6 +564,17 @@ export function DeskPage() {
   const reservationsToday = scheduled.reduce((sum, session) => sum + session.bookedCount, 0);
   const spotsToday = scheduled.reduce((sum, session) => sum + session.availableSpots, 0);
 
+  const syncing = sessionsQuery.isFetching || activitiesQuery.isFetching || coachesQuery.isFetching;
+
+  const syncAll = () => {
+    void sessionsQuery.refetch();
+    void activitiesQuery.refetch();
+    void coachesQuery.refetch();
+    if (search.trim().length >= MIN_SEARCH_LENGTH) {
+      void lookupQuery.refetch();
+    }
+  };
+
   if (isForbidden(sessionsQuery.error) || isForbidden(lookupQuery.error)) {
     return (
       <ForbiddenState
@@ -398,25 +588,12 @@ export function DeskPage() {
 
   return (
     <Stack spacing={3}>
+      <StatusStrip dateLabel={formatDayShort(today)} syncing={syncing} onSync={syncAll} />
+
       <Box>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography variant="h4" component="h1">
-            Recepción
-          </Typography>
-          <Chip
-            label={`HOY · ${formatDayLabel(today)}`}
-            size="small"
-            variant="outlined"
-            sx={{
-              height: 24,
-              fontWeight: 700,
-              letterSpacing: '0.06em',
-              color: color.primaryContainer,
-              borderColor: alpha(color.primaryContainer, 0.45),
-              bgcolor: alpha(color.primaryContainer, 0.1),
-            }}
-          />
-        </Stack>
+        <Typography variant="h4" component="h1">
+          Recepción
+        </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           Clases de hoy, check-in y búsqueda de socios.
         </Typography>
@@ -435,7 +612,7 @@ export function DeskPage() {
               gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
             }}
           >
-            <MetricCard label="Clases hoy" value={String(scheduled.length)} hint="programadas" />
+            <MetricCard label="Sesiones hoy" value={String(scheduled.length)} hint="programadas" />
             <MetricCard
               label="Reservas hoy"
               value={String(reservationsToday)}
@@ -447,10 +624,10 @@ export function DeskPage() {
           <Box component="section" aria-label="Clases de hoy">
             <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 1 }}>
               <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-                Clases de hoy
+                Hoy
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Desliza para ver más
+                {formatDayShort(today)} · desliza para ver más
               </Typography>
             </Stack>
 
@@ -478,6 +655,7 @@ export function DeskPage() {
                       session={session}
                       activityName={activityNames.get(session.activityId) ?? 'Actividad sin nombre'}
                       coachName={coachNames.get(session.coachId ?? '') ?? null}
+                      state={sessionState(session, now)}
                       selected={session.id === selectedId}
                       onSelect={() => setSelectedId(session.id)}
                     />
@@ -485,18 +663,13 @@ export function DeskPage() {
                 ))}
               </Box>
             )}
-          </Box>
 
-          {selected ? (
-            <SelectedSessionPanel
-              session={selected}
-              activityName={activityNames.get(selected.activityId) ?? 'Sesión'}
-              coachName={coachNames.get(selected.coachId ?? '') ?? null}
-              onFeedback={setToast}
-            />
-          ) : sessions.length > 0 ? (
-            <Alert severity="info">Selecciona una sesión para ver sus inscriptos.</Alert>
-          ) : null}
+            {selected ? null : sessions.length > 0 ? (
+              <Alert severity="info" sx={{ mt: 1.5 }}>
+                Selecciona una sesión para ver sus inscriptos.
+              </Alert>
+            ) : null}
+          </Box>
         </Stack>
       </QueryStateBoundary>
 
@@ -539,14 +712,24 @@ export function DeskPage() {
                   gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
                 }}
               >
-                {matches.map((user) => (
-                  <MemberCard key={user.id} user={user} />
+                {matches.map((user, index) => (
+                  <MemberCard key={user.id} user={user} featured={index === 0} />
                 ))}
               </Box>
             </QueryStateBoundary>
           )}
         </Box>
       </Box>
+
+      {selected ? (
+        <SelectedSessionPanel
+          session={selected}
+          activityName={activityNames.get(selected.activityId) ?? 'Sesión'}
+          coachName={coachNames.get(selected.coachId ?? '') ?? null}
+          state={sessionState(selected, now)}
+          onFeedback={setToast}
+        />
+      ) : null}
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </Stack>

@@ -3,6 +3,35 @@ import { addDaysToKey, startOfWeek } from '../../booking/lib/dates';
 /** Staff agendas can be inspected one day or one Monday-to-Sunday week at a time. */
 export type AgendaMode = 'day' | 'week';
 
+/** Lifecycle a session shows at the desk, derived from its window and the clock. */
+export type SessionState = 'live' | 'upcoming' | 'finished' | 'cancelled';
+
+/**
+ * Derive the desk state from the session window. A cancellation always wins;
+ * an unreadable window degrades to `upcoming` instead of claiming a live class.
+ */
+export function sessionState(
+  session: { readonly status: string; readonly startAt: string; readonly endAt: string },
+  now: number = Date.now(),
+): SessionState {
+  if (session.status === 'cancelled') {
+    return 'cancelled';
+  }
+
+  const start = Date.parse(session.startAt);
+  const end = Date.parse(session.endAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return 'upcoming';
+  }
+  if (now < start) {
+    return 'upcoming';
+  }
+  if (now >= end) {
+    return 'finished';
+  }
+  return 'live';
+}
+
 /** Local calendar date (`YYYY-MM-DD`) for the browser's current day. */
 export function todayKey(): string {
   const now = new Date();
@@ -50,6 +79,19 @@ export function formatSessionClock(iso: string, timeZone: string): string {
     minute: '2-digit',
     timeZone,
   }).format(new Date(iso));
+}
+
+/** Compact local date for the desk status strip, for example `mié, 28 oct`. */
+export function formatDayShort(key: string): string {
+  const [year, month, day] = key.split('-').map(Number);
+  if (!year || !month || !day) {
+    return key;
+  }
+  return new Intl.DateTimeFormat('es-AR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(year, month - 1, day));
 }
 
 /** Long local date for a `YYYY-MM-DD` key, without the UTC shift of `new Date(key)`. */

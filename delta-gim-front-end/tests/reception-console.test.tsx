@@ -236,10 +236,12 @@ function renderDesk() {
   );
 }
 
+function sessionCards(): HTMLElement[] {
+  return within(screen.getByRole('list', { name: 'Sesiones de hoy' })).getAllByRole('listitem');
+}
+
 function sessionRail(): HTMLElement[] {
-  return screen
-    .getAllByRole('button')
-    .filter((candidate) => /Pilates|Yoga Flow/.test(candidate.textContent ?? ''));
+  return screen.getAllByRole('button', { name: /Ver lista/ });
 }
 
 afterEach(() => {
@@ -253,22 +255,23 @@ describe('reception console', () => {
 
     expect(await screen.findByText('Pilates', {}, WAIT)).toBeInTheDocument();
 
-    const rail = sessionRail();
-    const first = rail[0];
-    const second = rail[1];
+    const cards = sessionCards();
+    const first = cards[0];
+    const second = cards[1];
     if (!first || !second) throw new Error('Session rail is incomplete');
 
     expect(first).toHaveTextContent('Pilates');
     expect(second).toHaveTextContent('Yoga Flow');
     expect(within(second).getByText('Cancelada')).toBeInTheDocument();
     expect(first).toHaveTextContent('Coach Ana');
+    expect(sessionRail()).toHaveLength(2);
   });
 
   it('summarizes the day with metrics that ignore cancelled sessions', async () => {
     stubDesk();
     renderDesk();
 
-    const classes = await screen.findByRole('group', { name: 'Clases hoy' }, WAIT);
+    const classes = await screen.findByRole('group', { name: 'Sesiones hoy' }, WAIT);
     const reservations = screen.getByRole('group', { name: 'Reservas hoy' });
     const spots = screen.getByRole('group', { name: 'Cupos libres' });
 
@@ -283,14 +286,17 @@ describe('reception console', () => {
     renderDesk();
 
     await screen.findByText('Pilates', {}, WAIT);
-    const [first] = sessionRail();
+    const [first] = sessionCards();
     if (!first) throw new Error('Session rail is empty');
-    await user.click(first);
+    await user.click(within(first).getByRole('button', { name: /Ver lista/ }));
 
     const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
     expect(within(roster).getByText('Ada Lovelace')).toBeInTheDocument();
     expect(within(roster).getByText('ada@example.com')).toBeInTheDocument();
-    expect(within(roster).getByRole('button', { name: 'Check-in' })).toBeInTheDocument();
+    expect(within(roster).getByRole('button', { name: 'Presente' })).toBeInTheDocument();
+    expect(
+      within(roster).getByText('Quedan 11 cupos libres para esta sesión.'),
+    ).toBeInTheDocument();
 
     const waitlist = screen.getByRole('region', { name: 'Lista de espera de la sesión' });
     expect(within(waitlist).getByText('Grace Hopper')).toBeInTheDocument();
@@ -307,8 +313,64 @@ describe('reception console', () => {
     expect(
       await screen.findByText('No hay sesiones programadas para hoy.', {}, WAIT),
     ).toBeInTheDocument();
-    const classes = screen.getByRole('group', { name: 'Clases hoy' });
+    const classes = screen.getByRole('group', { name: 'Sesiones hoy' });
     expect(within(classes).getByText('0')).toBeInTheDocument();
+  });
+
+  it('labels every session with its desk state', async () => {
+    const now = Date.now();
+    const iso = (offsetMinutes: number) => new Date(now + offsetMinutes * 60_000).toISOString();
+
+    stubDesk({
+      sessions: [
+        makeSession({ id: 'finished', startAt: iso(-180), endAt: iso(-120) }),
+        makeSession({
+          id: 'live',
+          activityId: 'activity-2',
+          startAt: iso(-30),
+          endAt: iso(30),
+        }),
+        makeSession({ id: 'next', startAt: iso(60), endAt: iso(120) }),
+        makeSession({
+          id: 'cancelled',
+          activityId: 'activity-2',
+          status: 'cancelled',
+          cancelledAt: '2026-10-20T00:00:00.000Z',
+          startAt: iso(180),
+          endAt: iso(240),
+        }),
+      ],
+    });
+    renderDesk();
+
+    expect(await screen.findByText('En curso', {}, WAIT)).toBeInTheDocument();
+
+    const [finished, live, next, cancelled] = sessionCards();
+    if (!finished || !live || !next || !cancelled) {
+      throw new Error('Session rail is incomplete');
+    }
+    expect(within(finished).getByText('Finalizada')).toBeInTheDocument();
+    expect(within(live).getByText('En curso')).toBeInTheDocument();
+    expect(within(next).getByText('Próxima')).toBeInTheDocument();
+    expect(within(cancelled).getByText('Cancelada')).toBeInTheDocument();
+  });
+
+  it('shows the live status strip and refetches the day on sync', async () => {
+    const { fetchMock } = stubDesk();
+    const user = userEvent.setup();
+    renderDesk();
+
+    expect(await screen.findByText('Sistema activo', {}, WAIT)).toBeInTheDocument();
+    await screen.findByText('Pilates', {}, WAIT);
+
+    const sessionCalls = () =>
+      fetchMock.mock.calls.filter(([input]) => String(input).includes('/sessions?')).length;
+    const before = sessionCalls();
+    const sync = screen.getByRole('button', { name: 'Sincronizar' });
+    await waitFor(() => expect(sync).toBeEnabled());
+
+    await user.click(sync);
+    await waitFor(() => expect(sessionCalls()).toBeGreaterThan(before));
   });
 
   it('looks up active members by name or email and hides inactive accounts', async () => {
@@ -322,6 +384,7 @@ describe('reception console', () => {
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
     expect(screen.getByText('Socio')).toBeInTheDocument();
+    expect(screen.getByText('Activo')).toBeInTheDocument();
     expect(screen.queryByText('Nina Inactive')).toBeNull();
 
     const lookupCall = fetchMock.mock.calls.find(([input]) =>
@@ -379,7 +442,7 @@ describe('reception console', () => {
 
     expect(await screen.findByText('Socio marcado como ausente.', {}, WAIT)).toBeInTheDocument();
     expect(await within(roster).findByText('No asistió', {}, WAIT)).toBeInTheDocument();
-    expect(within(roster).queryByRole('button', { name: 'Check-in' })).toBeNull();
+    expect(within(roster).queryByRole('button', { name: 'Presente' })).toBeNull();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
@@ -396,11 +459,11 @@ describe('reception console', () => {
     await user.click(first);
 
     const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Check-in' }));
+    await user.click(within(roster).getByRole('button', { name: 'Presente' }));
 
     expect(await screen.findByText('Ingreso registrado.', {}, WAIT)).toBeInTheDocument();
     expect(await within(roster).findByText('Asistió', {}, WAIT)).toBeInTheDocument();
-    expect(within(roster).queryByRole('button', { name: 'Check-in' })).toBeNull();
+    expect(within(roster).queryByRole('button', { name: 'Presente' })).toBeNull();
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'attended' });

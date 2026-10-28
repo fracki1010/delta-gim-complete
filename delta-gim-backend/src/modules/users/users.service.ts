@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
@@ -18,6 +19,8 @@ export interface UserService {
     userId: string,
     input: UpdateUserBody,
   ): Promise<UserSummary>;
+  payMembership(tenantId: string, userId: string): Promise<UserSummary>;
+  updateMedical(tenantId: string, userId: string, expiresAt: Date | null): Promise<UserSummary>;
 }
 
 const GRANTABLE_ROLES: ReadonlySet<string> = new Set(INVITABLE_ROLES);
@@ -112,6 +115,58 @@ export function createUserService(): UserService {
         .select(USER_SUMMARY_FIELDS)
         .lean();
 
+      if (!updated) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      return toUserSummary(updated);
+    },
+
+    async payMembership(tenantId, userId) {
+      const tenant = new Types.ObjectId(tenantId);
+      const target = await UserModel.findOne({
+        _id: new Types.ObjectId(userId),
+        tenantId: tenant,
+      })
+        .select(USER_SUMMARY_FIELDS)
+        .lean();
+
+      if (!target) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      const now = new Date();
+      // An active period is extended from its current end; an expired or
+      // missing period starts a fresh month from now.
+      const current = target.membershipDueDate ?? null;
+      const base = current && current.getTime() > now.getTime() ? current : now;
+      const dueDate = DateTime.fromJSDate(base, { zone: 'utc' }).plus({ months: 1 }).toJSDate();
+
+      const updated = await UserModel.findOneAndUpdate(
+        { _id: target._id, tenantId: tenant },
+        { $set: { membershipDueDate: dueDate, membershipPaidAt: now } },
+        { returnDocument: 'after' },
+      )
+        .select(USER_SUMMARY_FIELDS)
+        .lean();
+
+      if (!updated) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      return toUserSummary(updated);
+    },
+
+    async updateMedical(tenantId, userId, expiresAt) {
+      const updated = await UserModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(userId), tenantId: new Types.ObjectId(tenantId) },
+        { $set: { medicalExpiresAt: expiresAt } },
+        { returnDocument: 'after' },
+      )
+        .select(USER_SUMMARY_FIELDS)
+        .lean();
+
+      // Foreign-tenant ids are indistinguishable from unknown ids.
       if (!updated) {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }

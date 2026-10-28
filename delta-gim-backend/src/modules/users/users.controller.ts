@@ -1,12 +1,14 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
-import type { ListUsersQuery, UpdateUserBody } from './users.schemas.js';
+import type { ListUsersQuery, UpdateMedicalBody, UpdateUserBody } from './users.schemas.js';
 import type { UserService } from './users.service.js';
 
 export interface UserController {
   list: RequestHandler;
   update: RequestHandler;
+  payMembership: RequestHandler;
+  updateMedical: RequestHandler;
 }
 
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
@@ -32,6 +34,23 @@ export function createUserController(service: UserService): UserController {
         req.context.actorId,
         id,
         req.validated.body as UpdateUserBody,
+      );
+      res.status(200).json({ user });
+    },
+
+    payMembership: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const user = await service.payMembership(tenantOf(req), id);
+      res.status(200).json({ user });
+    },
+
+    updateMedical: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const { expiresAt } = req.validated.body as UpdateMedicalBody;
+      const user = await service.updateMedical(
+        tenantOf(req),
+        id,
+        expiresAt === null ? null : new Date(expiresAt),
       );
       res.status(200).json({ user });
     },

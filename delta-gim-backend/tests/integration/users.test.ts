@@ -383,3 +383,142 @@ describe('PATCH /api/users/:id', () => {
     expect((await UserModel.findById(BOB_A).lean())?.roles).toEqual(['coach']);
   });
 });
+
+function addUtcMonths(date: Date, months: number): Date {
+  const copy = new Date(date);
+  copy.setUTCMonth(copy.getUTCMonth() + months);
+  return copy;
+}
+
+function expectDueWithinAMonth(dueDate: string | null, reference: Date): void {
+  expect(dueDate).not.toBeNull();
+  const actual = new Date(dueDate as string).getTime();
+  const expected = addUtcMonths(reference, 1).getTime();
+
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(5_000);
+}
+
+describe('POST /api/users/:id/membership/pay', () => {
+  function payMembership(actor: TestSession, id: string): Promise<SupertestResponse> {
+    return request(app).post(`/api/users/${id}/membership/pay`).set(writeHeaders(actor));
+  }
+
+  it('starts a one-month period when no fee is due', async () => {
+    const before = new Date();
+    const response = await payMembership(receptionA, BOB_A);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.membership).toMatchObject({
+      status: 'active',
+      paidAt: expect.any(String),
+    });
+    expectDueWithinAMonth(response.body.user.membership.dueDate, before);
+
+    const stored = await UserModel.findById(BOB_A).lean();
+    expect(stored?.membershipDueDate).toBeInstanceOf(Date);
+    expect(stored?.membershipPaidAt).toBeInstanceOf(Date);
+  });
+
+  it('extends an active period by one month', async () => {
+    const before = (await UserModel.findById(ALICE_A).lean())?.membershipDueDate as Date;
+
+    const response = await payMembership(receptionA, ALICE_A);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.membership.status).toBe('active');
+    expectDueWithinAMonth(response.body.user.membership.dueDate, before);
+  });
+
+  it('resets an expired period to one month from now', async () => {
+    const before = new Date();
+
+    const response = await payMembership(receptionA, CAROL_A);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.membership.status).toBe('active');
+    expectDueWithinAMonth(response.body.user.membership.dueDate, before);
+  });
+
+  it('lets an admin record a payment but forbids members', async () => {
+    const member = await payMembership(memberA, ALICE_A);
+    const admin = await payMembership(adminA, ALICE_A);
+    const superAdmin = await payMembership(superAdminA, ALICE_A);
+
+    expect(member.status).toBe(403);
+    expect(member.body.error.code).toBe('FORBIDDEN');
+    expect(admin.status).toBe(200);
+    expect(superAdmin.status).toBe(200);
+  });
+
+  it('hides members from another tenant behind a 404', async () => {
+    const response = await payMembership(receptionA, ALICE_B);
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('USER_NOT_FOUND');
+  });
+});
+
+describe('PATCH /api/users/:id/medical', () => {
+  function updateMedical(
+    actor: TestSession,
+    id: string,
+    expiresAt: string | null,
+  ): Promise<SupertestResponse> {
+    return request(app)
+      .patch(`/api/users/${id}/medical`)
+      .set(writeHeaders(actor))
+      .send({ expiresAt });
+  }
+
+  it('sets a valid certificate expiry', async () => {
+    const expiresAt = futureDate(90).toISOString();
+
+    const response = await updateMedical(receptionA, ALICE_A, expiresAt);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.medical).toEqual({ status: 'valid', expiresAt });
+    expect((await UserModel.findById(ALICE_A).lean())?.medicalExpiresAt?.toISOString()).toBe(
+      expiresAt,
+    );
+  });
+
+  it('derives an expired certificate from a past date', async () => {
+    const expiresAt = pastDate(24).toISOString();
+
+    const response = await updateMedical(receptionA, CAROL_A, expiresAt);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.medical).toEqual({ status: 'expired', expiresAt });
+  });
+
+  it('clears the certificate with null', async () => {
+    const response = await updateMedical(receptionA, ALICE_A, null);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.medical).toEqual({ status: 'none', expiresAt: null });
+    expect((await UserModel.findById(ALICE_A).lean())?.medicalExpiresAt).toBeNull();
+  });
+
+  it('rejects an invalid date with a Spanish message', async () => {
+    const response = await updateMedical(receptionA, ALICE_A, 'not-a-date');
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(JSON.stringify(response.body)).toContain('debe ser una fecha válida');
+  });
+
+  it('lets an admin update and forbids members', async () => {
+    const member = await updateMedical(memberA, ALICE_A, futureDate(30).toISOString());
+    const admin = await updateMedical(adminA, ALICE_A, futureDate(30).toISOString());
+
+    expect(member.status).toBe(403);
+    expect(admin.status).toBe(200);
+  });
+
+  it('hides members from another tenant behind a 404', async () => {
+    const response = await updateMedical(receptionA, ALICE_B, futureDate(30).toISOString());
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('USER_NOT_FOUND');
+  });
+});

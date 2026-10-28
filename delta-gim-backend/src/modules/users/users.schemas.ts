@@ -65,6 +65,19 @@ export const updateUserBody = z
 
 export type UpdateUserBody = z.infer<typeof updateUserBody>;
 
+/**
+ * Reception records the medical certificate expiry. `null` clears it; any other
+ * value must parse as an ISO date, otherwise the request is a validation error.
+ */
+export const updateMedicalBody = z.object({
+  expiresAt: z
+    .string()
+    .refine((value) => !Number.isNaN(Date.parse(value)), 'debe ser una fecha válida')
+    .nullable(),
+});
+
+export type UpdateMedicalBody = z.infer<typeof updateMedicalBody>;
+
 /** Minimal identity used to enrich rosters; never carries secrets. */
 export interface MemberSummary {
   id: string;

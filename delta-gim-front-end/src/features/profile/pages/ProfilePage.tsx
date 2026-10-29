@@ -12,8 +12,10 @@ import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { memberContentMaxWidth } from '../../../layouts/memberContent';
+import { formatCalendarDate } from '../../../lib/format';
 import { useAuth } from '../../auth/hooks';
 import { roleLabel } from '../../auth/roles';
+import { useMyMemberships } from '../../memberships/hooks';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useMyPassHistory, useMyPasses } from '../../passes/hooks';
@@ -45,8 +47,10 @@ export function ProfilePage() {
   const { user, logout } = useAuth();
   const passesQuery = useMyPasses();
   const historyQuery = useMyPassHistory();
+  const membershipsQuery = useMyMemberships();
 
   const summary = passesQuery.data?.summary;
+  const activeMembership = membershipsQuery.data?.active ?? null;
 
   const handleLogout = async () => {
     await logout();
@@ -136,6 +140,62 @@ export function ProfilePage() {
                 </Stack>
               </Box>
             </Stack>
+          </Paper>
+
+          <Paper
+            data-testid="profile-membership"
+            elevation={0}
+            component="section"
+            aria-labelledby="profile-membership-title"
+            sx={{
+              p: 2.5,
+              borderRadius: 3,
+              bgcolor: theme.tokens.color.surfaceContainer,
+              border: 1,
+              borderColor: 'divider',
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ mb: 1.5, alignItems: 'center' }}>
+              <MaterialSymbol name="card_membership" size={22} />
+              <Typography id="profile-membership-title" variant="h6" component="h2">
+                Membresía
+              </Typography>
+            </Stack>
+
+            {membershipsQuery.isPending ? (
+              <LoadingState label="Cargando membresía…" />
+            ) : membershipsQuery.isError ? (
+              <Typography variant="body2" color="text.secondary">
+                No disponible.
+              </Typography>
+            ) : activeMembership ? (
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}
+              >
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color="success"
+                  label="Activa"
+                  sx={{ fontWeight: 700 }}
+                />
+                <Typography variant="subtitle1" component="p" sx={{ fontWeight: 700 }}>
+                  {activeMembership.plan}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Vence {formatCalendarDate(activeMembership.endsAt)}
+                </Typography>
+              </Stack>
+            ) : (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Chip size="small" variant="outlined" label="Sin membresía activa" />
+                <Typography variant="body2" color="text.secondary">
+                  Pedila en recepción.
+                </Typography>
+              </Stack>
+            )}
           </Paper>
 
           <Paper

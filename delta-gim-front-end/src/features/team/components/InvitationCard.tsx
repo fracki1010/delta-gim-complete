@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { BrandLogo } from '../../../components/ui/BrandLogo';
 import { roleLabel } from '../../auth/roles';
 import { brandTokens } from '../../../theme/tokens';
 import { formatExpiryDate, inviteeName } from '../invitation-message';
@@ -126,29 +127,7 @@ export function InvitationCard({ invitation, cardRef }: InvitationCardProps) {
           justifyContent: 'space-between',
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-          <Box
-            aria-hidden
-            sx={{
-              width: '18px',
-              height: '64px',
-              borderRadius: '9px',
-              bgcolor: color.primaryContainer,
-            }}
-          />
-          <Typography
-            component="p"
-            sx={{
-              fontFamily: font.headline,
-              fontSize: '48px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              color: color.onSurface,
-            }}
-          >
-            DELTA GIM
-          </Typography>
-        </Box>
+        <BrandLogo height={140} radius={18} />
         <Box
           sx={{
             border: `1px solid ${color.primaryContainer}`,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
@@ -9,7 +10,10 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useAuth } from '../../features/auth/hooks';
 
-/** Account affordance for authenticated layouts: identity plus logout. */
+/**
+ * Account affordance for authenticated layouts: identity, the Perfil shortcut
+ * and logout. The avatar is the only route into Perfil from the member shell.
+ */
 export function UserMenu() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -22,6 +26,11 @@ export function UserMenu() {
   const initials = user.displayName.trim().charAt(0).toUpperCase() || '?';
 
   const handleClose = () => setAnchorEl(null);
+
+  const handleProfile = () => {
+    handleClose();
+    navigate('/member/perfil');
+  };
 
   const handleLogout = async () => {
     handleClose();
@@ -60,6 +69,13 @@ export function UserMenu() {
             {user.email}
           </Typography>
         </Box>
+        <MenuItem onClick={handleProfile}>
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ marginRight: 8 }}>
+            person
+          </span>
+          Perfil
+        </MenuItem>
+        <Divider />
         <MenuItem onClick={() => void handleLogout()}>
           <span className="material-symbols-outlined" aria-hidden="true" style={{ marginRight: 8 }}>
             logout

@@ -49,4 +49,36 @@ describe('UserMenu', () => {
     expect(logout).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('login-screen')).toBeInTheDocument();
   });
+
+  it('navigates to Perfil from the account menu', async () => {
+    const router = createMemoryRouter(
+      [
+        { path: '/staff', element: <UserMenu /> },
+        { path: '/member/perfil', element: <div>profile-screen</div> },
+      ],
+      { initialEntries: ['/staff'] },
+    );
+    const events = userEvent.setup();
+
+    render(
+      <AuthContext.Provider
+        value={{
+          user,
+          roles: user.roles,
+          isAuthenticated: true,
+          isLoading: false,
+          login: async () => user,
+          logout: vi.fn().mockResolvedValue(undefined),
+        }}
+      >
+        <RouterProvider router={router} />
+      </AuthContext.Provider>,
+    );
+
+    await events.click(screen.getByRole('button', { name: 'Menú de cuenta' }));
+    await events.click(await screen.findByRole('menuitem', { name: 'Perfil' }));
+
+    expect(await screen.findByText('profile-screen')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/member/perfil');
+  });
 });

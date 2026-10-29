@@ -11,6 +11,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { addDaysToKey, startOfWeek } from '../../booking/lib/dates';
 import { useAgenda } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
@@ -139,7 +140,7 @@ export function CoachPage() {
         px: { xs: 2, md: 4 },
         py: 2,
         mx: 'auto',
-        maxWidth: 720,
+        maxWidth: memberContentMaxWidth,
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
@@ -166,11 +167,21 @@ export function CoachPage() {
           No pudimos cargar tus coaches.
         </Alert>
       ) : showSkeletons ? (
-        <Stack spacing={1.5}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: '1fr',
+              md: 'repeat(2, minmax(0, 1fr))',
+              lg: 'repeat(3, minmax(0, 1fr))',
+            },
+            gap: 1.5,
+          }}
+        >
           {[0, 1].map((index) => (
             <CoachCardSkeleton key={index} />
           ))}
-        </Stack>
+        </Box>
       ) : isEmpty ? (
         <Paper
           data-testid="coach-empty"
@@ -193,7 +204,19 @@ export function CoachPage() {
           </Typography>
         </Paper>
       ) : (
-        <Stack spacing={1.5} component="section" aria-label="Tus coaches">
+        <Box
+          component="section"
+          aria-label="Tus coaches"
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: '1fr',
+              md: 'repeat(2, minmax(0, 1fr))',
+              lg: 'repeat(3, minmax(0, 1fr))',
+            },
+            gap: 1.5,
+          }}
+        >
           {coaches.map((coach) => (
             <Card
               key={coach.id}
@@ -235,7 +258,7 @@ export function CoachPage() {
               </CardContent>
             </Card>
           ))}
-        </Stack>
+        </Box>
       )}
     </Box>
   );

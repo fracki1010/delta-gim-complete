@@ -13,6 +13,7 @@ import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, describeMutationError } from '../../../components/ui/Toast';
+import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import type { ToastMessage } from '../../../components/ui/Toast';
 import { useActivities } from '../../activities/hooks';
 import type { Activity } from '../../activities/types';
@@ -199,7 +200,7 @@ export function MisClasesPage() {
         px: { xs: 2, md: 4 },
         py: 2,
         mx: 'auto',
-        maxWidth: 720,
+        maxWidth: memberContentMaxWidth,
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
@@ -226,11 +227,17 @@ export function MisClasesPage() {
           No pudimos cargar tus clases.
         </Alert>
       ) : showSkeletons ? (
-        <Stack spacing={1.5}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+            gap: 1.5,
+          }}
+        >
           {[0, 1, 2].map((index) => (
             <ClassCardSkeleton key={index} />
           ))}
-        </Stack>
+        </Box>
       ) : isEmpty ? (
         <Paper
           data-testid="my-classes-empty"
@@ -258,49 +265,73 @@ export function MisClasesPage() {
       ) : (
         <>
           {bookings.length > 0 ? (
-            <Stack spacing={1.5} component="section" aria-label="Reservas">
+            <Box
+              component="section"
+              aria-label="Reservas"
+              sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}
+            >
               <Typography variant="h6" component="h2">
                 Reservas
               </Typography>
-              {bookings.map((booking) => {
-                const session = sessionsById.get(booking.sessionId);
-                return (
-                  <ClassRow
-                    key={booking.id}
-                    session={session}
-                    activity={session ? activitiesById.get(session.activityId) : undefined}
-                    statusLabel="Reservada"
-                    actionLabel="Cancelar reserva"
-                    pendingLabel="Cancelando…"
-                    pending={cancellingId === booking.id}
-                    onAction={() => handleCancel(booking)}
-                  />
-                );
-              })}
-            </Stack>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+                  gap: 1.5,
+                }}
+              >
+                {bookings.map((booking) => {
+                  const session = sessionsById.get(booking.sessionId);
+                  return (
+                    <ClassRow
+                      key={booking.id}
+                      session={session}
+                      activity={session ? activitiesById.get(session.activityId) : undefined}
+                      statusLabel="Reservada"
+                      actionLabel="Cancelar reserva"
+                      pendingLabel="Cancelando…"
+                      pending={cancellingId === booking.id}
+                      onAction={() => handleCancel(booking)}
+                    />
+                  );
+                })}
+              </Box>
+            </Box>
           ) : null}
 
           {waitlist.length > 0 ? (
-            <Stack spacing={1.5} component="section" aria-label="Lista de espera">
+            <Box
+              component="section"
+              aria-label="Lista de espera"
+              sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}
+            >
               <Typography variant="h6" component="h2">
                 Lista de espera
               </Typography>
-              {waitlist.map((entry) => {
-                const session = sessionsById.get(entry.sessionId);
-                return (
-                  <ClassRow
-                    key={entry.id}
-                    session={session}
-                    activity={session ? activitiesById.get(session.activityId) : undefined}
-                    statusLabel="En espera"
-                    actionLabel="Salir de la lista de espera"
-                    pendingLabel="Saliendo…"
-                    pending={leavingId === entry.id}
-                    onAction={() => handleLeave(entry)}
-                  />
-                );
-              })}
-            </Stack>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+                  gap: 1.5,
+                }}
+              >
+                {waitlist.map((entry) => {
+                  const session = sessionsById.get(entry.sessionId);
+                  return (
+                    <ClassRow
+                      key={entry.id}
+                      session={session}
+                      activity={session ? activitiesById.get(session.activityId) : undefined}
+                      statusLabel="En espera"
+                      actionLabel="Salir de la lista de espera"
+                      pendingLabel="Saliendo…"
+                      pending={leavingId === entry.id}
+                      onAction={() => handleLeave(entry)}
+                    />
+                  );
+                })}
+              </Box>
+            </Box>
           ) : null}
         </>
       )}

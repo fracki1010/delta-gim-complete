@@ -3,10 +3,10 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
-import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { Toast, describeMutationError } from '../../../components/ui/Toast';
 import type { ToastMessage } from '../../../components/ui/Toast';
 import { useAuth } from '../../auth/hooks';
@@ -166,7 +166,7 @@ export function BookingPage() {
         px: { xs: 2, md: 4 },
         py: 2,
         mx: 'auto',
-        maxWidth: 720,
+        maxWidth: memberContentMaxWidth,
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
@@ -200,11 +200,17 @@ export function BookingPage() {
           No pudimos cargar la agenda.
         </Alert>
       ) : showSkeletons ? (
-        <Stack spacing={1.5}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+            gap: 1.5,
+          }}
+        >
           {[0, 1, 2].map((index) => (
             <ClassCardSkeleton key={index} />
           ))}
-        </Stack>
+        </Box>
       ) : filtered.length === 0 ? (
         <Paper
           elevation={0}
@@ -226,7 +232,14 @@ export function BookingPage() {
           </Typography>
         </Paper>
       ) : (
-        <Stack spacing={1.5} data-testid="agenda-list">
+        <Box
+          data-testid="agenda-list"
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+            gap: 1.5,
+          }}
+        >
           {filtered.map((session) => (
             <ClassCard
               key={session.id}
@@ -239,7 +252,7 @@ export function BookingPage() {
               onJoinWaitlist={handleJoinWaitlist}
             />
           ))}
-        </Stack>
+        </Box>
       )}
 
       <WhatsAppBanner />

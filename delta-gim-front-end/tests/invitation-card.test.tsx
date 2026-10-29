@@ -168,7 +168,7 @@ describe('personalized invitation card', () => {
     });
   });
 
-  it('opens the card dialog after inviting and shows name, role and email', async () => {
+  it('opens the card dialog after inviting and shows name, role and the link', async () => {
     stubTeam();
     const user = userEvent.setup();
     renderTeam();
@@ -177,21 +177,23 @@ describe('personalized invitation card', () => {
 
     expect(within(cardDialog).getByText('Ana Gómez')).toBeInTheDocument();
     expect(within(cardDialog).getByText('Coach')).toBeInTheDocument();
-    expect(within(cardDialog).getByText('newcoach@example.com')).toBeInTheDocument();
+    expect(within(cardDialog).getByText('Acceso')).toBeInTheDocument();
+    expect(within(cardDialog).queryByText('newcoach@example.com')).toBeNull();
     expect(
       within(cardDialog).getByRole('button', { name: 'Compartir por WhatsApp' }),
     ).toBeVisible();
     expect(within(cardDialog).getByRole('button', { name: 'Descargar imagen' })).toBeVisible();
   });
 
-  it('falls back to the email local part when no name is given', async () => {
+  it('falls back to a neutral name when no name is given', async () => {
     stubTeam();
     const user = userEvent.setup();
     renderTeam();
 
     const cardDialog = await invite(user, 'sin-nombre@example.com');
 
-    expect(within(cardDialog).getByText('sin-nombre')).toBeInTheDocument();
+    expect(within(cardDialog).getByText('vos')).toBeInTheDocument();
+    expect(within(cardDialog).queryByText('sin-nombre')).toBeNull();
   });
 
   it('shares the generated PNG through the native share sheet when available', async () => {
@@ -210,7 +212,8 @@ describe('personalized invitation card', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const payload = share.mock.calls[0]?.[0] as ShareData;
     expect(payload.text).toContain('DELTA GIM');
-    expect(payload.text).toContain('newcoach@example.com');
+    expect(payload.text).toContain('Iniciá sesión con Google');
+    expect(payload.text).not.toContain('newcoach@example.com');
     expect(payload.files).toHaveLength(1);
     expect(payload.files?.[0]?.type).toBe('image/png');
     expect(toPngMock).toHaveBeenCalledWith(
@@ -281,7 +284,7 @@ describe('personalized invitation card', () => {
 
     const cardDialog = await screen.findByRole('dialog', { name: 'Tarjeta de invitación' }, WAIT);
     expect(within(cardDialog).getByText('Ana Coach')).toBeInTheDocument();
-    expect(within(cardDialog).getByText('ana@example.com')).toBeInTheDocument();
+    expect(within(cardDialog).queryByText('ana@example.com')).toBeNull();
     expect(within(cardDialog).getByText('Coach')).toBeInTheDocument();
   });
 });

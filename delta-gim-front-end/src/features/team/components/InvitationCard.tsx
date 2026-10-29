@@ -229,9 +229,14 @@ export function InvitationCard({ invitation, cardRef }: InvitationCardProps) {
             background: `linear-gradient(90deg, ${color.primaryContainer}, rgba(255, 107, 0, 0))`,
           }}
         />
-        <Box sx={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '32px' }}>
-          <CardField label="Ingresá con Google" value={invitation.email} />
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           <CardField label="Acceso" value={origin} />
+          <Typography
+            component="p"
+            sx={{ fontFamily: font.body, fontSize: '26px', color: color.onSurfaceVariant }}
+          >
+            Entrá con el link e iniciá sesión con tu cuenta de Google.
+          </Typography>
         </Box>
         <Typography
           component="p"

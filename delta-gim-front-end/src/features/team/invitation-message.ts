@@ -8,15 +8,12 @@ const EXPIRY_FORMATTER = new Intl.DateTimeFormat('es-AR', {
 });
 
 /**
- * Invitee display name for the card and message. Falls back to the local part
- * of the email when the admin did not provide a name.
+ * Invitee display name for the card. Falls back to a neutral word when the
+ * admin did not provide a name, so the invite never leaks the email address.
  */
-export function inviteeName(invitation: Pick<Invitation, 'name' | 'email'>): string {
+export function inviteeName(invitation: Pick<Invitation, 'name'>): string {
   const explicit = invitation.name?.trim();
-  if (explicit) return explicit;
-
-  const [local] = invitation.email.split('@');
-  return local && local.length > 0 ? local : invitation.email;
+  return explicit && explicit.length > 0 ? explicit : 'vos';
 }
 
 /** Spanish long date used on the card; falls back to the raw value if invalid. */
@@ -25,13 +22,18 @@ export function formatExpiryDate(expiresAt: string): string {
   return Number.isNaN(date.getTime()) ? expiresAt : EXPIRY_FORMATTER.format(date);
 }
 
-/** Personalized WhatsApp greeting sent alongside the invitation card. */
+/**
+ * Personalized WhatsApp greeting sent alongside the invitation card. It never
+ * includes the invited email: the invitee just has to open the link and sign in
+ * with Google.
+ */
 export function buildWhatsAppMessage(invitation: Invitation, origin: string): string {
-  const name = inviteeName(invitation);
+  const name = invitation.name?.trim();
+  const greeting = name ? `¡Hola ${name}!` : '¡Hola!';
   return [
-    `¡Hola ${name}! Te esperamos en DELTA GIM.`,
+    `${greeting} Te esperamos en DELTA GIM.`,
     `Te invitamos a sumarte como ${roleLabel(invitation.role)}.`,
-    `Ingresá con tu cuenta de Google usando este correo: ${invitation.email}`,
+    'Iniciá sesión con Google desde este link:',
     origin,
     '',
     `La invitación vence el ${formatExpiryDate(invitation.expiresAt)}.`,

@@ -3,11 +3,9 @@ import { toPng } from 'html-to-image';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
+import Stack from '@mui/material/Stack';
 import { useTheme } from '@mui/material/styles';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { INVITATION_CARD_SIZE, InvitationCard } from './InvitationCard';
 import {
   buildWhatsAppMessage,
@@ -163,55 +161,59 @@ export function InvitationCardDialog({ invitation, onClose }: InvitationCardDial
   };
 
   return (
-    <Dialog open onClose={() => (busy ? undefined : onClose())} fullWidth maxWidth="xs">
-      <DialogTitle>Tarjeta de invitación</DialogTitle>
-      <DialogContent>
-        {error ? (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        ) : null}
+    <BottomSheet
+      open
+      title="Tarjeta de invitación"
+      onClose={onClose}
+      closeDisabled={busy !== null}
+      footer={
+        <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1 }}>
+          <Button onClick={onClose} disabled={busy !== null}>
+            Cerrar
+          </Button>
+          <Button onClick={() => void handleDownload()} disabled={busy !== null}>
+            Descargar imagen
+          </Button>
+          <Button variant="contained" onClick={() => void handleShare()} disabled={busy !== null}>
+            Compartir por WhatsApp
+          </Button>
+        </Stack>
+      }
+    >
+      {error ? (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      ) : null}
+      <Box
+        sx={{
+          mx: 'auto',
+          width: PREVIEW_SMALL,
+          height: PREVIEW_SMALL,
+          overflow: 'hidden',
+          borderRadius: 3,
+          border: 1,
+          borderColor: 'divider',
+          [theme.breakpoints.up('sm')]: {
+            width: PREVIEW_LARGE,
+            height: PREVIEW_LARGE,
+          },
+        }}
+      >
         <Box
           sx={{
-            mx: 'auto',
-            width: PREVIEW_SMALL,
-            height: PREVIEW_SMALL,
-            overflow: 'hidden',
-            borderRadius: 3,
-            border: 1,
-            borderColor: 'divider',
+            width: INVITATION_CARD_SIZE,
+            height: INVITATION_CARD_SIZE,
+            transform: `scale(${SCALE_SMALL})`,
+            transformOrigin: 'top left',
             [theme.breakpoints.up('sm')]: {
-              width: PREVIEW_LARGE,
-              height: PREVIEW_LARGE,
+              transform: `scale(${SCALE_LARGE})`,
             },
           }}
         >
-          <Box
-            sx={{
-              width: INVITATION_CARD_SIZE,
-              height: INVITATION_CARD_SIZE,
-              transform: `scale(${SCALE_SMALL})`,
-              transformOrigin: 'top left',
-              [theme.breakpoints.up('sm')]: {
-                transform: `scale(${SCALE_LARGE})`,
-              },
-            }}
-          >
-            <InvitationCard invitation={invitation} cardRef={cardRef} />
-          </Box>
+          <InvitationCard invitation={invitation} cardRef={cardRef} />
         </Box>
-      </DialogContent>
-      <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
-        <Button onClick={onClose} disabled={busy !== null}>
-          Cerrar
-        </Button>
-        <Button onClick={() => void handleDownload()} disabled={busy !== null}>
-          Descargar imagen
-        </Button>
-        <Button variant="contained" onClick={() => void handleShare()} disabled={busy !== null}>
-          Compartir por WhatsApp
-        </Button>
-      </DialogActions>
-    </Dialog>
+      </Box>
+    </BottomSheet>
   );
 }

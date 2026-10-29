@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { useMyPasses, useMyPassHistory } from '../hooks';
 import { formatCredits, formatPassInstant } from '../lib/format';
 import { CreditHistory } from './CreditHistory';
@@ -42,63 +40,66 @@ export function PassesDialog({ open, onClose }: PassesDialogProps) {
   const summary = query.data?.summary;
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Mis pases</DialogTitle>
-      <DialogContent>
-        <Tabs
-          value={tab}
-          onChange={(_event, value: PassesTab) => setTab(value)}
-          aria-label="Secciones de mis pases"
-          sx={{ mb: 2 }}
-        >
-          <Tab value="passes" label="Pases" />
-          <Tab value="history" label="Movimientos" />
-        </Tabs>
+    <BottomSheet
+      open={open}
+      title="Mis pases"
+      onClose={onClose}
+      footer={
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <Button onClick={onClose}>Cerrar</Button>
+        </Box>
+      }
+    >
+      <Tabs
+        value={tab}
+        onChange={(_event, value: PassesTab) => setTab(value)}
+        aria-label="Secciones de mis pases"
+        sx={{ mb: 2 }}
+      >
+        <Tab value="passes" label="Pases" />
+        <Tab value="history" label="Movimientos" />
+      </Tabs>
 
-        {tab === 'passes' ? (
-          query.isPending ? (
-            <LoadingState label="Cargando…" />
-          ) : query.isError ? (
-            <Alert severity="error">No pudimos cargar tus pases. Inténtalo de nuevo.</Alert>
-          ) : (
-            <>
-              <Stack direction="row" spacing={1} sx={{ mb: 1.5, flexWrap: 'wrap' }}>
-                <Chip
-                  size="small"
-                  color="primary"
-                  label={`${formatCredits(summary?.availableCredits ?? 0)} disponibles`}
-                />
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={`${summary?.activePasses ?? 0} pases activos`}
-                />
-              </Stack>
-              {summary?.nextExpiresAt ? (
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                  Tu próximo pase vence el {formatPassInstant(summary.nextExpiresAt)}.
-                </Typography>
-              ) : null}
-              <PassList
-                passes={query.data?.passes ?? []}
-                emptyMessage="Aún no tienes pases. Pídelos en recepción."
-              />
-            </>
-          )
-        ) : historyQuery.isPending ? (
-          <LoadingState label="Cargando movimientos…" />
-        ) : historyQuery.isError ? (
-          <Alert severity="error">No pudimos cargar tus movimientos. Inténtalo de nuevo.</Alert>
+      {tab === 'passes' ? (
+        query.isPending ? (
+          <LoadingState label="Cargando…" />
+        ) : query.isError ? (
+          <Alert severity="error">No pudimos cargar tus pases. Inténtalo de nuevo.</Alert>
         ) : (
-          <CreditHistory
-            movements={historyQuery.data ?? []}
-            emptyMessage="Aún no tienes movimientos. Tus créditos otorgados y usados aparecerán aquí."
-          />
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cerrar</Button>
-      </DialogActions>
-    </Dialog>
+          <>
+            <Stack direction="row" spacing={1} sx={{ mb: 1.5, flexWrap: 'wrap' }}>
+              <Chip
+                size="small"
+                color="primary"
+                label={`${formatCredits(summary?.availableCredits ?? 0)} disponibles`}
+              />
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`${summary?.activePasses ?? 0} pases activos`}
+              />
+            </Stack>
+            {summary?.nextExpiresAt ? (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Tu próximo pase vence el {formatPassInstant(summary.nextExpiresAt)}.
+              </Typography>
+            ) : null}
+            <PassList
+              passes={query.data?.passes ?? []}
+              emptyMessage="Aún no tienes pases. Pídelos en recepción."
+            />
+          </>
+        )
+      ) : historyQuery.isPending ? (
+        <LoadingState label="Cargando movimientos…" />
+      ) : historyQuery.isError ? (
+        <Alert severity="error">No pudimos cargar tus movimientos. Inténtalo de nuevo.</Alert>
+      ) : (
+        <CreditHistory
+          movements={historyQuery.data ?? []}
+          emptyMessage="Aún no tienes movimientos. Tus créditos otorgados y usados aparecerán aquí."
+        />
+      )}
+    </BottomSheet>
   );
 }

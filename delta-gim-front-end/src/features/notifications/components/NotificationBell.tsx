@@ -4,10 +4,6 @@ import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
@@ -15,6 +11,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { useMarkAllNotificationsRead, useMyNotifications } from '../hooks';
 import type { NotificationType } from '../types';
@@ -89,77 +86,78 @@ export function NotificationBell() {
         </IconButton>
       </Tooltip>
 
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Notificaciones</DialogTitle>
-        <DialogContent>
-          {query.isPending ? (
-            <Stack role="status" spacing={1.5} sx={{ py: 4, alignItems: 'center' }}>
-              <CircularProgress size={28} />
-              <Typography variant="body2" color="text.secondary">
-                Cargando notificaciones…
-              </Typography>
-            </Stack>
-          ) : query.isError ? (
-            <Alert severity="error">
-              No pudimos cargar tus notificaciones. Inténtalo de nuevo.
-            </Alert>
-          ) : notifications.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <List disablePadding>
-              {notifications.map((notification) => (
-                <ListItem key={notification.id} alignItems="flex-start" sx={{ gap: 1, px: 0 }}>
-                  <Box sx={{ mt: 0.5, color: 'text.secondary' }}>
-                    <MaterialSymbol name={TYPE_ICONS[notification.type]} size={20} />
-                  </Box>
-                  <ListItemText
-                    primary={
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        <Typography variant="subtitle2" component="span">
-                          {notification.title}
-                        </Typography>
-                        {notification.readAt === null ? (
-                          <Box
-                            component="span"
-                            data-testid="notification-unread-dot"
-                            aria-hidden="true"
-                            sx={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: '50%',
-                              bgcolor: 'primary.main',
-                              flexShrink: 0,
-                            }}
-                          />
-                        ) : null}
-                      </Stack>
-                    }
-                    secondary={
-                      <>
-                        <Typography variant="body2" color="text.secondary" component="p">
-                          {notification.body}
-                        </Typography>
-                        <Typography variant="caption" color="text.disabled" component="p">
-                          {formatRelativeDate(notification.createdAt)}
-                        </Typography>
-                      </>
-                    }
-                  />
-                </ListItem>
-              ))}
-            </List>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
-          <Button
-            onClick={() => markAll.mutate()}
-            disabled={unreadCount === 0 || markAll.isPending}
-          >
-            Marcar todo como leído
-          </Button>
-          <Button onClick={() => setOpen(false)}>Cerrar</Button>
-        </DialogActions>
-      </Dialog>
+      <BottomSheet
+        open={open}
+        title="Notificaciones"
+        onClose={() => setOpen(false)}
+        footer={
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+            <Button
+              onClick={() => markAll.mutate()}
+              disabled={unreadCount === 0 || markAll.isPending}
+            >
+              Marcar todo como leído
+            </Button>
+            <Button onClick={() => setOpen(false)}>Cerrar</Button>
+          </Box>
+        }
+      >
+        {query.isPending ? (
+          <Stack role="status" spacing={1.5} sx={{ py: 4, alignItems: 'center' }}>
+            <CircularProgress size={28} />
+            <Typography variant="body2" color="text.secondary">
+              Cargando notificaciones…
+            </Typography>
+          </Stack>
+        ) : query.isError ? (
+          <Alert severity="error">No pudimos cargar tus notificaciones. Inténtalo de nuevo.</Alert>
+        ) : notifications.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <List disablePadding>
+            {notifications.map((notification) => (
+              <ListItem key={notification.id} alignItems="flex-start" sx={{ gap: 1, px: 0 }}>
+                <Box sx={{ mt: 0.5, color: 'text.secondary' }}>
+                  <MaterialSymbol name={TYPE_ICONS[notification.type]} size={20} />
+                </Box>
+                <ListItemText
+                  primary={
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <Typography variant="subtitle2" component="span">
+                        {notification.title}
+                      </Typography>
+                      {notification.readAt === null ? (
+                        <Box
+                          component="span"
+                          data-testid="notification-unread-dot"
+                          aria-hidden="true"
+                          sx={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            bgcolor: 'primary.main',
+                            flexShrink: 0,
+                          }}
+                        />
+                      ) : null}
+                    </Stack>
+                  }
+                  secondary={
+                    <>
+                      <Typography variant="body2" color="text.secondary" component="p">
+                        {notification.body}
+                      </Typography>
+                      <Typography variant="caption" color="text.disabled" component="p">
+                        {formatRelativeDate(notification.createdAt)}
+                      </Typography>
+                    </>
+                  }
+                />
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </BottomSheet>
     </>
   );
 }

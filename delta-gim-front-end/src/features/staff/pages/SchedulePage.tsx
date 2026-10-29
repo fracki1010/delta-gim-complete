@@ -5,10 +5,6 @@ import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
@@ -20,6 +16,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { alpha, keyframes, useTheme } from '@mui/material/styles';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
@@ -1005,33 +1002,29 @@ export function SchedulePage() {
         </Card>
       ) : null}
 
-      <Dialog
+      <BottomSheet
         open={rosterSession !== null}
+        title={`Inscriptos — ${rosterSession ? (activities.get(rosterSession.activityId)?.name ?? 'Sesión') : ''}`}
         onClose={() => setRosterSession(null)}
-        fullWidth
-        maxWidth="sm"
+        footer={
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button onClick={() => setRosterSession(null)}>Cerrar</Button>
+          </Box>
+        }
       >
         {rosterSession ? (
           <>
-            <DialogTitle>
-              Inscriptos — {activities.get(rosterSession.activityId)?.name ?? 'Sesión'}
-            </DialogTitle>
-            <DialogContent>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                {formatSessionTime(rosterSession.startAt, rosterSession.timezone)}
-              </Typography>
-              <SessionRoster
-                sessionId={rosterSession.id}
-                onFeedback={setToast}
-                availableSpots={rosterSession.availableSpots}
-              />
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setRosterSession(null)}>Cerrar</Button>
-            </DialogActions>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {formatSessionTime(rosterSession.startAt, rosterSession.timezone)}
+            </Typography>
+            <SessionRoster
+              sessionId={rosterSession.id}
+              onFeedback={setToast}
+              availableSpots={rosterSession.availableSpots}
+            />
           </>
         ) : null}
-      </Dialog>
+      </BottomSheet>
 
       <FormDialog
         open={formOpen}

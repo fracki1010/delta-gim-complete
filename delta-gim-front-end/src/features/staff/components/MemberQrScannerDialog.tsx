@@ -4,14 +4,11 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { IScannerControls } from '@zxing/browser';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import type { ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
@@ -155,117 +152,120 @@ export default function MemberQrScannerDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Escanear QR</DialogTitle>
-      <DialogContent>
-        {resolved ? (
-          <Stack spacing={2} sx={{ py: 1 }}>
-            <Alert severity="success">Socio identificado.</Alert>
-            <MemberCard user={resolved} featured onFeedback={feedback} />
-          </Stack>
-        ) : (
-          <Stack spacing={2}>
+    <BottomSheet
+      open={open}
+      title="Escanear QR"
+      onClose={onClose}
+      footer={
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+          {resolved ? <Button onClick={handleScanAnother}>Escanear otro</Button> : <span />}
+          <Button onClick={onClose}>Cerrar</Button>
+        </Box>
+      }
+    >
+      {resolved ? (
+        <Stack spacing={2} sx={{ py: 1 }}>
+          <Alert severity="success">Socio identificado.</Alert>
+          <MemberCard user={resolved} featured onFeedback={feedback} />
+        </Stack>
+      ) : (
+        <Stack spacing={2}>
+          <Box
+            sx={{
+              position: 'relative',
+              borderRadius: 3,
+              overflow: 'hidden',
+              bgcolor: '#000',
+              aspectRatio: '4 / 3',
+              display: 'grid',
+              placeItems: 'center',
+            }}
+          >
             <Box
-              sx={{
-                position: 'relative',
-                borderRadius: 3,
-                overflow: 'hidden',
-                bgcolor: '#000',
-                aspectRatio: '4 / 3',
-                display: 'grid',
-                placeItems: 'center',
-              }}
-            >
-              <Box
-                component="video"
-                ref={setVideoEl}
-                autoPlay
-                muted
-                playsInline
-                aria-label="Vista de la cámara"
-                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-              {cameraState === 'starting' ? (
-                <Stack
-                  role="status"
-                  spacing={1}
-                  sx={{
-                    position: 'absolute',
-                    alignItems: 'center',
-                    color: '#fff',
-                    textAlign: 'center',
-                    px: 2,
-                  }}
-                >
-                  <CircularProgress size={26} sx={{ color: '#fff' }} />
-                  <Typography variant="body2">Encendiendo cámara…</Typography>
-                </Stack>
-              ) : null}
-            </Box>
-
-            {cameraState === 'error' ? (
-              <Alert
-                severity="warning"
-                action={
-                  <Button
-                    color="inherit"
-                    size="small"
-                    onClick={() => setCameraAttempt((attempt) => attempt + 1)}
-                  >
-                    Reintentar
-                  </Button>
-                }
+              component="video"
+              ref={setVideoEl}
+              autoPlay
+              muted
+              playsInline
+              aria-label="Vista de la cámara"
+              sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+            {cameraState === 'starting' ? (
+              <Stack
+                role="status"
+                spacing={1}
+                sx={{
+                  position: 'absolute',
+                  alignItems: 'center',
+                  color: '#fff',
+                  textAlign: 'center',
+                  px: 2,
+                }}
               >
-                {CAMERA_ERROR}
-              </Alert>
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                Apunta la cámara al QR del socio.
-              </Typography>
-            )}
-
-            <Box component="form" onSubmit={handleManualSubmit}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                <TextField
-                  label="Código del socio"
-                  placeholder="Pega el código manual"
-                  size="small"
-                  fullWidth
-                  value={manualToken}
-                  onChange={(event) => setManualToken(event.target.value)}
-                  error={error !== null}
-                  slotProps={{
-                    input: {
-                      startAdornment: (
-                        <Box sx={{ display: 'flex', mr: 1, color: 'text.secondary' }}>
-                          <MaterialSymbol name="keyboard" size={18} />
-                        </Box>
-                      ),
-                    },
-                  }}
-                />
-                <Button
-                  type="submit"
-                  variant="contained"
-                  disabled={manualToken.trim().length === 0 || lookup.isPending}
-                  sx={{ minHeight: 40, flexShrink: 0 }}
-                >
-                  {lookup.isPending ? 'Buscando…' : 'Buscar'}
-                </Button>
+                <CircularProgress size={26} sx={{ color: '#fff' }} />
+                <Typography variant="body2">Encendiendo cámara…</Typography>
               </Stack>
-              {error ? (
-                <Alert severity="error" role="alert" sx={{ mt: 1.5 }}>
-                  {error}
-                </Alert>
-              ) : null}
-            </Box>
-          </Stack>
-        )}
-      </DialogContent>
-      <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
-        {resolved ? <Button onClick={handleScanAnother}>Escanear otro</Button> : <span />}
-        <Button onClick={onClose}>Cerrar</Button>
-      </DialogActions>
-    </Dialog>
+            ) : null}
+          </Box>
+
+          {cameraState === 'error' ? (
+            <Alert
+              severity="warning"
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => setCameraAttempt((attempt) => attempt + 1)}
+                >
+                  Reintentar
+                </Button>
+              }
+            >
+              {CAMERA_ERROR}
+            </Alert>
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Apunta la cámara al QR del socio.
+            </Typography>
+          )}
+
+          <Box component="form" onSubmit={handleManualSubmit}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+              <TextField
+                label="Código del socio"
+                placeholder="Pega el código manual"
+                size="small"
+                fullWidth
+                value={manualToken}
+                onChange={(event) => setManualToken(event.target.value)}
+                error={error !== null}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <Box sx={{ display: 'flex', mr: 1, color: 'text.secondary' }}>
+                        <MaterialSymbol name="keyboard" size={18} />
+                      </Box>
+                    ),
+                  },
+                }}
+              />
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={manualToken.trim().length === 0 || lookup.isPending}
+                sx={{ minHeight: 40, flexShrink: 0 }}
+              >
+                {lookup.isPending ? 'Buscando…' : 'Buscar'}
+              </Button>
+            </Stack>
+            {error ? (
+              <Alert severity="error" role="alert" sx={{ mt: 1.5 }}>
+                {error}
+              </Alert>
+            ) : null}
+          </Box>
+        </Stack>
+      )}
+    </BottomSheet>
   );
 }

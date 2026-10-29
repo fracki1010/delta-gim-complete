@@ -52,6 +52,16 @@ function stubBookingData() {
       if (url.includes('/bookings/me')) return Promise.resolve(json({ bookings: [] }));
       if (url.includes('/waitlist/me')) return Promise.resolve(json({ waitlist: [] }));
       if (url.includes('/sessions')) return Promise.resolve(json({ sessions: [] }));
+      if (url.includes('/settings')) {
+        return Promise.resolve(
+          json({
+            settings: {
+              whatsappNumber: '+5491112345678',
+              supportHours: 'Lunes a viernes de 8 a 22 h',
+            },
+          }),
+        );
+      }
       return Promise.resolve(json({}));
     }),
   );
@@ -226,9 +236,9 @@ describe('lazy routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Ayuda' })).toBeInTheDocument();
     expect(screen.getByText('¿Cómo reservo una clase?')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /WhatsApp/ })).toHaveAttribute(
       'href',
-      'https://wa.me/',
+      expect.stringContaining('https://wa.me/5491112345678'),
     );
     expect(getMemberHeader()).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();

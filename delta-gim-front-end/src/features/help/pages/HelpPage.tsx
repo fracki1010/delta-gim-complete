@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Accordion from '@mui/material/Accordion';
 import AccordionDetails from '@mui/material/AccordionDetails';
 import AccordionSummary from '@mui/material/AccordionSummary';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
@@ -11,7 +12,8 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { Link } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { memberContentMaxWidth } from '../../../layouts/memberContent';
-import { WHATSAPP_SUPPORT_URL } from '../../booking/components/WhatsAppBanner';
+import { WHATSAPP_SUPPORT_MESSAGE, whatsAppLink } from '../../../lib/whatsapp';
+import { useSettings } from '../../settings/hooks';
 
 interface FaqItem {
   readonly question: string;
@@ -24,12 +26,6 @@ interface HelpSection {
   readonly summary: string;
   readonly items: readonly FaqItem[];
 }
-
-/**
- * Front-desk hours are a placeholder, exactly like the WhatsApp URL: replace
- * both with the gym's real contact details when they are available.
- */
-const SUPPORT_HOURS = 'Lunes a viernes de 8 a 22 h · Sábados de 9 a 13 h';
 
 /** First-run path: what a new member does in their first visit. */
 const FIRST_STEPS: readonly { readonly title: string; readonly description: string }[] = [
@@ -215,6 +211,9 @@ function FirstSteps() {
 function ContactCard() {
   const theme = useTheme();
   const { color } = theme.tokens;
+  const settings = useSettings();
+  const whatsappNumber = settings.data?.whatsappNumber?.trim() ?? '';
+  const supportHours = settings.data?.supportHours?.trim() || null;
 
   return (
     <Paper
@@ -253,22 +252,30 @@ function ContactCard() {
           <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>
             Horario de atención:{' '}
           </Box>
-          {SUPPORT_HOURS}
+          {settings.isLoading
+            ? 'Cargando…'
+            : (supportHours ?? 'Todavía no hay un horario configurado.')}
         </Typography>
       </Stack>
 
-      <Button
-        component="a"
-        href={WHATSAPP_SUPPORT_URL}
-        target="_blank"
-        rel="noreferrer"
-        variant="contained"
-        fullWidth
-        startIcon={<MaterialSymbol name="chat" size={18} />}
-        sx={{ mt: 2 }}
-      >
-        Escribinos por WhatsApp
-      </Button>
+      {settings.isLoading ? null : whatsappNumber ? (
+        <Button
+          component="a"
+          href={whatsAppLink(whatsappNumber, WHATSAPP_SUPPORT_MESSAGE)}
+          target="_blank"
+          rel="noreferrer"
+          variant="contained"
+          fullWidth
+          startIcon={<MaterialSymbol name="chat" size={18} />}
+          sx={{ mt: 2 }}
+        >
+          Escribinos por WhatsApp
+        </Button>
+      ) : (
+        <Alert severity="info" sx={{ mt: 2 }}>
+          Todavía no hay un WhatsApp configurado.
+        </Alert>
+      )}
     </Paper>
   );
 }

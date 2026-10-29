@@ -3,18 +3,28 @@ import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { WHATSAPP_SUPPORT_MESSAGE, whatsAppLink } from '../../../lib/whatsapp';
+import { useSettings } from '../../settings/hooks';
 
-/** Support entry point. Replace with the gym's business number when available. */
-export const WHATSAPP_SUPPORT_URL = 'https://wa.me/';
-
-/** Persistent WhatsApp support banner. */
+/**
+ * Persistent WhatsApp support banner.
+ *
+ * The number is tenant-configured, so an unset value hides the banner instead of
+ * opening an empty `wa.me` conversation.
+ */
 export function WhatsAppBanner() {
   const theme = useTheme();
+  const { data } = useSettings();
+  const number = data?.whatsappNumber?.trim();
+
+  if (!number) {
+    return null;
+  }
 
   return (
     <Paper
       component="a"
-      href={WHATSAPP_SUPPORT_URL}
+      href={whatsAppLink(number, WHATSAPP_SUPPORT_MESSAGE)}
       target="_blank"
       rel="noreferrer"
       elevation={0}

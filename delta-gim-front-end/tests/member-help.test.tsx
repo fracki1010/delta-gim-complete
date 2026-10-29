@@ -1,9 +1,26 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../src/features/auth/types';
 import { HelpPage } from '../src/features/help/pages/HelpPage';
 import { renderWithRouter } from './utils/renderWithProviders';
+
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+
+vi.mock('../src/lib/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/api-client')>();
+  return { ...actual, apiFetch };
+});
+
+const settings = {
+  whatsappNumber: '+5491112345678',
+  supportHours: 'Lunes a viernes de 8 a 22 h',
+};
+
+beforeEach(() => {
+  apiFetch.mockReset();
+  apiFetch.mockResolvedValue({ settings });
+});
 
 const member: AuthUser = {
   id: 'user-1',
@@ -69,11 +86,23 @@ describe('HelpPage', () => {
     );
   });
 
-  it('exposes the WhatsApp support action and the support hours', () => {
+  it('shows the configured WhatsApp number and support hours', async () => {
     renderWithRouter(<HelpPage />, { initialUser: member });
 
-    const support = screen.getByRole('link', { name: /WhatsApp/ });
-    expect(support).toHaveAttribute('href', 'https://wa.me/');
-    expect(screen.getByText(/Horario de atención/)).toBeInTheDocument();
+    const support = await screen.findByRole('link', { name: /WhatsApp/ });
+    expect(support).toHaveAttribute('href', expect.stringContaining('https://wa.me/5491112345678'));
+    expect(await screen.findByText(/Lunes a viernes de 8 a 22 h/)).toBeInTheDocument();
+  });
+
+  it('explains that WhatsApp is not configured yet instead of inventing a number', async () => {
+    apiFetch.mockResolvedValueOnce({
+      settings: { whatsappNumber: null, supportHours: null },
+    });
+
+    renderWithRouter(<HelpPage />, { initialUser: member });
+
+    expect(await screen.findByText('Todavía no hay un WhatsApp configurado.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /WhatsApp/ })).toBeNull();
+    expect(await screen.findByText(/Todavía no hay un horario configurado/)).toBeInTheDocument();
   });
 });

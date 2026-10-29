@@ -56,8 +56,13 @@ export function createAuthController(service: AuthService, config: CookieConfig)
 
   return {
     login: async (req, res) => {
-      const { credential } = req.body as GoogleLoginBody;
-      const session = await service.login(credential, req.get('user-agent') ?? undefined);
+      const { credential, registrationToken } = req.body as GoogleLoginBody;
+      const userAgent = req.get('user-agent') ?? undefined;
+      const session = await service.login({
+        credential,
+        ...(registrationToken ? { registrationToken } : {}),
+        ...(userAgent ? { userAgent } : {}),
+      });
 
       setSessionCookies(res, session);
       res.status(200).json({

@@ -9,12 +9,19 @@ import { AppError } from '../../errors/app-error.js';
 import { RefreshTokenModel } from '../../models/refresh-token.js';
 import { UserModel, type User } from '../../models/user.js';
 import { toAuthUser, type AuthUser } from './auth.schemas.js';
-import { provisionUser } from './provisioning.service.js';
+import { provisionUser, type RegistrationGrant } from './provisioning.service.js';
 
 export interface SessionResult {
   user: AuthUser;
   accessToken: string;
   refreshToken: string;
+}
+
+export interface LoginInput {
+  credential: string;
+  /** Optional signed role-registration token from a QR/link. */
+  registrationToken?: string;
+  userAgent?: string;
 }
 
 export interface AuthServiceDeps {
@@ -23,7 +30,7 @@ export interface AuthServiceDeps {
 }
 
 export interface AuthService {
-  login(credential: string, userAgent?: string): Promise<SessionResult>;
+  login(input: LoginInput): Promise<SessionResult>;
   refresh(rawRefreshToken: string | undefined, userAgent?: string): Promise<SessionResult>;
   logout(rawRefreshToken: string | undefined): Promise<void>;
 }
@@ -72,6 +79,16 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
     return { user: toAuthUser(user), accessToken, refreshToken };
   }
 
+  /**
+   * Verify a signed registration token and surface its grant. An invalid or
+   * expired token is a `400 REGISTRATION_TOKEN_INVALID` (raised by the token
+   * service) so the login never silently falls back to another grant.
+   */
+  async function resolveRegistrationGrant(rawToken: string): Promise<RegistrationGrant> {
+    const claims = await tokens.verifyRegistrationToken(rawToken);
+    return { tenantId: claims.tenantId, role: claims.role };
+  }
+
   async function assertActive(
     user: HydratedDocument<User> | null,
   ): Promise<HydratedDocument<User>> {
@@ -88,9 +105,16 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
   }
 
   return {
-    async login(credential, userAgent) {
+    async login({ credential, registrationToken, userAgent }) {
       const identity = await verifier.verify(credential);
-      const { user, status } = await provisionUser(identity);
+      const registrationGrant = registrationToken
+        ? await resolveRegistrationGrant(registrationToken)
+        : undefined;
+
+      const { user, status } = await provisionUser(
+        identity,
+        registrationGrant ? { registrationGrant } : {},
+      );
 
       if (status === 'pending') {
         throw new AppError(403, 'ACCOUNT_PENDING', 'La cuenta está pendiente de aprobación');

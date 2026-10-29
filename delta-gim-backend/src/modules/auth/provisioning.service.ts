@@ -20,6 +20,15 @@ export interface ProvisionResult {
   status: UserStatus;
 }
 
+/**
+ * Grant carried by a signed registration token. It wins over the allowlist,
+ * invitation, and self-registration resolution for new and pending accounts.
+ */
+export interface RegistrationGrant {
+  tenantId: string;
+  role: Role;
+}
+
 export interface ProvisionOptions {
   /**
    * Overrides `env.ALLOW_SELF_REGISTRATION` for a single call. Production code
@@ -27,6 +36,8 @@ export interface ProvisionOptions {
    * without reloading the config singleton.
    */
   readonly allowSelfRegistration?: boolean;
+  /** Signed registration-token grant; takes precedence when present. */
+  readonly registrationGrant?: RegistrationGrant;
 }
 
 function profileOf(
@@ -94,6 +105,15 @@ async function resolveGrant(email: string, allowSelfRegistration: boolean): Prom
   return { tenantId, role: 'member' };
 }
 
+/** Convert a verified registration-token grant into an internal grant. */
+function grantFromRegistration(value: RegistrationGrant): Grant {
+  if (!Types.ObjectId.isValid(value.tenantId)) {
+    throw new AppError(400, 'REGISTRATION_TOKEN_INVALID', 'Token de registro no válido');
+  }
+
+  return { tenantId: new Types.ObjectId(value.tenantId), role: value.role };
+}
+
 async function acceptInvitation(grant: Grant): Promise<void> {
   if (!grant.invitationId) return;
   await InvitationModel.updateOne(
@@ -119,6 +139,9 @@ export async function provisionUser(
   const profile = profileOf(identity);
   const now = new Date();
   const allowSelfRegistration = options.allowSelfRegistration ?? env.ALLOW_SELF_REGISTRATION;
+  const registrationGrant = options.registrationGrant
+    ? grantFromRegistration(options.registrationGrant)
+    : undefined;
 
   const existing = await UserModel.findOne({
     $or: [{ googleId: identity.googleId }, { email }],
@@ -138,7 +161,7 @@ export async function provisionUser(
       return { user: existing, status: 'active' };
     }
 
-    const grant = await resolveGrant(email, allowSelfRegistration);
+    const grant = registrationGrant ?? (await resolveGrant(email, allowSelfRegistration));
     if (!grant) {
       await existing.save();
       return { user: existing, status: 'pending' };
@@ -157,7 +180,7 @@ export async function provisionUser(
     return { user: existing, status: 'active' };
   }
 
-  const grant = await resolveGrant(email, allowSelfRegistration);
+  const grant = registrationGrant ?? (await resolveGrant(email, allowSelfRegistration));
 
   if (!grant) {
     const pending = await UserModel.create({ ...profile, status: 'pending', roles: [] });

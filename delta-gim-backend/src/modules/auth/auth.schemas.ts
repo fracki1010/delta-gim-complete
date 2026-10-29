@@ -5,9 +5,13 @@ import type { Role, UserStatus } from '../../auth/roles.js';
 import type { AccessTokenClaims } from '../../auth/tokens.js';
 import type { User } from '../../models/user.js';
 
-/** `POST /auth/google` body: the GIS credential (`id_token`). */
+/**
+ * `POST /auth/google` body: the GIS credential (`id_token`) plus an optional
+ * signed registration token that grants a role and tenant to a new identity.
+ */
 export const googleLoginBody = z.object({
   credential: z.string().min(1),
+  registrationToken: z.string().min(1).optional(),
 });
 
 export type GoogleLoginBody = z.infer<typeof googleLoginBody>;

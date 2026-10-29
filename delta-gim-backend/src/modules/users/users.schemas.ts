@@ -28,12 +28,14 @@ const roleFilter = z
 
 /**
  * Directory query. `limit` bounds every page: default 20, hard cap 50 so a
- * lookup or coach picker can never scan the whole tenant.
+ * lookup or coach picker can never scan the whole tenant. `page` is 1-based and
+ * pairs with `limit` to slice the tenant's filtered directory.
  */
 export const listUsersQuery = z.object({
   search: z.string().trim().min(1).optional(),
   roles: roleFilter,
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  page: z.coerce.number().int().min(1).default(1),
 });
 
 export type ListUsersQuery = z.infer<typeof listUsersQuery>;
@@ -119,6 +121,14 @@ export interface UserSummary extends MemberSummary {
   memberNumber: number | null;
   membership: MembershipState;
   medical: MedicalState;
+}
+
+/** One directory page: rows plus the slicing metadata the UI needs. */
+export interface UserPage {
+  users: UserSummary[];
+  page: number;
+  limit: number;
+  total: number;
 }
 
 export interface MemberLike {

@@ -218,6 +218,81 @@ describe('GET /api/users', () => {
   });
 });
 
+describe('GET /api/users pagination', () => {
+  async function seedMembers(count: number): Promise<void> {
+    await Promise.all(
+      Array.from({ length: count }, (_, index) =>
+        UserModel.create({
+          googleId: `google-member-${index}`,
+          email: `member${index}@tenant-a.test`,
+          emailVerified: true,
+          name: `Member ${String(index + 1).padStart(2, '0')}`,
+          tenantId: new Types.ObjectId(TENANT_A),
+          roles: ['member'],
+          status: 'active',
+        }),
+      ),
+    );
+  }
+
+  it('slices the filtered directory into pages and reports the total', async () => {
+    await seedMembers(8); // Alice plus eight seeded members in tenant A.
+
+    const first = await request(app)
+      .get('/api/users?roles=member&limit=5&page=1')
+      .set(readHeaders(receptionA));
+    const second = await request(app)
+      .get('/api/users?roles=member&limit=5&page=2')
+      .set(readHeaders(receptionA));
+
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ page: 1, limit: 5, total: 9 });
+    expect(first.body.users).toHaveLength(5);
+    expect(second.status).toBe(200);
+    expect(second.body).toMatchObject({ page: 2, limit: 5, total: 9 });
+    expect(second.body.users).toHaveLength(4);
+
+    const ids = [...first.body.users, ...second.body.users].map((user: { id: string }) => user.id);
+    expect(new Set(ids).size).toBe(9);
+  });
+
+  it('reports the filtered total for search and role queries', async () => {
+    await seedMembers(8);
+
+    const bySearch = await request(app)
+      .get('/api/users?search=Member&limit=5&page=2')
+      .set(readHeaders(receptionA));
+    const byRole = await request(app)
+      .get('/api/users?roles=coach&page=1')
+      .set(readHeaders(receptionA));
+
+    expect(bySearch.body).toMatchObject({ page: 2, limit: 5, total: 8 });
+    expect(bySearch.body.users).toHaveLength(3);
+    expect(byRole.body).toMatchObject({ page: 1, limit: 20, total: 1 });
+    expect(byRole.body.users.map((user: { id: string }) => user.id)).toEqual([BOB_A]);
+  });
+
+  it('returns an empty page past the end while keeping the total', async () => {
+    const response = await request(app)
+      .get('/api/users?roles=member&limit=5&page=10')
+      .set(readHeaders(receptionA));
+
+    expect(response.status).toBe(200);
+    expect(response.body.users).toEqual([]);
+    expect(response.body).toMatchObject({ page: 10, limit: 5, total: 1 });
+  });
+
+  it('rejects a non-positive page', async () => {
+    const zero = await request(app).get('/api/users?page=0').set(readHeaders(receptionA));
+    const negative = await request(app).get('/api/users?page=-2').set(readHeaders(receptionA));
+
+    for (const response of [zero, negative]) {
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+});
+
 describe('member profile in the directory', () => {
   it('exposes an active membership and a valid medical certificate', async () => {
     const response = await request(app)

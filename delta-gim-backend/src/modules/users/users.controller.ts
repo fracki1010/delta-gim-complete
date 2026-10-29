@@ -39,8 +39,9 @@ function actorOf(req: Parameters<RequestHandler>[0]): string {
 export function createUserController(service: UserService): UserController {
   return {
     list: async (req, res) => {
-      const users = await service.list(tenantOf(req), req.validated.query as ListUsersQuery);
-      res.status(200).json({ users });
+      const page = await service.list(tenantOf(req), req.validated.query as ListUsersQuery);
+      // Additive envelope: existing consumers that only read `users` keep working.
+      res.status(200).json(page);
     },
 
     update: async (req, res) => {

@@ -9,11 +9,12 @@ import {
   toUserSummary,
   type ListUsersQuery,
   type UpdateUserBody,
+  type UserPage,
   type UserSummary,
 } from './users.schemas.js';
 
 export interface UserService {
-  list(tenantId: string, query: ListUsersQuery): Promise<UserSummary[]>;
+  list(tenantId: string, query: ListUsersQuery): Promise<UserPage>;
   update(
     tenantId: string,
     actorId: string | null,
@@ -69,13 +70,22 @@ export function createUserService(): UserService {
         filter.$or = [{ name: pattern }, { email: pattern }];
       }
 
-      const users = await UserModel.find(filter)
-        .select(USER_SUMMARY_FIELDS)
-        .sort({ name: 1, _id: 1 })
-        .limit(query.limit)
-        .lean();
+      const [users, total] = await Promise.all([
+        UserModel.find(filter)
+          .select(USER_SUMMARY_FIELDS)
+          .sort({ name: 1, _id: 1 })
+          .skip((query.page - 1) * query.limit)
+          .limit(query.limit)
+          .lean(),
+        UserModel.countDocuments(filter),
+      ]);
 
-      return users.map((user) => toUserSummary(user));
+      return {
+        users: users.map((user) => toUserSummary(user)),
+        page: query.page,
+        limit: query.limit,
+        total,
+      };
     },
 
     async update(tenantId, actorId, userId, input) {

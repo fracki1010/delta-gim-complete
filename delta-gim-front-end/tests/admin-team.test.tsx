@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -146,32 +146,80 @@ function renderTeam() {
   );
 }
 
+async function openInvitationsTab(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
+  await user.click(screen.getByRole('tab', { name: /Invitaciones/ }));
+  return screen.findByRole('list', { name: 'Invitaciones' }, WAIT);
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('admin team and invitations', () => {
-  it('lists invitations and staff users without member accounts', async () => {
+  it('shows the access overview and lists staff without member accounts', async () => {
     stubTeam();
+    const user = userEvent.setup();
     renderTeam();
 
-    const invitations = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
-    expect(within(invitations).getByText('ana@example.com')).toBeInTheDocument();
-    expect(within(invitations).getByText('Coach')).toBeInTheDocument();
-    expect(within(invitations).getByText('Pendiente')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT),
+    ).toBeInTheDocument();
 
-    const staff = await screen.findByRole('table', { name: 'Directorio del personal' }, WAIT);
+    await waitFor(() =>
+      expect(within(screen.getByTestId('kpi-staff')).getByText('2')).toBeInTheDocument(),
+    );
+    expect(within(screen.getByTestId('kpi-invitations')).getByText('1')).toBeInTheDocument();
+    expect(within(screen.getByTestId('kpi-roles')).getByText('2')).toBeInTheDocument();
+
+    const staff = await screen.findByRole('list', { name: 'Equipo activo' }, WAIT);
     expect(within(staff).getByText('Admin User')).toBeInTheDocument();
     expect(within(staff).getByText('Coach Ana')).toBeInTheDocument();
+    expect(within(staff).getByText('Administrador')).toBeInTheDocument();
+    expect(within(staff).getByText('Coach')).toBeInTheDocument();
     expect(within(staff).queryByText('Ada Lovelace')).toBeNull();
+
+    const invitations = await openInvitationsTab(user);
+    expect(within(invitations).getByText('ana@example.com')).toBeInTheDocument();
+    expect(within(invitations).getByText('Rol: Coach')).toBeInTheDocument();
+    expect(within(invitations).getByText('Pendiente')).toBeInTheDocument();
+    expect(within(invitations).getByText(/Vence: \d{2}\/\d{2}\/\d{4}/)).toBeInTheDocument();
   });
 
-  it('invites a coach at invite time and shows the pending row', async () => {
+  it('filters both lists by search and role', async () => {
+    stubTeam();
+    const user = userEvent.setup();
+    renderTeam();
+
+    const staff = await screen.findByRole('list', { name: 'Equipo activo' }, WAIT);
+    const search = screen.getByLabelText('Buscar por nombre, correo o rol');
+
+    await user.type(search, 'coach');
+    await waitFor(() => expect(within(staff).queryByText('Admin User')).toBeNull());
+    expect(within(staff).getByText('Coach Ana')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    await waitFor(() => expect(within(staff).getByText('Admin User')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Coach' }));
+    await waitFor(() => expect(within(staff).queryByText('Admin User')).toBeNull());
+    expect(within(staff).getByText('Coach Ana')).toBeInTheDocument();
+
+    const invitations = await openInvitationsTab(user);
+    expect(within(invitations).getByText('ana@example.com')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Admin' }));
+    expect(
+      await screen.findByText('Ninguna invitación coincide con la búsqueda o el rol.', {}, WAIT),
+    ).toBeInTheDocument();
+  });
+
+  it('invites a coach at invite time and shows the pending card', async () => {
     const { fetchMock, invitations } = stubTeam();
     const user = userEvent.setup();
     renderTeam();
 
-    await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
     await user.click(screen.getByRole('button', { name: 'Invitar personal' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -187,12 +235,14 @@ describe('admin team and invitations', () => {
       role: 'coach',
     });
 
-    // A successful invite opens the share card; close it before reading the table.
+    // A successful invite opens the share card; close it before reading the list.
     const cardDialog = await screen.findByRole('dialog', { name: 'Tarjeta de invitación' }, WAIT);
     await user.click(within(cardDialog).getByRole('button', { name: 'Cerrar' }));
 
-    const table = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
-    expect(within(table).getByText('newcoach@example.com')).toBeInTheDocument();
+    const invitationsList = await openInvitationsTab(user);
+    expect(
+      await within(invitationsList).findByText('newcoach@example.com', {}, WAIT),
+    ).toBeInTheDocument();
   });
 
   it('never offers the super_admin role', async () => {
@@ -200,7 +250,7 @@ describe('admin team and invitations', () => {
     const user = userEvent.setup();
     renderTeam();
 
-    await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
     await user.click(screen.getByRole('button', { name: 'Invitar personal' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -220,7 +270,7 @@ describe('admin team and invitations', () => {
     const user = userEvent.setup();
     renderTeam();
 
-    await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
     await user.click(screen.getByRole('button', { name: 'Invitar personal' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -238,8 +288,8 @@ describe('admin team and invitations', () => {
     const user = userEvent.setup();
     renderTeam();
 
-    const table = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
-    await user.click(within(table).getByRole('button', { name: 'Revocar' }));
+    const invitations = await openInvitationsTab(user);
+    await user.click(within(invitations).getByRole('button', { name: 'Revocar' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('¿Revocar invitación?')).toBeInTheDocument();
@@ -247,7 +297,22 @@ describe('admin team and invitations', () => {
 
     expect(await screen.findByText('Invitación revocada.', {}, WAIT)).toBeInTheDocument();
     expect(await screen.findByText('Revocada', {}, WAIT)).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Invitaciones' }, WAIT);
+    expect(within(list).getByRole('button', { name: 'Revocar' })).toBeDisabled();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('opens the registration share sheet from the primary action', async () => {
+    stubTeam();
+    const user = userEvent.setup();
+    renderTeam();
+
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Compartir enlace de registro' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Compartir registro' }, WAIT),
+    ).toBeInTheDocument();
   });
 
   it('renders a forbidden state instead of team data on a 403', async () => {
@@ -260,6 +325,6 @@ describe('admin team and invitations', () => {
     renderTeam();
 
     expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Invitaciones' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Equipo activo' })).toBeNull();
   });
 });

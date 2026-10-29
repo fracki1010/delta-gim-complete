@@ -129,9 +129,9 @@ function renderTeam() {
 }
 
 async function openCoachEditor(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
-  const table = await screen.findByRole('table', { name: 'Directorio del personal' }, WAIT);
-  const row = within(table).getByText('Coach Ana').closest('tr');
-  await user.click(within(row as HTMLElement).getByRole('button', { name: 'Editar' }));
+  const list = await screen.findByRole('list', { name: 'Equipo activo' }, WAIT);
+  const card = within(list).getByText('Coach Ana').closest('li');
+  await user.click(within(card as HTMLElement).getByRole('button', { name: 'Editar permisos' }));
   return screen.findByRole('dialog');
 }
 
@@ -170,28 +170,27 @@ describe('admin user editing', () => {
       status: 'disabled',
     });
 
-    const table = await screen.findByRole('table', { name: 'Directorio del personal' }, WAIT);
-    const row = within(table).getByText('Coach Ana').closest('tr');
-    await waitFor(() =>
-      expect(within(row as HTMLElement).getByText('Deshabilitado')).toBeInTheDocument(),
-    );
+    await waitFor(() => {
+      const card = screen.getByText('Coach Ana').closest('li');
+      expect(within(card as HTMLElement).getByText('Deshabilitado')).toBeInTheDocument();
+    });
   });
 
   it('never offers edit actions for super_admin users or the current actor', async () => {
     stubTeam();
     renderTeam();
 
-    const table = await screen.findByRole('table', { name: 'Directorio del personal' }, WAIT);
+    const list = await screen.findByRole('list', { name: 'Equipo activo' }, WAIT);
 
-    const rootRow = within(table).getByText('Root User').closest('tr') as HTMLElement;
-    expect(within(rootRow).queryByRole('button', { name: 'Editar' })).toBeNull();
+    const rootCard = within(list).getByText('Root User').closest('li') as HTMLElement;
+    expect(within(rootCard).queryByRole('button', { name: 'Editar permisos' })).toBeNull();
     expect(
-      within(rootRow).getByText('No se puede editar a un superadministrador'),
+      within(rootCard).getByText('No se puede editar a un superadministrador'),
     ).toBeInTheDocument();
 
-    const selfRow = within(table).getByText('Admin User').closest('tr') as HTMLElement;
-    expect(within(selfRow).queryByRole('button', { name: 'Editar' })).toBeNull();
-    expect(within(selfRow).getByText('No puedes editar tu propia cuenta')).toBeInTheDocument();
+    const selfCard = within(list).getByText('Admin User').closest('li') as HTMLElement;
+    expect(within(selfCard).queryByRole('button', { name: 'Editar permisos' })).toBeNull();
+    expect(within(selfCard).getByText('No puedes editar tu propia cuenta')).toBeInTheDocument();
   });
 
   it('keeps the dialog open and shows the API error when saving fails', async () => {

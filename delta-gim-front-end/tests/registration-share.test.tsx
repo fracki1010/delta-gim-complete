@@ -136,8 +136,8 @@ describe('self-registration share sheet', () => {
 
     renderTeam();
 
-    await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
-    await user.click(screen.getByRole('button', { name: 'Compartir registro' }));
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Compartir enlace de registro' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Compartir registro' }, WAIT);
     expect(within(dialog).getByText(window.location.origin)).toBeInTheDocument();

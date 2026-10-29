@@ -110,7 +110,7 @@ async function invite(
   email: string,
   name?: string,
 ): Promise<HTMLElement> {
-  await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
+  await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
   await user.click(screen.getByRole('button', { name: 'Invitar personal' }));
 
   const dialog = await screen.findByRole('dialog');
@@ -269,13 +269,15 @@ describe('personalized invitation card', () => {
     expect(within(cardDialog).getByRole('button', { name: 'Descargar imagen' })).toBeEnabled();
   });
 
-  it('reopens the card from the invitations table action', async () => {
+  it('reopens the card from the invitation card action', async () => {
     stubTeam();
     const user = userEvent.setup();
     renderTeam();
 
-    const table = await screen.findByRole('table', { name: 'Invitaciones' }, WAIT);
-    await user.click(within(table).getByRole('button', { name: 'Tarjeta' }));
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
+    await user.click(screen.getByRole('tab', { name: /Invitaciones/ }));
+    const list = await screen.findByRole('list', { name: 'Invitaciones' }, WAIT);
+    await user.click(within(list).getByRole('button', { name: 'Tarjeta QR' }));
 
     const cardDialog = await screen.findByRole('dialog', { name: 'Tarjeta de invitación' }, WAIT);
     expect(within(cardDialog).getByText('Ana Coach')).toBeInTheDocument();

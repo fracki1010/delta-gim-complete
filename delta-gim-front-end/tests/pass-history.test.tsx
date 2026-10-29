@@ -1,15 +1,15 @@
 import { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../src/app/router';
 import type { AuthUser } from '../src/features/auth/types';
-import { BookingPage } from '../src/features/booking/pages/BookingPage';
 import type { CreditMovement, Pass, PassSummary } from '../src/features/passes/types';
+import { ProfilePage } from '../src/features/profile/pages/ProfilePage';
 import type { UserSummary } from '../src/features/users/types';
 import { EMPTY_PROFILE } from './utils/userProfile';
-import { renderWithProviders } from './utils/renderWithProviders';
+import { renderWithProviders, renderWithRouter } from './utils/renderWithProviders';
 
 const WAIT = { timeout: 5_000 } as const;
 
@@ -164,24 +164,19 @@ afterEach(() => {
 });
 
 describe('member credit movements', () => {
-  it('renders grants, consumptions and refunds in the movements tab', async () => {
+  it('renders grants, consumptions and refunds on the profile page', async () => {
     const fetchMock = stubMemberTimeline();
-    const user = userEvent.setup();
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<ProfilePage />, { initialUser: member });
 
-    await user.click(await screen.findByTestId('passes-pill', {}, WAIT));
-    const dialog = await screen.findByRole('dialog', {}, WAIT);
-    await user.click(within(dialog).getByRole('tab', { name: 'Movimientos' }));
+    expect(await screen.findByText('Créditos otorgados', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByText('Reserva de clase')).toBeInTheDocument();
+    expect(screen.getByText('Devolución por cancelación')).toBeInTheDocument();
 
-    expect(await within(dialog).findByText('Créditos otorgados', {}, WAIT)).toBeInTheDocument();
-    expect(within(dialog).getByText('Reserva de clase')).toBeInTheDocument();
-    expect(within(dialog).getByText('Devolución por cancelación')).toBeInTheDocument();
-
-    expect(within(dialog).getByText('+5')).toBeInTheDocument();
-    expect(within(dialog).getByText('-1')).toBeInTheDocument();
-    expect(within(dialog).getByText('+1')).toBeInTheDocument();
-    expect(within(dialog).getAllByText(/CrossFit/)).toHaveLength(2);
+    expect(screen.getByText('+5')).toBeInTheDocument();
+    expect(screen.getByText('-1')).toBeInTheDocument();
+    expect(screen.getByText('+1')).toBeInTheDocument();
+    expect(screen.getAllByText(/CrossFit/)).toHaveLength(2);
 
     expect(
       fetchMock.mock.calls.some(([input]) => String(input).includes('/passes/me/history')),
@@ -190,17 +185,10 @@ describe('member credit movements', () => {
 
   it('shows a Spanish empty state when the member has no movements', async () => {
     stubMemberTimeline([]);
-    const user = userEvent.setup();
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<ProfilePage />, { initialUser: member });
 
-    await user.click(await screen.findByTestId('passes-pill', {}, WAIT));
-    const dialog = await screen.findByRole('dialog', {}, WAIT);
-    await user.click(within(dialog).getByRole('tab', { name: 'Movimientos' }));
-
-    expect(
-      await within(dialog).findByText(/Aún no tienes movimientos/, {}, WAIT),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Aún no tienes movimientos/, {}, WAIT)).toBeInTheDocument();
   });
 });
 

@@ -21,13 +21,15 @@ const MY_CLASSES = {
 } as const;
 const COACH = { path: '/member/coach', label: 'Coach', icon: 'sports' } as const;
 const HELP = { path: '/member/ayuda', label: 'Ayuda', icon: 'help' } as const;
+const PROFILE = { path: '/member/perfil', label: 'Perfil', icon: 'person' } as const;
 
-const DESTINATIONS = [BOOKING, MY_CLASSES, COACH, HELP] as const;
+const DESTINATIONS = [BOOKING, MY_CLASSES, COACH, HELP, PROFILE] as const;
 
 function resolveDestination(pathname: string) {
   if (pathname.startsWith(MY_CLASSES.path)) return MY_CLASSES;
   if (pathname.startsWith(COACH.path)) return COACH;
   if (pathname.startsWith(HELP.path)) return HELP;
+  if (pathname.startsWith(PROFILE.path)) return PROFILE;
   return BOOKING;
 }
 

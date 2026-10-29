@@ -11,6 +11,20 @@ export const ACTIVITY_CATEGORY_LABELS: Record<ActivityCategory, string> = {
   other: 'Otras',
 };
 
+/**
+ * Accent per activity family. Reuses the picker swatches so a category chip in
+ * the schedule reads with the same color language as the catalog.
+ */
+export const CATEGORY_COLORS: Record<ActivityCategory, string> = {
+  cross: '#FF6B00',
+  cycle: '#2196F3',
+  strength: '#9C27B0',
+  cardio: '#FF3D00',
+  functional: '#009688',
+  flexibility: '#4CAF50',
+  other: '#607D8B',
+};
+
 /** Icon used on catalog cards when a template does not pick one. */
 export const ACTIVITY_CATEGORY_ICONS: Record<ActivityCategory, string> = {
   cross: 'fitness_center',

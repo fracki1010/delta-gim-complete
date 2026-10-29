@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -28,6 +28,7 @@ import {
   groupSessionsByDay,
   resolveAgendaTimeZone,
   startOfWeek,
+  todayDateKey,
 } from '../lib/dates';
 
 const CATEGORY_LABELS: Record<ActivityCategory, string> = {
@@ -43,8 +44,13 @@ export function BookingPage() {
   const { user } = useAuth();
 
   const [weekStart, setWeekStart] = useState(() => startOfWeek());
-  const [selectedDay, setSelectedDay] = useState(weekStart);
+  // Start on today, not Monday: earlier days in the week are already past and
+  // their sessions cannot be booked, which reads as "nothing available".
+  const [selectedDay, setSelectedDay] = useState(() => todayDateKey());
   const [category, setCategory] = useState<ActivityFilter>('all');
+  // Once the member picks a day, the agenda must never move it for them.
+  const manualDaySelection = useRef(false);
+  const today = todayDateKey();
 
   const days = useMemo(() => buildWeekDays(weekStart), [weekStart]);
   const weekEnd = days[6] ?? weekStart;
@@ -98,6 +104,22 @@ export function BookingPage() {
   const timeZone = useMemo(() => resolveAgendaTimeZone(sessions), [sessions]);
   const grouped = useMemo(() => groupSessionsByDay(sessions, timeZone), [sessions, timeZone]);
 
+  // An empty "today" should not look like a dead week: once the agenda settles,
+  // advance to the first upcoming day with sessions. Manual choices win.
+  useEffect(() => {
+    if (agenda.data === undefined || agenda.isFetching || manualDaySelection.current) {
+      return;
+    }
+    if ((grouped[selectedDay] ?? []).length > 0) {
+      return;
+    }
+
+    const firstUpcomingDay = days.find((day) => day >= today && (grouped[day]?.length ?? 0) > 0);
+    if (firstUpcomingDay && firstUpcomingDay !== selectedDay) {
+      setSelectedDay(firstUpcomingDay);
+    }
+  }, [agenda.data, agenda.isFetching, days, grouped, selectedDay, today]);
+
   const daySessions = grouped[selectedDay] ?? [];
   const filtered =
     category === 'all'
@@ -123,8 +145,15 @@ export function BookingPage() {
     ];
   }, [sessions, activitiesById]);
 
+  const handleSelectDay = (day: string) => {
+    manualDaySelection.current = true;
+    setSelectedDay(day);
+  };
+
   const shiftWeek = (direction: 1 | -1) => {
     const nextStart = addDaysToKey(weekStart, direction * 7);
+    // Changing weeks re-opens the default-day choice for the new week.
+    manualDaySelection.current = false;
     setWeekStart(nextStart);
     setSelectedDay(nextStart);
   };
@@ -151,7 +180,8 @@ export function BookingPage() {
       <DayCarousel
         days={days}
         selectedDay={selectedDay}
-        onSelectDay={setSelectedDay}
+        today={today}
+        onSelectDay={handleSelectDay}
         onPreviousWeek={() => shiftWeek(-1)}
         onNextWeek={() => shiftWeek(1)}
       />

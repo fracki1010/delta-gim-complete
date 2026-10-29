@@ -3,11 +3,17 @@ import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BookingPage } from '../src/features/booking/pages/BookingPage';
-import { buildWeekDays, formatDayAriaLabel, startOfWeek } from '../src/features/booking/lib/dates';
+import {
+  addDaysToKey,
+  buildWeekDays,
+  formatDayAriaLabel,
+  startOfWeek,
+  todayDateKey,
+} from '../src/features/booking/lib/dates';
 import type { Activity } from '../src/features/activities/types';
 import type { AuthUser } from '../src/features/auth/types';
 import type { Session } from '../src/features/sessions/types';
-import { renderWithProviders } from './utils/renderWithProviders';
+import { renderWithRouter } from './utils/renderWithProviders';
 
 const member: AuthUser = {
   id: 'user-1',
@@ -110,6 +116,7 @@ function sessionsCalls(fetchMock: ReturnType<typeof stubAgenda>): number {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -120,7 +127,7 @@ describe('BookingPage', () => {
       vi.fn(() => new Promise<Response>(() => {})),
     );
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
     expect(await screen.findAllByTestId('class-skeleton')).not.toHaveLength(0);
   });
@@ -129,8 +136,10 @@ describe('BookingPage', () => {
     const user = userEvent.setup();
     const fetchMock = stubAgenda(agendaSessions());
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
+    // Start from a known day; the default is now "today".
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(monday) }));
     expect(await screen.findAllByTestId('class-card')).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: formatDayAriaLabel(tuesday) }));
@@ -151,12 +160,13 @@ describe('BookingPage', () => {
   it('renders an empty state for a classless day', async () => {
     stubAgenda([]);
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
     expect(await screen.findByText('No hay clases programadas')).toBeInTheDocument();
   });
 
   it('shows the resolved coach and the waitlist depth when sold out', async () => {
+    const user = userEvent.setup();
     stubAgenda([
       sessionFixture('monday-cross', 'activity-cross', `${monday}T15:00:00.000Z`, 0, {
         coach: { id: 'coach-1', name: 'Coach Ana', avatarUrl: null },
@@ -164,7 +174,8 @@ describe('BookingPage', () => {
       }),
     ]);
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(monday) }));
 
     expect(await screen.findByText('Coach Ana')).toBeInTheDocument();
     expect(await screen.findByText('Agotado · 3 en espera')).toBeInTheDocument();
@@ -177,9 +188,66 @@ describe('BookingPage', () => {
       vi.fn(() => Promise.reject(new Error('offline'))),
     );
 
-    renderWithProviders(<BookingPage />, { initialUser: member, queryClient });
+    renderWithRouter(<BookingPage />, { initialUser: member, queryClient });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar la agenda.');
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  it('defaults to today and marks it in the day carousel', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    const today = todayDateKey();
+    stubAgenda([sessionFixture('today-cross', 'activity-cross', `${today}T15:00:00.000Z`, 5)]);
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    expect(await screen.findByText('CrossFit')).toBeInTheDocument();
+    const todayChip = screen.getByRole('button', { name: formatDayAriaLabel(today) });
+    expect(todayChip).toHaveAttribute('data-today', 'true');
+    expect(todayChip).toHaveAttribute('aria-current', 'date');
+  });
+
+  it('jumps to the first upcoming day with sessions when today is empty', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    const today = todayDateKey();
+    const friday = addDaysToKey(today, 2);
+    stubAgenda([sessionFixture('friday-cross', 'activity-cross', `${friday}T15:00:00.000Z`, 5)]);
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    expect(await screen.findByText('CrossFit')).toBeInTheDocument();
+    expect(screen.queryByText('No hay clases programadas')).toBeNull();
+    expect(screen.getByRole('button', { name: formatDayAriaLabel(today) })).toHaveAttribute(
+      'data-today',
+      'true',
+    );
+  });
+
+  it('respects a manually selected day instead of auto-advancing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    const today = todayDateKey();
+    const friday = addDaysToKey(today, 2);
+    const saturday = addDaysToKey(today, 3);
+    stubAgenda([
+      sessionFixture('friday-cross', 'activity-cross', `${friday}T15:00:00.000Z`, 5),
+      sessionFixture('saturday-cycle', 'activity-cycle', `${saturday}T15:00:00.000Z`, 5),
+    ]);
+    const user = userEvent.setup();
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    // The empty "today" advances to Friday, the first day with sessions.
+    expect(await screen.findByText('CrossFit')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(saturday) }));
+
+    expect(await screen.findByText('Cycling')).toBeInTheDocument();
+    expect(screen.queryByText('CrossFit')).toBeNull();
+    // A later render must not move the selection back to the auto-chosen day.
+    await waitFor(() => expect(screen.getByText('Cycling')).toBeInTheDocument());
+    expect(screen.queryByText('CrossFit')).toBeNull();
   });
 });

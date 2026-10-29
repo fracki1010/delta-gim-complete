@@ -8,7 +8,12 @@ import { describeMutationError } from '../src/components/ui/Toast';
 import type { Activity } from '../src/features/activities/types';
 import type { AuthUser } from '../src/features/auth/types';
 import { BookingPage } from '../src/features/booking/pages/BookingPage';
-import { addDaysToKey, buildWeekDays, startOfWeek } from '../src/features/booking/lib/dates';
+import {
+  addDaysToKey,
+  buildWeekDays,
+  formatDayAriaLabel,
+  startOfWeek,
+} from '../src/features/booking/lib/dates';
 import { useBookSession, useCancelBooking } from '../src/features/bookings/hooks';
 import type { Booking } from '../src/features/bookings/types';
 import type { Session } from '../src/features/sessions/types';
@@ -17,7 +22,7 @@ import type { WaitlistEntry } from '../src/features/waitlist/types';
 import { ApiError } from '../src/lib/api-client';
 import { createQueryClient } from '../src/lib/query-client';
 import { queryKeys } from '../src/lib/query-keys';
-import { renderWithProviders } from './utils/renderWithProviders';
+import { renderWithRouter } from './utils/renderWithProviders';
 
 const member: AuthUser = {
   id: 'user-1',
@@ -279,9 +284,11 @@ describe('booking mutations', () => {
 
 describe('BookingPage actions', () => {
   it('hides actions for a session that already started', async () => {
+    const user = userEvent.setup();
     stubBooking({ sessions: [sessionFixture('started', currentMonday, 10, 5)] });
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(currentMonday) }));
 
     expect(await screen.findByText('CrossFit')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
@@ -296,7 +303,7 @@ describe('BookingPage actions', () => {
         Promise.resolve(json({ waitlistEntry: { id: 'entry-1' }, position: 3 }, 201)),
     });
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
     await user.click(await screen.findByRole('button', { name: 'Semana siguiente' }));
     const joinButton = await screen.findByRole('button', { name: 'Unirse a la lista de espera' });
@@ -317,7 +324,7 @@ describe('BookingPage actions', () => {
       onBook: () => pending.promise,
     });
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
     await user.click(await screen.findByRole('button', { name: 'Semana siguiente' }));
     await user.click(await screen.findByRole('button', { name: 'Reservar' }));

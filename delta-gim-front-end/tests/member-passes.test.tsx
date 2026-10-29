@@ -1,12 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BookingPage } from '../src/features/booking/pages/BookingPage';
 import type { AuthUser } from '../src/features/auth/types';
 import { listMyPasses, listUserPasses } from '../src/features/passes/api';
 import type { Pass, PassSummary } from '../src/features/passes/types';
 import { queryKeys } from '../src/lib/query-keys';
-import { renderWithProviders } from './utils/renderWithProviders';
+import { renderWithRouter } from './utils/renderWithProviders';
 
 const WAIT = { timeout: 5_000 } as const;
 
@@ -85,23 +84,15 @@ afterEach(() => {
 });
 
 describe('member passes pill', () => {
-  it('shows the total available credits and opens the pass history', async () => {
+  it('shows the total available credits from the passes query', async () => {
     const fetchMock = stubMemberPasses();
-    const user = userEvent.setup();
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
     const pill = await screen.findByTestId('passes-pill', {}, WAIT);
     await waitFor(() => expect(pill).toHaveTextContent('3 créditos'));
 
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/passes/me'))).toBe(true);
-
-    await user.click(pill);
-
-    const dialog = await screen.findByRole('dialog', {}, WAIT);
-    expect(within(dialog).getByRole('heading', { name: 'Mis pases' })).toBeInTheDocument();
-    expect(within(dialog).getByText('Paquete')).toBeInTheDocument();
-    expect(within(dialog).getByText(/3 de 5 créditos/)).toBeInTheDocument();
   });
 
   it('keeps the pill visible with a clear zero state', async () => {
@@ -110,7 +101,7 @@ describe('member passes pill', () => {
       summary: makeSummary({ availableCredits: 0, activePasses: 0, nextExpiresAt: null }),
     });
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
     const pill = await screen.findByTestId('passes-pill', {}, WAIT);
     await waitFor(() => expect(pill).toHaveTextContent('Sin créditos'));
@@ -133,7 +124,7 @@ describe('member passes pill', () => {
       }),
     );
 
-    renderWithProviders(<BookingPage />, { initialUser: member });
+    renderWithRouter(<BookingPage />, { initialUser: member });
 
     const pill = await screen.findByTestId('passes-pill', {}, WAIT);
     await waitFor(() => expect(pill).toHaveTextContent('Pases no disponibles'), WAIT);

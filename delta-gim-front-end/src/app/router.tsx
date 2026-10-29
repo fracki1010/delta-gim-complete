@@ -37,6 +37,11 @@ const CoachPage = lazy(() =>
 const HelpPage = lazy(() =>
   import('../features/help/pages/HelpPage').then((module) => ({ default: module.HelpPage })),
 );
+const ProfilePage = lazy(() =>
+  import('../features/profile/pages/ProfilePage').then((module) => ({
+    default: module.ProfilePage,
+  })),
+);
 const MemberLayout = lazy(() =>
   import('../layouts/MemberLayout').then((module) => ({ default: module.MemberLayout })),
 );
@@ -173,6 +178,14 @@ export const routes: RouteObject[] = [
             element: (
               <DeferredRoute>
                 <HelpPage />
+              </DeferredRoute>
+            ),
+          },
+          {
+            path: 'perfil',
+            element: (
+              <DeferredRoute>
+                <ProfilePage />
               </DeferredRoute>
             ),
           },

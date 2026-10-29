@@ -9,6 +9,8 @@ import { formatDayAriaLabel, formatDayChip } from '../lib/dates';
 export interface DayCarouselProps {
   readonly days: readonly string[];
   readonly selectedDay: string;
+  /** Today's date key, highlighted so the current day is never ambiguous. */
+  readonly today: string;
   readonly onSelectDay: (day: string) => void;
   readonly onPreviousWeek: () => void;
   readonly onNextWeek: () => void;
@@ -18,6 +20,7 @@ export interface DayCarouselProps {
 export function DayCarousel({
   days,
   selectedDay,
+  today,
   onSelectDay,
   onPreviousWeek,
   onNextWeek,
@@ -40,16 +43,26 @@ export function DayCarousel({
         {days.map((day) => {
           const { weekday, day: dayNumber } = formatDayChip(day);
           const selected = day === selectedDay;
+          const isToday = day === today;
 
           return (
             <Chip
               key={day}
               onClick={() => onSelectDay(day)}
               aria-label={formatDayAriaLabel(day)}
+              aria-current={isToday ? 'date' : undefined}
+              data-today={isToday ? 'true' : undefined}
               label={
                 <Stack spacing={0.25} sx={{ alignItems: 'center' }}>
-                  <Typography variant="caption" sx={{ lineHeight: 1 }}>
-                    {weekday}
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      lineHeight: 1,
+                      color: isToday ? (selected ? 'inherit' : 'primary.main') : 'inherit',
+                      fontWeight: isToday ? 700 : 400,
+                    }}
+                  >
+                    {isToday ? 'Hoy' : weekday}
                   </Typography>
                   <Typography variant="subtitle2" sx={{ lineHeight: 1 }}>
                     {dayNumber}
@@ -61,7 +74,8 @@ export function DayCarousel({
                 height: 64,
                 borderRadius: 3,
                 border: 1,
-                borderColor: selected ? 'primary.main' : 'divider',
+                borderColor: isToday ? 'primary.main' : selected ? 'primary.main' : 'divider',
+                borderStyle: isToday && !selected ? 'dashed' : 'solid',
                 bgcolor: selected ? 'primary.main' : 'transparent',
                 color: selected ? 'primary.contrastText' : 'text.primary',
                 '& .MuiChip-label': { px: 1 },

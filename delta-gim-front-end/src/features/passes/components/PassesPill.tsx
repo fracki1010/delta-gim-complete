@@ -1,19 +1,18 @@
-import { useState } from 'react';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { useMyPasses } from '../hooks';
 import { formatCredits, formatPassInstant } from '../lib/format';
-import { PassesDialog } from './PassesDialog';
 
 /**
  * Greeting-card pill with the member's usable credit balance. It is the entry
- * point to the pass history, so a zero balance stays visible and actionable
- * instead of hiding the feature.
+ * point to the pass and movement history, which lives in the Perfil tab, so a
+ * zero balance stays visible and actionable instead of hiding the feature.
  */
 export function PassesPill() {
-  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
   const query = useMyPasses();
   const summary = query.data?.summary;
   const credits = summary?.availableCredits ?? 0;
@@ -34,30 +33,22 @@ export function PassesPill() {
         : 'Pide un pase en recepción.';
 
   return (
-    <>
-      <Stack
-        direction="row"
-        spacing={1}
-        sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+      <Button
+        data-testid="passes-pill"
+        size="small"
+        variant={credits > 0 ? 'outlined' : 'text'}
+        color={credits > 0 ? 'primary' : 'inherit'}
+        startIcon={<MaterialSymbol name="confirmation_number" size={18} />}
+        onClick={() => navigate('/member/perfil')}
       >
-        <Button
-          data-testid="passes-pill"
-          size="small"
-          variant={credits > 0 ? 'outlined' : 'text'}
-          color={credits > 0 ? 'primary' : 'inherit'}
-          startIcon={<MaterialSymbol name="confirmation_number" size={18} />}
-          aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
-        >
-          {label}
-        </Button>
-        {hint ? (
-          <Typography variant="caption" color="text.secondary">
-            {hint}
-          </Typography>
-        ) : null}
-      </Stack>
-      <PassesDialog open={open} onClose={() => setOpen(false)} />
-    </>
+        {label}
+      </Button>
+      {hint ? (
+        <Typography variant="caption" color="text.secondary">
+          {hint}
+        </Typography>
+      ) : null}
+    </Stack>
   );
 }

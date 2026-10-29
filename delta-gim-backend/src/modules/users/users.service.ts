@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { AppError } from '../../errors/app-error.js';
 import { UserModel } from '../../models/user.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
+import { ensureQrToken, replaceQrToken } from './qr-token.js';
 import {
   toUserSummary,
   type ListUsersQuery,
@@ -21,6 +22,9 @@ export interface UserService {
   ): Promise<UserSummary>;
   payMembership(tenantId: string, userId: string): Promise<UserSummary>;
   updateMedical(tenantId: string, userId: string, expiresAt: Date | null): Promise<UserSummary>;
+  getMyQr(actorId: string): Promise<string>;
+  rotateMyQr(actorId: string): Promise<string>;
+  resolveByQr(tenantId: string, token: string): Promise<UserSummary>;
 }
 
 const GRANTABLE_ROLES: ReadonlySet<string> = new Set(INVITABLE_ROLES);
@@ -32,6 +36,14 @@ const USER_SUMMARY_FIELDS =
 /** Escape user input before building a case-insensitive regex. */
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Cast a token-derived actor id, hiding non-ObjectId subjects behind a 404. */
+function actorObjectId(actorId: string): Types.ObjectId {
+  if (!Types.ObjectId.isValid(actorId)) {
+    throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+  }
+  return new Types.ObjectId(actorId);
 }
 
 /**
@@ -172,6 +184,30 @@ export function createUserService(): UserService {
       }
 
       return toUserSummary(updated);
+    },
+
+    async getMyQr(actorId) {
+      return ensureQrToken(actorObjectId(actorId));
+    },
+
+    async rotateMyQr(actorId) {
+      return replaceQrToken(actorObjectId(actorId));
+    },
+
+    async resolveByQr(tenantId, token) {
+      const user = await UserModel.findOne({
+        qrToken: token,
+        tenantId: new Types.ObjectId(tenantId),
+      })
+        .select(USER_SUMMARY_FIELDS)
+        .lean();
+
+      // Foreign-tenant and unknown tokens are indistinguishable on purpose.
+      if (!user) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      return toUserSummary(user);
     },
   };
 }

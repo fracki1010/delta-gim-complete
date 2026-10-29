@@ -1,7 +1,12 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
-import type { ListUsersQuery, UpdateMedicalBody, UpdateUserBody } from './users.schemas.js';
+import type {
+  ListUsersQuery,
+  QrTokenParams,
+  UpdateMedicalBody,
+  UpdateUserBody,
+} from './users.schemas.js';
 import type { UserService } from './users.service.js';
 
 export interface UserController {
@@ -9,6 +14,9 @@ export interface UserController {
   update: RequestHandler;
   payMembership: RequestHandler;
   updateMedical: RequestHandler;
+  myQr: RequestHandler;
+  rotateMyQr: RequestHandler;
+  resolveByQr: RequestHandler;
 }
 
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
@@ -17,6 +25,14 @@ function tenantOf(req: Parameters<RequestHandler>[0]): string {
     throw new AppError(403, 'TENANT_REQUIRED', 'Se requiere el contexto del gimnasio');
   }
   return tenantId;
+}
+
+function actorOf(req: Parameters<RequestHandler>[0]): string {
+  const actorId = req.context?.actorId;
+  if (!actorId) {
+    throw new AppError(401, 'AUTH_REQUIRED', 'Se requiere autenticación');
+  }
+  return actorId;
 }
 
 /** HTTP mapping for the staff-only tenant user directory. */
@@ -52,6 +68,22 @@ export function createUserController(service: UserService): UserController {
         id,
         expiresAt === null ? null : new Date(expiresAt),
       );
+      res.status(200).json({ user });
+    },
+
+    myQr: async (req, res) => {
+      const token = await service.getMyQr(actorOf(req));
+      res.status(200).json({ qr: { token } });
+    },
+
+    rotateMyQr: async (req, res) => {
+      const token = await service.rotateMyQr(actorOf(req));
+      res.status(200).json({ qr: { token } });
+    },
+
+    resolveByQr: async (req, res) => {
+      const { token } = req.validated.params as QrTokenParams;
+      const user = await service.resolveByQr(tenantOf(req), token);
       res.status(200).json({ user });
     },
   };

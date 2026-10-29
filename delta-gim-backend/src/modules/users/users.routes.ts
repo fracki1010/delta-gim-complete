@@ -6,6 +6,7 @@ import { validate } from '../../middleware/validate.js';
 import type { UserController } from './users.controller.js';
 import {
   listUsersQuery,
+  qrTokenParams,
   updateMedicalBody,
   updateUserBody,
   userIdParams,
@@ -18,7 +19,25 @@ import {
 export function createUserRouter(controller: UserController, authenticate: RequestHandler): Router {
   const router = Router();
 
-  router.use(authenticate, requireTenant);
+  router.use(authenticate);
+
+  // Self-service QR identity: any authenticated actor may read or rotate the
+  // token that belongs to their own account.
+  router.get('/me/qr', controller.myQr);
+  router.post('/me/qr/rotate', controller.rotateMyQr);
+
+  // Everything below is tenant-scoped directory work.
+  router.use(requireTenant);
+
+  // A scanned token resolves to the member summary inside the actor's tenant.
+  // Registered before the `/:id` routes so a literal `by-qr` segment can never
+  // be mistaken for an id.
+  router.get(
+    '/by-qr/:token',
+    requireRole('reception', 'admin'),
+    validate({ params: qrTokenParams }),
+    controller.resolveByQr,
+  );
   router.get(
     '/',
     requireRole('reception', 'coach', 'admin'),

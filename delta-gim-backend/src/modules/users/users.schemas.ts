@@ -43,6 +43,16 @@ export const userIdParams = z.object({
 });
 
 /**
+ * QR tokens are 24 random bytes rendered as lowercase hex. Rejecting anything
+ * else at the edge keeps malformed scans away from the database.
+ */
+export const qrTokenParams = z.object({
+  token: z.string().regex(/^[0-9a-f]{48}$/, 'debe ser un token QR válido'),
+});
+
+export type QrTokenParams = z.infer<typeof qrTokenParams>;
+
+/**
  * Admin edit of an existing user. `super_admin` is not part of
  * `INVITABLE_ROLES`, so it can never be granted through this endpoint. `pending`
  * is not settable either: accounts are activated by provisioning or invitations.

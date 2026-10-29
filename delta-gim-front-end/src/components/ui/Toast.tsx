@@ -39,7 +39,13 @@ export function Toast({ toast, onClose }: ToastProps) {
       autoHideDuration={4000}
       onClose={onClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      sx={{ bottom: { xs: 80, sm: 88 } }}
+      // Clear the fixed member navigation and the iOS home indicator.
+      sx={{
+        bottom: {
+          xs: 'calc(80px + env(safe-area-inset-bottom))',
+          sm: 88,
+        },
+      }}
     >
       <Alert
         severity={toast?.severity ?? 'info'}

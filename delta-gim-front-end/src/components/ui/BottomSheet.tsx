@@ -62,7 +62,9 @@ export function BottomSheet({
           sx: {
             width: '100%',
             maxWidth: { xs: '100%', sm: 640 },
-            maxHeight: '90dvh',
+            // Cap the sheet below the standalone viewport, with a vh fallback.
+            maxHeight: '90vh',
+            '@supports (max-height: 90dvh)': { maxHeight: '90dvh' },
             mx: 'auto',
             display: 'flex',
             flexDirection: 'column',

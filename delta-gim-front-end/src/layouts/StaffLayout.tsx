@@ -81,7 +81,15 @@ export function StaffLayout() {
   const closeMobile = () => setMobileOpen(false);
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+    <Box
+      sx={{
+        display: 'flex',
+        // `100dvh` tracks the standalone viewport as the mobile URL bar hides;
+        // `100vh` stays as the fallback for older engines.
+        minHeight: '100vh',
+        '@supports (min-height: 100dvh)': { minHeight: '100dvh' },
+      }}
+    >
       <AppBar
         position="fixed"
         elevation={0}
@@ -151,6 +159,7 @@ export function StaffLayout() {
             width: DRAWER_WIDTH,
             boxSizing: 'border-box',
             pt: 'env(safe-area-inset-top)',
+            pb: 'env(safe-area-inset-bottom)',
           },
         }}
       >

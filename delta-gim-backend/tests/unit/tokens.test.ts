@@ -151,6 +151,76 @@ describe('refresh tokens', () => {
   });
 });
 
+describe('registration tokens', () => {
+  const service = createTokenService(baseConfig);
+  const tenantId = '507f1f77bcf86cd799439012';
+
+  it('round-trips the tenant, role, and registration type', async () => {
+    const token = await service.signRegistrationToken({ tenantId, role: 'coach' });
+    const claims = await service.verifyRegistrationToken(token);
+
+    expect(claims).toMatchObject({
+      tenantId,
+      role: 'coach',
+      typ: 'registration',
+    });
+    expect(claims.typ).toBe('registration');
+    expect(claims.jti).toHaveLength(36);
+    expect(claims.exp).toBeGreaterThan(claims.iat);
+  });
+
+  it('defaults to a 7 day lifetime', async () => {
+    const token = await service.signRegistrationToken({ tenantId, role: 'admin' });
+    const claims = await service.verifyRegistrationToken(token);
+
+    expect(claims.exp - claims.iat).toBe(7 * 86_400);
+  });
+
+  it('honours a per-request lifetime override', async () => {
+    const token = await service.signRegistrationToken({
+      tenantId,
+      role: 'member',
+      ttlMs: 2 * 86_400_000,
+    });
+    const claims = await service.verifyRegistrationToken(token);
+
+    expect(claims.exp - claims.iat).toBe(2 * 86_400);
+  });
+
+  it('rejects an access token as a registration token', async () => {
+    const token = await service.signAccessToken(accessInput);
+
+    await expect(service.verifyRegistrationToken(token)).rejects.toMatchObject({
+      status: 400,
+      code: 'REGISTRATION_TOKEN_INVALID',
+    });
+  });
+
+  it('rejects a tampered token', async () => {
+    const token = await service.signRegistrationToken({ tenantId, role: 'coach' });
+    const tampered = `${token.slice(0, -2)}xx`;
+
+    await expect(service.verifyRegistrationToken(tampered)).rejects.toMatchObject({
+      status: 400,
+      code: 'REGISTRATION_TOKEN_INVALID',
+    });
+  });
+
+  it('rejects an expired token with a 400 registration code', async () => {
+    const expired = createTokenService({ ...baseConfig });
+    const token = await expired.signRegistrationToken({
+      tenantId,
+      role: 'coach',
+      ttlMs: -60_000,
+    });
+
+    await expect(service.verifyRegistrationToken(token)).rejects.toMatchObject({
+      status: 400,
+      code: 'REGISTRATION_TOKEN_INVALID',
+    });
+  });
+});
+
 describe('hashToken', () => {
   it('produces a deterministic sha256 hex digest', () => {
     const token = 'raw-refresh-token';

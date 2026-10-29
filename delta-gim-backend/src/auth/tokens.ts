@@ -10,6 +10,21 @@ export const TOKEN_ISSUER = 'delta-gim';
 export const TOKEN_AUDIENCE = 'delta-gim-api';
 export const ACCESS_TOKEN_TYPE = 'access';
 export const REFRESH_TOKEN_TYPE = 'refresh';
+export const REGISTRATION_TOKEN_TYPE = 'registration';
+
+/**
+ * Roles a registration token may grant. Mirrors the invitable roles: tenants
+ * may never hand out the elevated `super_admin` role through a QR/link.
+ */
+export const REGISTRATION_ROLES = ['member', 'reception', 'coach', 'admin'] as const;
+
+export type RegistrationRole = (typeof REGISTRATION_ROLES)[number];
+
+/** One day in milliseconds; registration lifetimes are expressed in days. */
+export const REGISTRATION_DAY_MS = 86_400_000;
+
+/** Default registration token lifetime when the request omits one. */
+export const DEFAULT_REGISTRATION_TTL_MS = 7 * REGISTRATION_DAY_MS;
 
 /** Minimum HMAC secret length. Mirrors the fail-fast env contract. */
 const MIN_TOKEN_SECRET_LENGTH = 32;
@@ -63,6 +78,13 @@ export interface RefreshTokenInput {
   familyId: string;
 }
 
+export interface RegistrationTokenInput {
+  tenantId: string;
+  role: RegistrationRole;
+  /** Per-request lifetime; defaults to `DEFAULT_REGISTRATION_TTL_MS`. */
+  ttlMs?: number;
+}
+
 export interface AccessTokenClaims {
   sub: string;
   email: string;
@@ -84,6 +106,15 @@ export interface RefreshTokenClaims {
   tenantId: string | null;
   familyId: string;
   typ: typeof REFRESH_TOKEN_TYPE;
+  jti: string;
+  iat: number;
+  exp: number;
+}
+
+export interface RegistrationTokenClaims {
+  tenantId: string;
+  role: RegistrationRole;
+  typ: typeof REGISTRATION_TOKEN_TYPE;
   jti: string;
   iat: number;
   exp: number;
@@ -115,6 +146,15 @@ const refreshClaimsSchema = z.object({
   exp: z.number().int(),
 }) satisfies z.ZodType<RefreshTokenClaims>;
 
+const registrationClaimsSchema = z.object({
+  tenantId: z.string().min(1),
+  role: z.enum(REGISTRATION_ROLES),
+  typ: z.literal(REGISTRATION_TOKEN_TYPE),
+  jti: z.string().min(1),
+  iat: z.number().int(),
+  exp: z.number().int(),
+}) satisfies z.ZodType<RegistrationTokenClaims>;
+
 export interface TokenServiceConfig {
   accessSecret: string;
   refreshSecret: string;
@@ -129,8 +169,10 @@ export interface TokenService {
   readonly refreshTtlMs: number;
   signAccessToken(input: AccessTokenInput): Promise<string>;
   signRefreshToken(input: RefreshTokenInput): Promise<string>;
+  signRegistrationToken(input: RegistrationTokenInput): Promise<string>;
   verifyAccessToken(token: string): Promise<AccessTokenClaims>;
   verifyRefreshToken(token: string): Promise<RefreshTokenClaims>;
+  verifyRegistrationToken(token: string): Promise<RegistrationTokenClaims>;
 }
 
 function assertSecret(value: string, name: string): void {
@@ -143,12 +185,17 @@ function expirationFromNow(ttlMs: number): number {
   return Math.floor(Date.now() / 1_000) + Math.floor(ttlMs / 1_000);
 }
 
-function mapVerificationError(error: unknown, invalidCode: string, expiredCode: string): AppError {
+function mapVerificationError(
+  error: unknown,
+  invalidCode: string,
+  expiredCode: string,
+  status: number,
+): AppError {
   if (error instanceof AppError) return error;
   if (error instanceof joseErrors.JWTExpired) {
-    return new AppError(401, expiredCode, 'Token expirado');
+    return new AppError(status, expiredCode, 'Token expirado');
   }
-  return new AppError(401, invalidCode, 'Token no válido');
+  return new AppError(status, invalidCode, 'Token no válido');
 }
 
 /**
@@ -171,6 +218,7 @@ export function createTokenService(config: TokenServiceConfig): TokenService {
     schema: z.ZodType<T>,
     invalidCode: string,
     expiredCode: string,
+    status = 401,
   ): Promise<T> {
     let payload: JWTPayload;
 
@@ -181,12 +229,12 @@ export function createTokenService(config: TokenServiceConfig): TokenService {
         algorithms: ['HS256'],
       }));
     } catch (error) {
-      throw mapVerificationError(error, invalidCode, expiredCode);
+      throw mapVerificationError(error, invalidCode, expiredCode, status);
     }
 
     const parsed = schema.safeParse(payload);
     if (!parsed.success) {
-      throw new AppError(401, invalidCode, 'Datos del token no válidos');
+      throw new AppError(status, invalidCode, 'Datos del token no válidos');
     }
 
     return parsed.data;
@@ -234,6 +282,21 @@ export function createTokenService(config: TokenServiceConfig): TokenService {
         .sign(refreshKey);
     },
 
+    async signRegistrationToken(input) {
+      return new SignJWT({
+        tenantId: input.tenantId,
+        role: input.role,
+        typ: REGISTRATION_TOKEN_TYPE,
+      })
+        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setIssuer(issuer)
+        .setAudience(audience)
+        .setJti(randomUUID())
+        .setIssuedAt()
+        .setExpirationTime(expirationFromNow(input.ttlMs ?? DEFAULT_REGISTRATION_TTL_MS))
+        .sign(accessKey);
+    },
+
     verifyAccessToken(token) {
       return verifyWithSchema(token, accessKey, accessClaimsSchema, 'AUTH_INVALID', 'AUTH_EXPIRED');
     },
@@ -245,6 +308,17 @@ export function createTokenService(config: TokenServiceConfig): TokenService {
         refreshClaimsSchema,
         'REFRESH_INVALID',
         'REFRESH_INVALID',
+      );
+    },
+
+    verifyRegistrationToken(token) {
+      return verifyWithSchema(
+        token,
+        accessKey,
+        registrationClaimsSchema,
+        'REGISTRATION_TOKEN_INVALID',
+        'REGISTRATION_TOKEN_INVALID',
+        400,
       );
     },
   };

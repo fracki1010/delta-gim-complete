@@ -40,6 +40,9 @@ import { createNotificationService } from './modules/notifications/notifications
 import { createPassController } from './modules/passes/passes.controller.js';
 import { createPassRouter } from './modules/passes/passes.routes.js';
 import { createPassService } from './modules/passes/passes.service.js';
+import { createRegistrationTokenController } from './modules/registration-tokens/registration-token.controller.js';
+import { createRegistrationTokenRouter } from './modules/registration-tokens/registration-token.routes.js';
+import { createRegistrationTokenService } from './modules/registration-tokens/registration-token.service.js';
 import { createSessionController } from './modules/sessions/sessions.controller.js';
 import { createSessionRouter } from './modules/sessions/sessions.routes.js';
 import { createSessionService } from './modules/sessions/sessions.service.js';
@@ -106,6 +109,9 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   );
   const waitlistController = createWaitlistController(createWaitlistService());
   const invitationController = createInvitationController(createInvitationService());
+  const registrationTokenController = createRegistrationTokenController(
+    createRegistrationTokenService(tokens),
+  );
   const userController = createUserController(createUserService());
   const cashController = createCashController(createCashService());
   const notificationController = createNotificationController(notificationService);
@@ -137,6 +143,10 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use(createBookingRouter(bookingController, authenticate));
   api.use(createWaitlistRouter(waitlistController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
+  api.use(
+    '/registration-tokens',
+    createRegistrationTokenRouter(registrationTokenController, authenticate),
+  );
   api.use('/users', createUserRouter(userController, authenticate));
   api.use('/cash', createCashRouter(cashController, authenticate));
   api.use('/notifications', createNotificationRouter(notificationController, authenticate));

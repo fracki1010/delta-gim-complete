@@ -4,6 +4,7 @@ import type {
   MemberQr,
   PayMembershipInput,
   UpdateUserInput,
+  UserDetail,
   UserListFilters,
   UserPage,
   UserSummary,
@@ -17,7 +18,12 @@ interface UsersEnvelope {
   total?: number;
 }
 
-/** The backend wraps a single user in `{ user }`. */
+/** The detail endpoint also carries the derived access plan. */
+interface UserDetailEnvelope {
+  user: UserDetail;
+}
+
+/** Mutation endpoints wrap the refreshed directory row in `{ user }`. */
 interface UserEnvelope {
   user: UserSummary;
 }
@@ -79,9 +85,9 @@ export async function listUsers(filters: UserListFilters = {}): Promise<UserSumm
   return page.users;
 }
 
-/** Read one tenant member by id, including the derived fee/medical state. */
-export async function getUser(id: string): Promise<UserSummary> {
-  const { user } = await apiFetch<UserEnvelope>(`/users/${encodeURIComponent(id)}`);
+/** Read one tenant member by id, including the derived fee/medical/access state. */
+export async function getUser(id: string): Promise<UserDetail> {
+  const { user } = await apiFetch<UserDetailEnvelope>(`/users/${encodeURIComponent(id)}`);
   return user;
 }
 

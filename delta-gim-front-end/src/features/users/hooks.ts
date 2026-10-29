@@ -12,7 +12,7 @@ import {
   updateMedical,
   updateUser,
 } from './api';
-import type { PayMembershipInput, UpdateUserInput, UserListFilters } from './types';
+import type { PayMembershipInput, UpdateUserInput, UserDetail, UserListFilters } from './types';
 
 const DEFAULT_LIMIT = 20;
 
@@ -52,9 +52,9 @@ export function useUsersPage(filters: UserListFilters = {}, enabled = true) {
   });
 }
 
-/** One member's full profile; held until a member id is in the route. */
+/** One member's full profile, including the derived access plan. */
 export function useUser(id: string | null) {
-  return useQuery({
+  return useQuery<UserDetail>({
     queryKey: queryKeys.users.detail(id ?? ''),
     queryFn: () => getUser(id as string),
     enabled: Boolean(id),

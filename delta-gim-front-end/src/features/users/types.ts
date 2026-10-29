@@ -1,4 +1,5 @@
 import type { Role, UserStatus } from '../auth/types';
+import type { AccessPlan } from '../memberships/types';
 import type { InvitableRole } from '../team/types';
 
 /** Identity resolved into staff rosters and waitlists by the backend. */
@@ -36,6 +37,14 @@ export interface UserSummary extends MemberSummary {
   memberNumber: number | null;
   membership: MembershipState;
   medical: MedicalState;
+}
+
+/**
+ * Full member profile returned by `GET /users/:id`. It carries the directory
+ * row plus the derived access plan; the directory list never sends the plan.
+ */
+export interface UserDetail extends UserSummary {
+  accessPlan: AccessPlan;
 }
 
 /** One recorded membership fee, as exposed by `GET /users/:id/payments`. */

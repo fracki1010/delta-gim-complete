@@ -25,6 +25,9 @@ import { createAuthService } from './modules/auth/auth.service.js';
 import { createBookingController } from './modules/bookings/bookings.controller.js';
 import { createBookingRouter } from './modules/bookings/bookings.routes.js';
 import { createBookingService } from './modules/bookings/bookings.service.js';
+import { createCashController } from './modules/cash/cash.controller.js';
+import { createCashRouter } from './modules/cash/cash.routes.js';
+import { createCashService } from './modules/cash/cash.service.js';
 import { getReady } from './modules/health/health.controller.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { createInvitationController } from './modules/invitations/invitation.controller.js';
@@ -104,6 +107,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const waitlistController = createWaitlistController(createWaitlistService());
   const invitationController = createInvitationController(createInvitationService());
   const userController = createUserController(createUserService());
+  const cashController = createCashController(createCashService());
   const notificationController = createNotificationController(notificationService);
 
   app.disable('x-powered-by');
@@ -134,6 +138,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use(createWaitlistRouter(waitlistController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
   api.use('/users', createUserRouter(userController, authenticate));
+  api.use('/cash', createCashRouter(cashController, authenticate));
   api.use('/notifications', createNotificationRouter(notificationController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.

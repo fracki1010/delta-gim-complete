@@ -188,6 +188,7 @@ describe('GET /api/users', () => {
     const user = response.body.users[0];
 
     expect(Object.keys(user).sort()).toEqual([
+      'avatarUrl',
       'email',
       'id',
       'medical',
@@ -350,6 +351,7 @@ describe('PATCH /api/users/:id', () => {
       id: BOB_A,
       name: 'Bob Coach',
       email: 'bob@tenant-a.test',
+      avatarUrl: null,
       roles: ['coach', 'reception'],
       status: 'active',
       memberNumber: null,

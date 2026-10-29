@@ -114,8 +114,10 @@ export interface MedicalState {
   expiresAt: string | null;
 }
 
-/** Full directory row returned by `GET /users`. */
+/** Full directory row returned by `GET /users` and `GET /users/:id`. */
 export interface UserSummary extends MemberSummary {
+  /** Profile picture taken from the Google identity; `null` when missing. */
+  avatarUrl: string | null;
   roles: Role[];
   status: UserStatus;
   memberNumber: number | null;
@@ -138,6 +140,7 @@ export interface MemberLike {
 }
 
 export interface UserLike extends MemberLike {
+  avatarUrl?: string | null;
   roles: Role[];
   status: UserStatus;
   memberNumber?: number | null;
@@ -173,6 +176,7 @@ export function toMemberSummary(user: MemberLike): MemberSummary {
 export function toUserSummary(user: UserLike, now: Date = new Date()): UserSummary {
   return {
     ...toMemberSummary(user),
+    avatarUrl: user.avatarUrl ?? null,
     roles: user.roles,
     status: user.status,
     memberNumber: user.memberNumber ?? null,

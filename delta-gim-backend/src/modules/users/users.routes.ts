@@ -44,6 +44,13 @@ export function createUserRouter(controller: UserController, authenticate: Reque
     validate({ query: listUsersQuery }),
     controller.list,
   );
+  // Staff open a member profile from the directory; the id is tenant-scoped.
+  router.get(
+    '/:id',
+    requireRole('reception', 'coach', 'admin'),
+    validate({ params: userIdParams }),
+    controller.detail,
+  );
   // Only admins (and `super_admin` via RBAC) may change roles or account state.
   router.patch(
     '/:id',

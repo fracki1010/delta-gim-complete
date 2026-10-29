@@ -15,6 +15,7 @@ import {
 
 export interface UserService {
   list(tenantId: string, query: ListUsersQuery): Promise<UserPage>;
+  detail(tenantId: string, userId: string): Promise<UserSummary>;
   update(
     tenantId: string,
     actorId: string | null,
@@ -32,7 +33,7 @@ const GRANTABLE_ROLES: ReadonlySet<string> = new Set(INVITABLE_ROLES);
 
 /** Every column the directory summary needs; never selects credentials. */
 const USER_SUMMARY_FIELDS =
-  'name email roles status memberNumber membershipDueDate membershipPaidAt medicalExpiresAt';
+  'name email avatarUrl roles status memberNumber membershipDueDate membershipPaidAt medicalExpiresAt';
 
 /** Escape user input before building a case-insensitive regex. */
 function escapeRegex(value: string): string {
@@ -86,6 +87,22 @@ export function createUserService(): UserService {
         limit: query.limit,
         total,
       };
+    },
+
+    async detail(tenantId, userId) {
+      const user = await UserModel.findOne({
+        _id: new Types.ObjectId(userId),
+        tenantId: new Types.ObjectId(tenantId),
+      })
+        .select(USER_SUMMARY_FIELDS)
+        .lean();
+
+      // Foreign-tenant ids are indistinguishable from unknown ids.
+      if (!user) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      return toUserSummary(user);
     },
 
     async update(tenantId, actorId, userId, input) {

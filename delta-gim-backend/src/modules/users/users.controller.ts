@@ -11,6 +11,7 @@ import type { UserService } from './users.service.js';
 
 export interface UserController {
   list: RequestHandler;
+  detail: RequestHandler;
   update: RequestHandler;
   payMembership: RequestHandler;
   updateMedical: RequestHandler;
@@ -42,6 +43,12 @@ export function createUserController(service: UserService): UserController {
       const page = await service.list(tenantOf(req), req.validated.query as ListUsersQuery);
       // Additive envelope: existing consumers that only read `users` keep working.
       res.status(200).json(page);
+    },
+
+    detail: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const user = await service.detail(tenantOf(req), id);
+      res.status(200).json({ user });
     },
 
     update: async (req, res) => {

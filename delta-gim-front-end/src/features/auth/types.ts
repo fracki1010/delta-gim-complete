@@ -16,6 +16,7 @@ export interface AuthUser {
   roles: Role[];
   tenantId: string | null;
   status: UserStatus;
+  memberNumber?: number | null;
 }
 
 export interface AuthContextValue {

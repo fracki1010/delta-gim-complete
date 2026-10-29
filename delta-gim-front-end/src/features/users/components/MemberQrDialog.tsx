@@ -127,9 +127,20 @@ export default function MemberQrDialog({ open, onClose }: MemberQrDialogProps) {
               </Box>
 
               <Box>
-                <Typography variant="subtitle1" component="p" sx={{ fontWeight: 700 }}>
-                  {user?.displayName ?? 'Socio'}
-                </Typography>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: 'baseline', justifyContent: 'center' }}
+                >
+                  <Typography variant="subtitle1" component="p" sx={{ fontWeight: 700 }}>
+                    {user?.displayName ?? 'Socio'}
+                  </Typography>
+                  {user?.memberNumber != null ? (
+                    <Typography variant="body2" color="text.secondary" component="p">
+                      #{user.memberNumber}
+                    </Typography>
+                  ) : null}
+                </Stack>
                 <Typography variant="body2" color="text.secondary">
                   Muéstralo en recepción para identificarte.
                 </Typography>

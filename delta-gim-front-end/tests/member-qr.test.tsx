@@ -41,6 +41,7 @@ vi.mock('../src/features/auth/hooks', () => ({
       roles: ['member'],
       tenantId: 'tenant-1',
       status: 'active',
+      memberNumber: 42,
     },
   }),
 }));
@@ -141,6 +142,7 @@ describe('member QR dialog', () => {
     const image = await screen.findByRole('img', { name: 'Código QR de Ada Lovelace' });
     expect(image).toHaveAttribute('src', 'data:image/png;base64,qr-code');
     expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(await screen.findByText('#42')).toBeInTheDocument();
     expect(await screen.findByText(TOKEN)).toBeInTheDocument();
 
     expect(calledPath(fetchMock, '/api/users/me/qr')).toBe(true);

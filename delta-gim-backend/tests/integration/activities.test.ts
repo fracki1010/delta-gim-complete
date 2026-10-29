@@ -109,8 +109,27 @@ describe('POST /api/activities', () => {
     });
   });
 
+  it('accepts every catalog category', async () => {
+    for (const category of ['strength', 'cardio', 'functional', 'flexibility'] as const) {
+      const response = await postActivity(adminA, { category, name: `Plantilla ${category}` });
+
+      expect(response.status).toBe(201);
+      expect(response.body.activity.category).toBe(category);
+    }
+
+    expect(await ActivityModel.countDocuments({})).toBe(4);
+  });
+
   it('rejects out-of-domain values without persisting', async () => {
     const response = await postActivity(adminA, { category: 'yoga', durationMinutes: 0 });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(await ActivityModel.countDocuments({})).toBe(0);
+  });
+
+  it('rejects an unknown category on its own', async () => {
+    const response = await postActivity(adminA, { category: 'yoga' });
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');

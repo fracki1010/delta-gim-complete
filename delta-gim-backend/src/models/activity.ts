@@ -1,7 +1,15 @@
 import { Schema, model, type Types } from 'mongoose';
 
 /** Activity families used by scheduling filters and catalog grouping. */
-export const ACTIVITY_CATEGORIES = ['cross', 'cycle', 'other'] as const;
+export const ACTIVITY_CATEGORIES = [
+  'cross',
+  'cycle',
+  'strength',
+  'cardio',
+  'functional',
+  'flexibility',
+  'other',
+] as const;
 
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 

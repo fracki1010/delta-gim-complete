@@ -19,10 +19,12 @@ import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
 import { formatCalendarDate, formatCurrency, formatMonthPeriod } from '../../../lib/format';
 import { roleLabel } from '../../auth/roles';
+import { useGrantMembership, useUserMemberships } from '../../memberships/hooks';
+import type { AccessPlan, MembershipView } from '../../memberships/types';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useGrantPass, useUserPassHistory, useUserPasses } from '../../passes/hooks';
-import { PASS_TYPES, PASS_TYPE_LABELS } from '../../passes/lib/format';
+import { PASS_TYPE_LABELS } from '../../passes/lib/format';
 import type { PassType } from '../../passes/types';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
 import { usePayMembership, useUpdateMedical, useUser, useUserPayments } from '../../users/hooks';
@@ -33,6 +35,15 @@ import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip, type StatusTone } from '../components/StatusChip';
 
 const MAX_CREDITS = 1000;
+
+/** Memberships are real now, so credits never grant the old `membership` type. */
+const GRANTABLE_PASS_TYPES: readonly PassType[] = ['single', 'pack'];
+
+/** Plan suggested by default when reception opens the grant dialog. */
+const DEFAULT_MEMBERSHIP_PLAN = 'Mensual';
+
+/** Calendar days a new membership covers by default. */
+const DEFAULT_MEMBERSHIP_DAYS = 30;
 
 const STATUS_LABELS: Record<UserSummary['status'], string> = {
   active: 'Activo',
@@ -46,11 +57,38 @@ const STATUS_TONES: Record<UserSummary['status'], StatusTone> = {
   disabled: 'default',
 };
 
+const ACCESS_PLAN_META: Record<AccessPlan['status'], { label: string; tone: StatusTone }> = {
+  active: { label: 'Activa', tone: 'success' },
+  expired: { label: 'Vencida', tone: 'error' },
+  none: { label: 'Sin membresía', tone: 'default' },
+};
+
+/** No plan on file; a partial profile envelope must not crash the section. */
+const EMPTY_ACCESS_PLAN: AccessPlan = { status: 'none', plan: null, endsAt: null };
+
 const GRANT_PRESETS: readonly number[] = [30, 60, 90];
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
 
 /** `YYYY-MM-DD` slice for a native date input; ISO strings are UTC-based. */
 function toDateInputValue(iso: string | null): string {
   return iso ? iso.slice(0, 10) : '';
+}
+
+/** `YYYY-MM-DD` `days` from today on the operator's local clock. */
+function defaultMembershipDate(days: number): string {
+  const date = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+/**
+ * Local end-of-day for a date input as an explicit ISO instant, so a grant
+ * covers the whole chosen day in the operator's timezone.
+ */
+function membershipExpiryIso(date: string): string {
+  return new Date(`${date}T23:59:59`).toISOString();
 }
 
 /** Calendar date plus a one-day grace so the certificate covers the whole day. */
@@ -140,6 +178,60 @@ function PaymentRow({ payment }: PaymentRowProps) {
   );
 }
 
+interface MembershipRowProps {
+  readonly membership: MembershipView;
+}
+
+/** Spanish label and tone for one recorded period: covering, cancelled or elapsed. */
+function membershipRowMeta(membership: MembershipView): { label: string; tone: StatusTone } {
+  if (membership.active) {
+    return { label: 'Activa', tone: 'success' };
+  }
+  if (membership.status === 'cancelled') {
+    return { label: 'Cancelada', tone: 'default' };
+  }
+  return { label: 'Vencida', tone: 'error' };
+}
+
+/** One recorded membership: plan leads, the covered period and status follow. */
+function MembershipRow({ membership }: MembershipRowProps) {
+  const theme = useTheme();
+  const meta = membershipRowMeta(membership);
+
+  return (
+    <Paper
+      component="li"
+      elevation={0}
+      sx={{
+        p: 1.5,
+        borderRadius: 2,
+        border: 1,
+        borderColor: 'divider',
+        bgcolor: theme.tokens.color.surfaceContainerLow,
+      }}
+    >
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: 'baseline', justifyContent: 'space-between' }}
+      >
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+          {membership.plan}
+        </Typography>
+        <StatusChip label={meta.label} tone={meta.tone} />
+      </Stack>
+      <Typography variant="caption" color="text.secondary" component="p">
+        {`${formatCalendarDate(membership.startsAt)} – ${formatCalendarDate(membership.endsAt)}`}
+      </Typography>
+      {membership.note ? (
+        <Typography variant="caption" color="text.secondary" component="p">
+          {membership.note}
+        </Typography>
+      ) : null}
+    </Paper>
+  );
+}
+
 /**
  * Staff member profile. It is the single place where the desk records a fee,
  * updates the medical certificate and grants credits; it then shows the pass
@@ -156,9 +248,11 @@ export function MemberDetailPage() {
   const passesQuery = useUserPasses(memberId);
   const historyQuery = useUserPassHistory(memberId);
   const paymentsQuery = useUserPayments(memberId);
+  const membershipsQuery = useUserMemberships(memberId);
   const payMutation = usePayMembership();
   const medicalMutation = useUpdateMedical();
   const grantMutation = useGrantPass();
+  const membershipMutation = useGrantMembership();
 
   const [payOpen, setPayOpen] = useState(false);
   const [payAmount, setPayAmount] = useState('');
@@ -169,6 +263,13 @@ export function MemberDetailPage() {
   const [medicalDate, setMedicalDate] = useState('');
   const [medicalNone, setMedicalNone] = useState(true);
   const [medicalError, setMedicalError] = useState<string | null>(null);
+
+  const [membershipOpen, setMembershipOpen] = useState(false);
+  const [membershipPlan, setMembershipPlan] = useState(DEFAULT_MEMBERSHIP_PLAN);
+  const [membershipDate, setMembershipDate] = useState(() =>
+    defaultMembershipDate(DEFAULT_MEMBERSHIP_DAYS),
+  );
+  const [membershipError, setMembershipError] = useState<string | null>(null);
 
   const [grantOpen, setGrantOpen] = useState(false);
   const [grantCredits, setGrantCredits] = useState('1');
@@ -183,6 +284,8 @@ export function MemberDetailPage() {
   const passesSummary = passesQuery.data?.summary;
   const history = historyQuery.data ?? [];
   const payments = paymentsQuery.data ?? [];
+  const memberships = membershipsQuery.data ?? [];
+  const accessPlan = user?.accessPlan ?? EMPTY_ACCESS_PLAN;
 
   const payAmountValue = Number(payAmount);
   const payAmountValid =
@@ -254,6 +357,35 @@ export function MemberDetailPage() {
     setGrantOpen(true);
   };
 
+  const openMembership = () => {
+    setMembershipPlan(DEFAULT_MEMBERSHIP_PLAN);
+    setMembershipDate(defaultMembershipDate(DEFAULT_MEMBERSHIP_DAYS));
+    setMembershipError(null);
+    setMembershipOpen(true);
+  };
+
+  const submitMembership = () => {
+    if (!memberId || membershipDate.trim().length === 0) {
+      return;
+    }
+
+    const plan = membershipPlan.trim();
+    membershipMutation.mutate(
+      {
+        userId: memberId,
+        ...(plan ? { plan } : {}),
+        endsAt: membershipExpiryIso(membershipDate),
+      },
+      {
+        onSuccess: () => {
+          setMembershipOpen(false);
+          setToast({ severity: 'success', message: 'Membresía otorgada.' });
+        },
+        onError: (error) => setMembershipError(describeMutationError(error)),
+      },
+    );
+  };
+
   const submitGrant = () => {
     if (!memberId || !grantCreditsValid) {
       return;
@@ -278,6 +410,7 @@ export function MemberDetailPage() {
 
   const membershipMeta = user ? MEMBERSHIP_STATUS_META[user.membership.status] : null;
   const medicalMeta = user ? MEDICAL_STATUS_META[user.medical.status] : null;
+  const accessPlanMeta = ACCESS_PLAN_META[accessPlan.status];
 
   return (
     <Stack spacing={2}>
@@ -455,6 +588,34 @@ export function MemberDetailPage() {
                 </SectionCard>
 
                 <SectionCard
+                  title="Membresía"
+                  icon="card_membership"
+                  action={
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={openMembership}
+                      sx={{ minHeight: 44 }}
+                    >
+                      Otorgar membresía
+                    </Button>
+                  }
+                >
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                  >
+                    <StatusChip label={accessPlanMeta.label} tone={accessPlanMeta.tone} />
+                    <Typography variant="body2" color="text.secondary">
+                      {accessPlan.plan
+                        ? `${accessPlan.plan} · Vence ${formatCalendarDate(accessPlan.endsAt)}`
+                        : 'Este socio todavía no tiene una membresía.'}
+                    </Typography>
+                  </Stack>
+                </SectionCard>
+
+                <SectionCard
                   title="Créditos"
                   icon="confirmation_number"
                   action={
@@ -504,6 +665,22 @@ export function MemberDetailPage() {
                     <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
                       {payments.map((payment) => (
                         <PaymentRow key={payment.id} payment={payment} />
+                      ))}
+                    </Stack>
+                  </QueryStateBoundary>
+                </SectionCard>
+
+                <SectionCard title="Historial de membresías" icon="history">
+                  <QueryStateBoundary
+                    isLoading={membershipsQuery.isLoading}
+                    error={membershipsQuery.error}
+                    isEmpty={memberships.length === 0}
+                    emptyMessage="Este socio todavía no tiene membresías."
+                    onRetry={() => void membershipsQuery.refetch()}
+                  >
+                    <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                      {memberships.map((membership) => (
+                        <MembershipRow key={membership.id} membership={membership} />
                       ))}
                     </Stack>
                   </QueryStateBoundary>
@@ -596,6 +773,37 @@ export function MemberDetailPage() {
           </FormDialog>
 
           <FormDialog
+            open={membershipOpen}
+            title={`Otorgar membresía a ${user.name}`}
+            submitLabel="Otorgar"
+            isSubmitting={membershipMutation.isPending}
+            submitDisabled={membershipDate.trim().length === 0}
+            error={membershipError}
+            onClose={() => setMembershipOpen(false)}
+            onSubmit={submitMembership}
+          >
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              <TextField
+                label="Plan"
+                value={membershipPlan}
+                onChange={(event) => setMembershipPlan(event.target.value)}
+                helperText="Nombre del plan, por ejemplo Mensual."
+                fullWidth
+              />
+              <TextField
+                label="Vence"
+                type="date"
+                value={membershipDate}
+                onChange={(event) => setMembershipDate(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                helperText="La membresía cubre hasta el final de este día."
+                fullWidth
+                required
+              />
+            </Stack>
+          </FormDialog>
+
+          <FormDialog
             open={grantOpen}
             title={`Otorgar créditos a ${user.name}`}
             submitLabel="Otorgar"
@@ -668,7 +876,7 @@ export function MemberDetailPage() {
                 onChange={(event) => setGrantType(event.target.value as PassType)}
                 fullWidth
               >
-                {PASS_TYPES.map((passType) => (
+                {GRANTABLE_PASS_TYPES.map((passType) => (
                   <MenuItem key={passType} value={passType}>
                     {PASS_TYPE_LABELS[passType]}
                   </MenuItem>

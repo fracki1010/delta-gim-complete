@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { Link, Outlet, useLocation } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
+import { BrandLogo } from '../components/ui/BrandLogo';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
 import { useAuth } from '../features/auth/hooks';
 import {
@@ -114,10 +115,17 @@ export function StaffLayout() {
           >
             <MaterialSymbol name="menu" />
           </IconButton>
-          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-            <Typography variant="h6" component="p" noWrap>
-              DELTA GIM
-            </Typography>
+          <Box
+            sx={{
+              flexGrow: 1,
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-start',
+              gap: 0.25,
+            }}
+          >
+            <BrandLogo height={26} radius={5} />
             <Typography variant="caption" component="p" color="text.secondary" noWrap>
               {active?.subtitle ?? 'Área del personal'}
             </Typography>

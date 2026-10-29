@@ -10,6 +10,7 @@ import { alpha, keyframes, useTheme } from '@mui/material/styles';
 import { useAuth } from '../hooks';
 import { homePathForRoles } from '../roles';
 import { ApiError } from '../../../lib/api-client';
+import { BrandLogo } from '../../../components/ui/BrandLogo';
 
 interface LoginLocationState {
   from?: string;
@@ -55,25 +56,6 @@ function loginErrorMessage(error: unknown): string {
     return error.message;
   }
   return 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
-}
-
-/** The small solid delta used as the brand mark and the dock handle. */
-function DeltaMark({ size = 20, tone = 'primary' }: { size?: number; tone?: 'primary' | 'muted' }) {
-  return (
-    <Box
-      aria-hidden="true"
-      sx={{
-        width: size,
-        height: size,
-        flexShrink: 0,
-        color: tone === 'primary' ? 'primary.main' : 'text.secondary',
-      }}
-    >
-      <svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false">
-        <path d="M50 6 94 90H6Z" fill="currentColor" />
-      </svg>
-    </Box>
-  );
 }
 
 /** Monochrome Google "G" mark for the custom sign-in button. */
@@ -244,39 +226,20 @@ export function LoginPage() {
               '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
             }}
           >
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <DeltaMark size={18} />
-              <Typography
-                sx={{
-                  fontFamily: font.body,
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  letterSpacing: '0.22em',
-                  textTransform: 'uppercase',
-                  color: 'text.secondary',
-                }}
-              >
-                Acceso de socios
-              </Typography>
-            </Stack>
-
             <Typography
-              component="p"
               sx={{
-                fontFamily: font.headline,
-                fontWeight: 700,
+                fontFamily: font.body,
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                letterSpacing: '0.22em',
                 textTransform: 'uppercase',
-                letterSpacing: '-0.045em',
-                lineHeight: 0.88,
-                fontSize: {
-                  xs: 'clamp(2.6rem, 13vw, 4rem)',
-                  md: 'clamp(4rem, 5.6vw, 5.5rem)',
-                },
-                m: 0,
+                color: 'text.secondary',
               }}
             >
-              DELTA GIM
+              Acceso de socios
             </Typography>
+
+            <BrandLogo height={96} radius={12} />
 
             <Typography
               sx={{
@@ -307,13 +270,6 @@ export function LoginPage() {
             '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
           }}
         >
-          <Box
-            aria-hidden="true"
-            sx={{ display: 'flex', justifyContent: 'center', opacity: 0.45, mb: 2 }}
-          >
-            <DeltaMark size={18} tone="muted" />
-          </Box>
-
           <Stack
             spacing={1.5}
             sx={{

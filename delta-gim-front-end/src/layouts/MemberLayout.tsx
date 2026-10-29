@@ -10,6 +10,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { alpha, useTheme } from '@mui/material/styles';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
+import { BrandLogo } from '../components/ui/BrandLogo';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
 import { MemberQrButton } from '../features/users/components/MemberQrButton';
@@ -76,10 +77,17 @@ export function MemberLayout() {
               gap: 1,
             }}
           >
-            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-              <Typography variant="h6" component="p" noWrap>
-                DELTA GIM
-              </Typography>
+            <Box
+              sx={{
+                flexGrow: 1,
+                minWidth: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                gap: 0.25,
+              }}
+            >
+              <BrandLogo height={26} radius={5} />
               {isDesktop ? null : (
                 <Typography variant="caption" color="text.secondary" noWrap>
                   {active.label}

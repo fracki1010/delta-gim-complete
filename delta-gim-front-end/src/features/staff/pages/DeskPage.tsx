@@ -552,158 +552,182 @@ export function DeskPage() {
         </Typography>
       </Box>
 
-      <QueryStateBoundary
-        isLoading={sessionsQuery.isLoading}
-        error={sessionsQuery.error}
-        onRetry={() => void sessionsQuery.refetch()}
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 3,
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            // Desktop splits the desk into two workspaces: the day agenda on
+            // the left, member lookup and the selected roster on the right.
+            lg: 'minmax(0, 1.15fr) minmax(0, 0.85fr)',
+          },
+          alignItems: 'start',
+        }}
       >
-        <Stack spacing={3}>
-          <Box
-            sx={{
-              display: 'grid',
-              gap: { xs: 1, sm: 2 },
-              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            }}
+        <Box sx={{ minWidth: 0 }}>
+          <QueryStateBoundary
+            isLoading={sessionsQuery.isLoading}
+            error={sessionsQuery.error}
+            onRetry={() => void sessionsQuery.refetch()}
           >
-            <MetricCard label="Sesiones hoy" value={String(scheduled.length)} hint="programadas" />
-            <MetricCard
-              label="Reservas hoy"
-              value={String(reservationsToday)}
-              hint="socios anotados"
-            />
-            <MetricCard label="Cupos libres" value={String(spotsToday)} hint="para reservar" />
-          </Box>
-
-          <Box component="section" aria-label="Clases de hoy">
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 1 }}>
-              <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-                Hoy
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Desliza para ver más
-              </Typography>
-            </Stack>
-
-            {sessions.length === 0 ? (
-              <Alert severity="info">No hay sesiones programadas para hoy.</Alert>
-            ) : (
-              <Box
-                role="list"
-                aria-label="Sesiones de hoy"
-                sx={{
-                  display: 'flex',
-                  gap: 1.5,
-                  overflowX: 'auto',
-                  px: 0.5,
-                  py: 0.5,
-                  mx: -0.5,
-                  scrollSnapType: 'x proximity',
-                  scrollbarWidth: 'none',
-                  '&::-webkit-scrollbar': { display: 'none' },
-                }}
-              >
-                {sessions.map((session) => (
-                  <Box key={session.id} role="listitem" sx={{ display: 'flex' }}>
-                    <SessionCard
-                      session={session}
-                      activityName={activityNames.get(session.activityId) ?? 'Actividad sin nombre'}
-                      coachName={coachNames.get(session.coachId ?? '') ?? null}
-                      state={sessionState(session, now)}
-                      selected={session.id === selectedId}
-                      onSelect={() => setSelectedId(session.id)}
-                    />
-                  </Box>
-                ))}
-              </Box>
-            )}
-
-            {selected ? null : sessions.length > 0 ? (
-              <Alert severity="info" sx={{ mt: 1.5 }}>
-                Selecciona una sesión para ver sus inscriptos.
-              </Alert>
-            ) : null}
-          </Box>
-        </Stack>
-      </QueryStateBoundary>
-
-      <Box component="section" aria-label="Búsqueda de socios">
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}
-        >
-          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-            Búsqueda de socios
-          </Typography>
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => setScannerOpen(true)}
-            startIcon={<MaterialSymbol name="qr_code_scanner" size={16} />}
-            sx={{ flexShrink: 0 }}
-          >
-            Escanear QR
-          </Button>
-        </Stack>
-        <TextField
-          label="Buscar un socio"
-          placeholder="Nombre o correo"
-          size="small"
-          fullWidth
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <MaterialSymbol name="search" size={18} />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
-        <Box sx={{ mt: 1.5 }}>
-          {search.trim().length < MIN_SEARCH_LENGTH ? (
-            <Alert severity="info">Escribe al menos dos caracteres para buscar.</Alert>
-          ) : (
-            <QueryStateBoundary
-              isLoading={lookupQuery.isLoading}
-              error={lookupQuery.error}
-              isEmpty={matches.length === 0}
-              emptyMessage="Ningún socio coincide con la búsqueda."
-              onRetry={() => void lookupQuery.refetch()}
-            >
+            <Stack spacing={3}>
               <Box
                 sx={{
                   display: 'grid',
-                  gap: 1,
-                  gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+                  gap: { xs: 1, sm: 2 },
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
                 }}
               >
-                {matches.map((user, index) => (
-                  <MemberCard
-                    key={user.id}
-                    user={user}
-                    featured={index === 0}
-                    onFeedback={setToast}
-                  />
-                ))}
+                <MetricCard
+                  label="Sesiones hoy"
+                  value={String(scheduled.length)}
+                  hint="programadas"
+                />
+                <MetricCard
+                  label="Reservas hoy"
+                  value={String(reservationsToday)}
+                  hint="socios anotados"
+                />
+                <MetricCard label="Cupos libres" value={String(spotsToday)} hint="para reservar" />
               </Box>
-            </QueryStateBoundary>
-          )}
-        </Box>
-      </Box>
 
-      {selected ? (
-        <SelectedSessionPanel
-          session={selected}
-          activityName={activityNames.get(selected.activityId) ?? 'Sesión'}
-          coachName={coachNames.get(selected.coachId ?? '') ?? null}
-          state={sessionState(selected, now)}
-          canBookOnBehalf={canBookOnBehalf}
-          onFeedback={setToast}
-        />
-      ) : null}
+              <Box component="section" aria-label="Clases de hoy">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 1 }}>
+                  <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
+                    Hoy
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Desliza para ver más
+                  </Typography>
+                </Stack>
+
+                {sessions.length === 0 ? (
+                  <Alert severity="info">No hay sesiones programadas para hoy.</Alert>
+                ) : (
+                  <Box
+                    role="list"
+                    aria-label="Sesiones de hoy"
+                    sx={{
+                      display: 'flex',
+                      gap: 1.5,
+                      overflowX: 'auto',
+                      px: 0.5,
+                      py: 0.5,
+                      mx: -0.5,
+                      scrollSnapType: 'x proximity',
+                      scrollbarWidth: 'none',
+                      '&::-webkit-scrollbar': { display: 'none' },
+                    }}
+                  >
+                    {sessions.map((session) => (
+                      <Box key={session.id} role="listitem" sx={{ display: 'flex' }}>
+                        <SessionCard
+                          session={session}
+                          activityName={
+                            activityNames.get(session.activityId) ?? 'Actividad sin nombre'
+                          }
+                          coachName={coachNames.get(session.coachId ?? '') ?? null}
+                          state={sessionState(session, now)}
+                          selected={session.id === selectedId}
+                          onSelect={() => setSelectedId(session.id)}
+                        />
+                      </Box>
+                    ))}
+                  </Box>
+                )}
+
+                {selected ? null : sessions.length > 0 ? (
+                  <Alert severity="info" sx={{ mt: 1.5 }}>
+                    Selecciona una sesión para ver sus inscriptos.
+                  </Alert>
+                ) : null}
+              </Box>
+            </Stack>
+          </QueryStateBoundary>
+        </Box>
+
+        <Stack spacing={3} sx={{ minWidth: 0 }}>
+          <Box component="section" aria-label="Búsqueda de socios">
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}
+            >
+              <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
+                Búsqueda de socios
+              </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setScannerOpen(true)}
+                startIcon={<MaterialSymbol name="qr_code_scanner" size={16} />}
+                sx={{ flexShrink: 0 }}
+              >
+                Escanear QR
+              </Button>
+            </Stack>
+            <TextField
+              label="Buscar un socio"
+              placeholder="Nombre o correo"
+              size="small"
+              fullWidth
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <MaterialSymbol name="search" size={18} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+            <Box sx={{ mt: 1.5 }}>
+              {search.trim().length < MIN_SEARCH_LENGTH ? (
+                <Alert severity="info">Escribe al menos dos caracteres para buscar.</Alert>
+              ) : (
+                <QueryStateBoundary
+                  isLoading={lookupQuery.isLoading}
+                  error={lookupQuery.error}
+                  isEmpty={matches.length === 0}
+                  emptyMessage="Ningún socio coincide con la búsqueda."
+                  onRetry={() => void lookupQuery.refetch()}
+                >
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gap: 1,
+                      gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+                    }}
+                  >
+                    {matches.map((user, index) => (
+                      <MemberCard
+                        key={user.id}
+                        user={user}
+                        featured={index === 0}
+                        onFeedback={setToast}
+                      />
+                    ))}
+                  </Box>
+                </QueryStateBoundary>
+              )}
+            </Box>
+          </Box>
+
+          {selected ? (
+            <SelectedSessionPanel
+              session={selected}
+              activityName={activityNames.get(selected.activityId) ?? 'Sesión'}
+              coachName={coachNames.get(selected.coachId ?? '') ?? null}
+              state={sessionState(selected, now)}
+              canBookOnBehalf={canBookOnBehalf}
+              onFeedback={setToast}
+            />
+          ) : null}
+        </Stack>
+      </Box>
 
       {scannerOpen ? (
         <Suspense fallback={null}>

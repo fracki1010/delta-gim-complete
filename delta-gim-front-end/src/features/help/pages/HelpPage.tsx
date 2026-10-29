@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { Link } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { WHATSAPP_SUPPORT_URL } from '../../booking/components/WhatsAppBanner';
 
 interface FaqItem {
@@ -166,7 +167,14 @@ function FirstSteps() {
       <Box
         component="ol"
         role="list"
-        sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.5 }}
+        sx={{
+          m: 0,
+          p: 0,
+          listStyle: 'none',
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
+          gap: 1.5,
+        }}
       >
         {FIRST_STEPS.map((step, index) => (
           <Box component="li" key={step.title} sx={{ display: 'flex', gap: 1.5, minWidth: 0 }}>
@@ -275,7 +283,7 @@ export function HelpPage() {
         px: { xs: 2, md: 4 },
         py: 2,
         mx: 'auto',
-        maxWidth: 720,
+        maxWidth: memberContentMaxWidth,
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
@@ -292,64 +300,73 @@ export function HelpPage() {
 
       <FirstSteps />
 
-      {SECTIONS.map((section) => (
-        <Box
-          component="section"
-          key={section.id}
-          aria-labelledby={`help-${section.id}-title`}
-          sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}
-        >
-          <Box>
-            <Typography id={`help-${section.id}-title`} variant="h6" component="h2">
-              {section.title}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {section.summary}
-            </Typography>
-          </Box>
-
-          <Paper
-            elevation={0}
-            sx={{
-              bgcolor: theme.tokens.color.surfaceContainerLow,
-              border: 1,
-              borderColor: 'divider',
-              borderRadius: 3,
-              overflow: 'hidden',
-            }}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+          alignItems: 'start',
+          gap: 2,
+        }}
+      >
+        {SECTIONS.map((section) => (
+          <Box
+            component="section"
+            key={section.id}
+            aria-labelledby={`help-${section.id}-title`}
+            sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}
           >
-            {section.items.map((item) => (
-              <Accordion
-                key={item.question}
-                disableGutters
-                elevation={0}
-                sx={{
-                  bgcolor: 'transparent',
-                  borderBottom: 1,
-                  borderColor: 'divider',
-                  '&:last-of-type': { borderBottom: 0 },
-                  '&::before': { display: 'none' },
-                }}
-              >
-                <AccordionSummary expandIcon={<MaterialSymbol name="expand_more" size={22} />}>
-                  <Typography variant="subtitle1" component="span" sx={{ minWidth: 0 }}>
-                    {item.question}
-                  </Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  {typeof item.answer === 'string' ? (
-                    <Typography variant="body2" color="text.secondary">
-                      {item.answer}
+            <Box>
+              <Typography id={`help-${section.id}-title`} variant="h6" component="h2">
+                {section.title}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {section.summary}
+              </Typography>
+            </Box>
+
+            <Paper
+              elevation={0}
+              sx={{
+                bgcolor: theme.tokens.color.surfaceContainerLow,
+                border: 1,
+                borderColor: 'divider',
+                borderRadius: 3,
+                overflow: 'hidden',
+              }}
+            >
+              {section.items.map((item) => (
+                <Accordion
+                  key={item.question}
+                  disableGutters
+                  elevation={0}
+                  sx={{
+                    bgcolor: 'transparent',
+                    borderBottom: 1,
+                    borderColor: 'divider',
+                    '&:last-of-type': { borderBottom: 0 },
+                    '&::before': { display: 'none' },
+                  }}
+                >
+                  <AccordionSummary expandIcon={<MaterialSymbol name="expand_more" size={22} />}>
+                    <Typography variant="subtitle1" component="span" sx={{ minWidth: 0 }}>
+                      {item.question}
                     </Typography>
-                  ) : (
-                    item.answer
-                  )}
-                </AccordionDetails>
-              </Accordion>
-            ))}
-          </Paper>
-        </Box>
-      ))}
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    {typeof item.answer === 'string' ? (
+                      <Typography variant="body2" color="text.secondary">
+                        {item.answer}
+                      </Typography>
+                    ) : (
+                      item.answer
+                    )}
+                  </AccordionDetails>
+                </Accordion>
+              ))}
+            </Paper>
+          </Box>
+        ))}
+      </Box>
 
       <ContactCard />
     </Box>

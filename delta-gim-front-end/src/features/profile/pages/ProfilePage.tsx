@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { useAuth } from '../../auth/hooks';
 import { roleLabel } from '../../auth/roles';
 import { CreditHistory } from '../../passes/components/CreditHistory';
@@ -62,7 +63,7 @@ export function ProfilePage() {
         px: { xs: 2, md: 4 },
         py: 2,
         mx: 'auto',
-        maxWidth: 720,
+        maxWidth: memberContentMaxWidth,
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
@@ -77,177 +78,190 @@ export function ProfilePage() {
         </Typography>
       </Box>
 
-      <Paper
-        data-testid="profile-identity"
-        elevation={0}
+      <Box
         sx={{
-          p: 2.5,
-          borderRadius: 3,
-          bgcolor: theme.tokens.color.surfaceContainer,
-          border: 1,
-          borderColor: 'divider',
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' },
+          alignItems: 'start',
+          gap: 2,
         }}
       >
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-          <Avatar
-            src={user.avatarUrl ?? undefined}
-            alt=""
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Paper
+            data-testid="profile-identity"
+            elevation={0}
             sx={{
-              width: 56,
-              height: 56,
-              bgcolor: 'primary.main',
-              color: 'primary.contrastText',
-              fontWeight: 700,
+              p: 2.5,
+              borderRadius: 3,
+              bgcolor: theme.tokens.color.surfaceContainer,
+              border: 1,
+              borderColor: 'divider',
             }}
           >
-            {initialOf(user.displayName)}
-          </Avatar>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h6" component="h2" noWrap>
-              {user.displayName}
-            </Typography>
-            {user.memberNumber != null ? (
-              <Typography variant="body2" color="text.secondary">
-                #{user.memberNumber}
-              </Typography>
-            ) : null}
-            <Typography variant="body2" color="text.secondary" noWrap>
-              {user.email}
-            </Typography>
-            <Stack
-              direction="row"
-              spacing={0.5}
-              sx={{ mt: 1, flexWrap: 'wrap', rowGap: 0.5 }}
-              aria-label="Roles de la cuenta"
-            >
-              {user.roles.map((role) => (
-                <Chip key={role} size="small" variant="outlined" label={roleLabel(role)} />
-              ))}
-            </Stack>
-          </Box>
-        </Stack>
-      </Paper>
-
-      <Paper
-        data-testid="profile-credits"
-        elevation={0}
-        component="section"
-        aria-labelledby="profile-credits-title"
-        sx={{
-          p: 2.5,
-          borderRadius: 3,
-          bgcolor: theme.tokens.color.surfaceContainerLow,
-          border: 1,
-          borderColor: 'divider',
-        }}
-      >
-        <Stack direction="row" spacing={1} sx={{ mb: 1.5, alignItems: 'center' }}>
-          <MaterialSymbol name="confirmation_number" size={22} />
-          <Typography id="profile-credits-title" variant="h6" component="h2">
-            Créditos
-          </Typography>
-        </Stack>
-
-        {passesQuery.isPending ? (
-          <LoadingState label="Cargando créditos…" />
-        ) : passesQuery.isError ? (
-          <Typography variant="body2" color="text.secondary">
-            No disponible.
-          </Typography>
-        ) : (
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={2}
-            divider={
-              <Divider
-                orientation="vertical"
-                flexItem
-                sx={{ display: { xs: 'none', sm: 'block' } }}
-              />
-            }
-          >
-            <Box>
-              <Typography
-                variant="h4"
-                component="p"
-                sx={{ color: 'primary.main', fontWeight: 700 }}
+            <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+              <Avatar
+                src={user.avatarUrl ?? undefined}
+                alt=""
+                sx={{
+                  width: 56,
+                  height: 56,
+                  bgcolor: 'primary.main',
+                  color: 'primary.contrastText',
+                  fontWeight: 700,
+                }}
               >
-                {summary?.availableCredits ?? 0}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                créditos disponibles
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="h6" component="p">
-                {summary?.activePasses ?? 0}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {activePassLabel(summary?.activePasses ?? 0)}
-              </Typography>
-            </Box>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="subtitle2" component="p">
-                {summary?.nextExpiresAt
-                  ? formatPassInstant(summary.nextExpiresAt)
-                  : 'Sin vencimiento'}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Próximo vencimiento
-              </Typography>
-            </Box>
-          </Stack>
-        )}
-      </Paper>
+                {initialOf(user.displayName)}
+              </Avatar>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="h6" component="h2" noWrap>
+                  {user.displayName}
+                </Typography>
+                {user.memberNumber != null ? (
+                  <Typography variant="body2" color="text.secondary">
+                    #{user.memberNumber}
+                  </Typography>
+                ) : null}
+                <Typography variant="body2" color="text.secondary" noWrap>
+                  {user.email}
+                </Typography>
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  sx={{ mt: 1, flexWrap: 'wrap', rowGap: 0.5 }}
+                  aria-label="Roles de la cuenta"
+                >
+                  {user.roles.map((role) => (
+                    <Chip key={role} size="small" variant="outlined" label={roleLabel(role)} />
+                  ))}
+                </Stack>
+              </Box>
+            </Stack>
+          </Paper>
 
-      <Box component="section" aria-labelledby="profile-passes-title">
-        <Typography id="profile-passes-title" variant="h6" component="h2" sx={{ mb: 1 }}>
-          Pases
-        </Typography>
-        {passesQuery.isPending ? (
-          <LoadingState label="Cargando pases…" />
-        ) : passesQuery.isError ? (
-          <Alert
-            severity="error"
-            action={
-              <Button color="inherit" size="small" onClick={() => void passesQuery.refetch()}>
-                Reintentar
-              </Button>
-            }
+          <Paper
+            data-testid="profile-credits"
+            elevation={0}
+            component="section"
+            aria-labelledby="profile-credits-title"
+            sx={{
+              p: 2.5,
+              borderRadius: 3,
+              bgcolor: theme.tokens.color.surfaceContainerLow,
+              border: 1,
+              borderColor: 'divider',
+            }}
           >
-            No pudimos cargar tus pases.
-          </Alert>
-        ) : (
-          <PassList
-            passes={passesQuery.data?.passes ?? []}
-            emptyMessage="Aún no tienes pases. Pídelos en recepción."
-          />
-        )}
-      </Box>
+            <Stack direction="row" spacing={1} sx={{ mb: 1.5, alignItems: 'center' }}>
+              <MaterialSymbol name="confirmation_number" size={22} />
+              <Typography id="profile-credits-title" variant="h6" component="h2">
+                Créditos
+              </Typography>
+            </Stack>
 
-      <Box component="section" aria-labelledby="profile-movements-title">
-        <Typography id="profile-movements-title" variant="h6" component="h2" sx={{ mb: 1 }}>
-          Movimientos
-        </Typography>
-        {historyQuery.isPending ? (
-          <LoadingState label="Cargando movimientos…" />
-        ) : historyQuery.isError ? (
-          <Alert
-            severity="error"
-            action={
-              <Button color="inherit" size="small" onClick={() => void historyQuery.refetch()}>
-                Reintentar
-              </Button>
-            }
-          >
-            No pudimos cargar tus movimientos.
-          </Alert>
-        ) : (
-          <CreditHistory
-            movements={historyQuery.data ?? []}
-            emptyMessage="Aún no tienes movimientos. Tus créditos otorgados y usados aparecerán aquí."
-          />
-        )}
+            {passesQuery.isPending ? (
+              <LoadingState label="Cargando créditos…" />
+            ) : passesQuery.isError ? (
+              <Typography variant="body2" color="text.secondary">
+                No disponible.
+              </Typography>
+            ) : (
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                divider={
+                  <Divider
+                    orientation="vertical"
+                    flexItem
+                    sx={{ display: { xs: 'none', sm: 'block' } }}
+                  />
+                }
+              >
+                <Box>
+                  <Typography
+                    variant="h4"
+                    component="p"
+                    sx={{ color: 'primary.main', fontWeight: 700 }}
+                  >
+                    {summary?.availableCredits ?? 0}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    créditos disponibles
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography variant="h6" component="p">
+                    {summary?.activePasses ?? 0}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {activePassLabel(summary?.activePasses ?? 0)}
+                  </Typography>
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle2" component="p">
+                    {summary?.nextExpiresAt
+                      ? formatPassInstant(summary.nextExpiresAt)
+                      : 'Sin vencimiento'}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Próximo vencimiento
+                  </Typography>
+                </Box>
+              </Stack>
+            )}
+          </Paper>
+
+          <Box component="section" aria-labelledby="profile-passes-title">
+            <Typography id="profile-passes-title" variant="h6" component="h2" sx={{ mb: 1 }}>
+              Pases
+            </Typography>
+            {passesQuery.isPending ? (
+              <LoadingState label="Cargando pases…" />
+            ) : passesQuery.isError ? (
+              <Alert
+                severity="error"
+                action={
+                  <Button color="inherit" size="small" onClick={() => void passesQuery.refetch()}>
+                    Reintentar
+                  </Button>
+                }
+              >
+                No pudimos cargar tus pases.
+              </Alert>
+            ) : (
+              <PassList
+                passes={passesQuery.data?.passes ?? []}
+                emptyMessage="Aún no tienes pases. Pídelos en recepción."
+              />
+            )}
+          </Box>
+        </Box>
+
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box component="section" aria-labelledby="profile-movements-title">
+            <Typography id="profile-movements-title" variant="h6" component="h2" sx={{ mb: 1 }}>
+              Movimientos
+            </Typography>
+            {historyQuery.isPending ? (
+              <LoadingState label="Cargando movimientos…" />
+            ) : historyQuery.isError ? (
+              <Alert
+                severity="error"
+                action={
+                  <Button color="inherit" size="small" onClick={() => void historyQuery.refetch()}>
+                    Reintentar
+                  </Button>
+                }
+              >
+                No pudimos cargar tus movimientos.
+              </Alert>
+            ) : (
+              <CreditHistory
+                movements={historyQuery.data ?? []}
+                emptyMessage="Aún no tienes movimientos. Tus créditos otorgados y usados aparecerán aquí."
+              />
+            )}
+          </Box>
+        </Box>
       </Box>
 
       <Paper

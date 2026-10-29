@@ -8,7 +8,7 @@ Admin surfaces: activity catalog, weekly schedule, and staff team management.
 
 ### Requirement: Activity Catalog Management
 
-The admin console SHALL list active and inactive activity templates in tabular form and allow creating, editing, and deactivating them. Submission MUST validate name, category (`cross | cycle | other`), duration and capacity (integers ≥ 1), color (`#RRGGBB`), and optional location, zone, icon, and default coach. Deactivation MUST require confirmation and preserve the template for existing sessions. Successful mutations MUST refresh the list and show feedback; rejected mutations MUST surface the API error without discarding entered values.
+The admin console SHALL list active and inactive activity templates as a searchable card catalog (category filters, metrics, and an inactive toggle) and allow creating, editing, deactivating, and reactivating them. Submission MUST validate name, category (`cross | cycle | other`), duration and capacity (integers ≥ 1), color (`#RRGGBB`), and optional location, zone, icon, and default coach. Deactivation MUST require confirmation and preserve the template for existing sessions. Successful mutations MUST refresh the list and show feedback; rejected mutations MUST surface the API error without discarding entered values.
 
 #### Scenario: Admin creates an activity
 

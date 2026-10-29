@@ -10,6 +10,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
+import { MemberQrButton } from '../features/users/components/MemberQrButton';
 import { BOTTOM_NAV_HEIGHT, chromeSurface } from '../theme/chrome';
 
 const BOOKING = { path: '/member', label: 'Reservar', icon: 'calendar_month' } as const;
@@ -63,6 +64,7 @@ export function MemberLayout() {
             </Typography>
           </Box>
           <NotificationBell />
+          <MemberQrButton />
           <UserMenu />
         </Toolbar>
       </AppBar>

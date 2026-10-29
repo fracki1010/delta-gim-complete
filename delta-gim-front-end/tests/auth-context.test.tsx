@@ -49,6 +49,9 @@ function Probe() {
       <button type="button" onClick={() => void login('credential')}>
         login
       </button>
+      <button type="button" onClick={() => void login('credential', 'reg-token-123')}>
+        login with registration token
+      </button>
       <button type="button" onClick={() => void logout()}>
         logout
       </button>
@@ -131,6 +134,23 @@ describe('AuthProvider', () => {
     expect(getAccessToken()).toBe('access-1');
     expect(getRefreshToken()).toBe('refresh-1');
     expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('refresh-1');
+  });
+
+  it('forwards a registration token to the Google login call', async () => {
+    vi.mocked(loginWithGoogle).mockResolvedValue(session);
+    const events = userEvent.setup();
+
+    render(
+      <AuthProvider initialUser={null}>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    await events.click(screen.getByRole('button', { name: 'login with registration token' }));
+
+    await waitFor(() => {
+      expect(loginWithGoogle).toHaveBeenCalledWith('credential', 'reg-token-123');
+    });
   });
 
   it('logs out, clears the stored tokens, and clears local auth state', async () => {

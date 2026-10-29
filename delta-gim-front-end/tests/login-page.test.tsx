@@ -27,14 +27,14 @@ const admin: AuthUser = {
   status: 'active',
 };
 
-function renderLogin(login: AuthContextValue['login']) {
+function renderLogin(login: AuthContextValue['login'], initialEntry = '/login') {
   const router = createMemoryRouter(
     [
       { path: '/login', element: <LoginPage /> },
       { path: '/staff', element: <div>staff-home</div> },
       { path: '/member', element: <div>member-home</div> },
     ],
-    { initialEntries: ['/login'] },
+    { initialEntries: [initialEntry] },
   );
 
   return render(
@@ -72,6 +72,20 @@ describe('LoginPage', () => {
     await events.click(screen.getByRole('button', { name: 'continue with google' }));
 
     expect(login).toHaveBeenCalledWith('google-credential');
+    expect(await screen.findByText('staff-home')).toBeInTheDocument();
+  });
+
+  it('forwards the registration token from the URL to login', async () => {
+    const login = vi.fn().mockResolvedValue(admin);
+    const events = userEvent.setup();
+
+    renderLogin(login, '/login?reg=reg-token-123');
+
+    expect(screen.getByText('Vas a registrarte con un enlace del gimnasio.')).toBeInTheDocument();
+
+    await events.click(screen.getByRole('button', { name: 'continue with google' }));
+
+    expect(login).toHaveBeenCalledWith('google-credential', 'reg-token-123');
     expect(await screen.findByText('staff-home')).toBeInTheDocument();
   });
 

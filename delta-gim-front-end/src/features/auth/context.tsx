@@ -70,8 +70,10 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
   }, []);
 
-  const login = useCallback(async (credential: string) => {
-    const session = await loginWithGoogle(credential);
+  const login = useCallback(async (credential: string, registrationToken?: string) => {
+    const session = registrationToken
+      ? await loginWithGoogle(credential, registrationToken)
+      : await loginWithGoogle(credential);
     setTokens(session);
     setUser(session.user);
     return session.user;

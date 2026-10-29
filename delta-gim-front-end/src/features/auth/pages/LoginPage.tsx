@@ -121,6 +121,9 @@ export function LoginPage() {
 
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
   const from = (location.state as LoginLocationState | null)?.from;
+  // A `?reg=` token comes from a shared role-registration link. It binds the
+  // new account to that role grant, so it must travel with the credential.
+  const registrationToken = new URLSearchParams(location.search).get('reg')?.trim() || undefined;
 
   // The GIS iframe needs a pixel width; keep it inside the dock at any size.
   useEffect(() => {
@@ -149,7 +152,9 @@ export function LoginPage() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const user = await login(credential);
+      const user = registrationToken
+        ? await login(credential, registrationToken)
+        : await login(credential);
       const target = from && from !== '/login' ? from : homePathForRoles(user.roles);
       navigate(target, { replace: true });
     } catch (cause) {
@@ -311,6 +316,11 @@ export function LoginPage() {
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25 }}>
                 El acceso es por invitación.
               </Typography>
+              {registrationToken ? (
+                <Typography variant="body2" sx={{ mt: 0.5, color: 'text.secondary' }}>
+                  Vas a registrarte con un enlace del gimnasio.
+                </Typography>
+              ) : null}
             </Box>
 
             {error ? (

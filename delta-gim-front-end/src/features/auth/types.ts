@@ -25,8 +25,11 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   /** True while the session restores from the persisted refresh token. */
   isLoading: boolean;
-  /** Submit a Google Identity Services credential and start a session. */
-  login: (credential: string) => Promise<AuthUser>;
+  /**
+   * Submit a Google Identity Services credential and start a session. An
+   * optional registration token applies the role grant from a shared link.
+   */
+  login: (credential: string, registrationToken?: string) => Promise<AuthUser>;
   /** End the session server-side and clear local auth state. */
   logout: () => Promise<void>;
 }

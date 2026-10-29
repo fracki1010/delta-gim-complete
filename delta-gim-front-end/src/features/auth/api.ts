@@ -20,11 +20,21 @@ export async function getCurrentUser(): Promise<AuthUser> {
   return user;
 }
 
-/** Exchange a Google Identity Services credential for a bearer session. */
-export async function loginWithGoogle(credential: string): Promise<AuthSession> {
+/**
+ * Exchange a Google Identity Services credential for a bearer session. An
+ * optional registration token binds the new account to the shared role grant
+ * when the person arrived through a role-registration link.
+ */
+export async function loginWithGoogle(
+  credential: string,
+  registrationToken?: string,
+): Promise<AuthSession> {
   return apiFetch<AuthSession>('/auth/google', {
     method: 'POST',
-    body: JSON.stringify({ credential }),
+    body: JSON.stringify({
+      credential,
+      ...(registrationToken ? { registrationToken } : {}),
+    }),
   });
 }
 

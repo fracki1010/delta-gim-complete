@@ -1,10 +1,9 @@
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
 
 export interface FormDialogProps {
   readonly open: boolean;
@@ -20,7 +19,7 @@ export interface FormDialogProps {
   readonly children: ReactNode;
 }
 
-/** Dialog-backed form with a single submit path and inline error feedback. */
+/** Bottom-sheet form with a single submit path and inline error feedback. */
 export function FormDialog({
   open,
   title,
@@ -32,30 +31,42 @@ export function FormDialog({
   onSubmit,
   children,
 }: FormDialogProps) {
+  const formId = useId();
+
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <form
+    <BottomSheet
+      open={open}
+      title={title}
+      onClose={onClose}
+      footer={
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+          <Button onClick={onClose} disabled={isSubmitting}>
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            variant="contained"
+            disabled={isSubmitting || submitDisabled}
+          >
+            {submitLabel}
+          </Button>
+        </Box>
+      }
+    >
+      <Box
+        component="form"
+        id={formId}
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();
         }}
       >
-        <DialogTitle>{title}</DialogTitle>
-        <DialogContent>
-          <Alert severity="error" sx={{ mb: 2, display: error ? 'flex' : 'none' }}>
-            {error ?? ''}
-          </Alert>
-          {children}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={isSubmitting}>
-            Cancelar
-          </Button>
-          <Button type="submit" variant="contained" disabled={isSubmitting || submitDisabled}>
-            {submitLabel}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
+        <Alert severity="error" sx={{ mb: 2, display: error ? 'flex' : 'none' }}>
+          {error ?? ''}
+        </Alert>
+        {children}
+      </Box>
+    </BottomSheet>
   );
 }

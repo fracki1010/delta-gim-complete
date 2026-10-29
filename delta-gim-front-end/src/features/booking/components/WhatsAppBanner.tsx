@@ -5,7 +5,7 @@ import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 
 /** Support entry point. Replace with the gym's business number when available. */
-const WHATSAPP_SUPPORT_URL = 'https://wa.me/';
+export const WHATSAPP_SUPPORT_URL = 'https://wa.me/';
 
 /** Persistent WhatsApp support banner. */
 export function WhatsAppBanner() {

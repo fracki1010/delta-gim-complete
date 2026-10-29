@@ -207,9 +207,7 @@ describe('Booking model', () => {
 describe('FeePayment model', () => {
   it('declares the cash-register and member-history indexes', () => {
     expect(findIndex(FeePaymentModel.schema, { tenantId: 1, paidAt: -1 })).toBeDefined();
-    expect(
-      findIndex(FeePaymentModel.schema, { tenantId: 1, userId: 1, paidAt: -1 }),
-    ).toBeDefined();
+    expect(findIndex(FeePaymentModel.schema, { tenantId: 1, userId: 1, paidAt: -1 })).toBeDefined();
   });
 
   it('requires a non-negative amount and a YYYY-MM period', async () => {

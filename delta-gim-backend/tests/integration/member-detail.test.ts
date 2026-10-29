@@ -7,12 +7,7 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { FeePaymentModel } from '../../src/models/fee-payment.js';
 import { UserModel } from '../../src/models/user.js';
-import {
-  createSession,
-  readHeaders,
-  writeHeaders,
-  type TestSession,
-} from '../helpers/session.js';
+import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import { futureDate, pastDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
 
 const app = buildApp({ apiBasePath: '/api' });
@@ -306,15 +301,11 @@ describe('GET /api/users/:id/payments', () => {
   });
 
   it('lets an admin read the history and forbids members and coaches', async () => {
-    const admin = await request(app)
-      .get(`/api/users/${ALICE_A}/payments`)
-      .set(readHeaders(adminA));
+    const admin = await request(app).get(`/api/users/${ALICE_A}/payments`).set(readHeaders(adminA));
     const member = await request(app)
       .get(`/api/users/${ALICE_A}/payments`)
       .set(readHeaders(memberA));
-    const coach = await request(app)
-      .get(`/api/users/${ALICE_A}/payments`)
-      .set(readHeaders(coachA));
+    const coach = await request(app).get(`/api/users/${ALICE_A}/payments`).set(readHeaders(coachA));
 
     expect(admin.status).toBe(200);
     expect(member.status).toBe(403);

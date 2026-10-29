@@ -69,6 +69,20 @@ describe('access tokens', () => {
     expect(claims.tenantId).toBeNull();
   });
 
+  it('round-trips the optional member number', async () => {
+    const token = await service.signAccessToken({ ...accessInput, memberNumber: 42 });
+    const claims = await service.verifyAccessToken(token);
+
+    expect(claims.memberNumber).toBe(42);
+  });
+
+  it('omits the member number when the actor has none', async () => {
+    const token = await service.signAccessToken(accessInput);
+    const claims = await service.verifyAccessToken(token);
+
+    expect(claims.memberNumber).toBeUndefined();
+  });
+
   it('rejects a token signed with another secret', async () => {
     const other = createTokenService({ ...baseConfig, accessSecret: 'z'.repeat(32) });
     const token = await other.signAccessToken(accessInput);

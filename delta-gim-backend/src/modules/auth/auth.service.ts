@@ -51,6 +51,7 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
       role,
       roles,
       status: user.status,
+      ...(user.memberNumber != null ? { memberNumber: user.memberNumber } : {}),
     });
 
     const refreshToken = await tokens.signRefreshToken({

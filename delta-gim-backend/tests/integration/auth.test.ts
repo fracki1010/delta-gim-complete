@@ -374,6 +374,48 @@ describe('invitation personalization', () => {
   });
 });
 
+describe('member number claims', () => {
+  it('includes the member number in the session payload and token claims', async () => {
+    const admin = await loginSession('admin-token');
+    await createInvitation(admin, 'member@example.com', 'member');
+
+    const response = await login('member-token');
+    expect(response.status).toBe(200);
+
+    const memberNumber = response.body.user.memberNumber;
+    expect(typeof memberNumber).toBe('number');
+    expect(memberNumber).toBeGreaterThan(0);
+
+    const session = readSession(response);
+    const me = await request(app).get('/auth/me').set('Cookie', cookieHeader(session));
+
+    expect(me.status).toBe(200);
+    expect(me.body.user.memberNumber).toBe(memberNumber);
+  });
+
+  it('keeps the member number across a refresh', async () => {
+    const admin = await loginSession('admin-token');
+    await createInvitation(admin, 'member@example.com', 'member');
+
+    const original = await login('member-token');
+    const session = readSession(original);
+
+    const refreshed = await refreshRequest(session, session.refresh);
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.user.memberNumber).toBe(original.body.user.memberNumber);
+  });
+
+  it('reports a null member number for staff without one', async () => {
+    const admin = await loginSession('admin-token');
+    await createInvitation(admin, 'coach@example.com', 'coach');
+
+    const response = await login('coach-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.memberNumber).toBeNull();
+  });
+});
+
 describe('refresh rotation and logout', () => {
   it('rotates the refresh token and detects reuse', async () => {
     const admin = await loginSession('admin-token');

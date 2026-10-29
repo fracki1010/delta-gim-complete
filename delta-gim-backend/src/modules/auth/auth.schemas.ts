@@ -40,6 +40,7 @@ export interface AuthUser {
   roles: Role[];
   tenantId: string | null;
   status: UserStatus;
+  memberNumber: number | null;
 }
 
 /** Map a stored user to the public actor shape. */
@@ -52,6 +53,7 @@ export function toAuthUser(user: HydratedDocument<User>): AuthUser {
     roles: [...user.roles],
     tenantId: user.tenantId ? String(user.tenantId) : null,
     status: user.status,
+    memberNumber: user.memberNumber ?? null,
   };
 }
 
@@ -65,5 +67,6 @@ export function toAuthUserFromClaims(claims: AccessTokenClaims): AuthUser {
     roles: claims.roles,
     tenantId: claims.tenantId,
     status: claims.status,
+    memberNumber: claims.memberNumber ?? null,
   };
 }

@@ -54,6 +54,7 @@ export interface AccessTokenInput {
   role: Role;
   roles: readonly Role[];
   status: UserStatus;
+  memberNumber?: number;
 }
 
 export interface RefreshTokenInput {
@@ -71,6 +72,7 @@ export interface AccessTokenClaims {
   role: Role;
   roles: Role[];
   status: UserStatus;
+  memberNumber?: number;
   typ: typeof ACCESS_TOKEN_TYPE;
   jti: string;
   iat: number;
@@ -96,6 +98,7 @@ const accessClaimsSchema = z.object({
   role: z.enum(ROLES),
   roles: z.array(z.enum(ROLES)).min(1),
   status: z.enum(USER_STATUSES),
+  memberNumber: z.number().int().positive().optional(),
   typ: z.literal(ACCESS_TOKEN_TYPE),
   jti: z.string().min(1),
   iat: z.number().int(),
@@ -202,6 +205,7 @@ export function createTokenService(config: TokenServiceConfig): TokenService {
         role: input.role,
         roles: [...input.roles],
         status: input.status,
+        ...(input.memberNumber != null ? { memberNumber: input.memberNumber } : {}),
         typ: ACCESS_TOKEN_TYPE,
       })
         .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })

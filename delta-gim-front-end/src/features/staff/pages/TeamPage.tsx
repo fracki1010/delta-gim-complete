@@ -19,6 +19,7 @@ import {
   type Invitation,
 } from '../../team/types';
 import { InvitationCardDialog } from '../../team/components/InvitationCardDialog';
+import RegistrationShareSheet from '../../team/components/RegistrationShareSheet';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { ForbiddenState } from '../components/ForbiddenState';
@@ -77,6 +78,7 @@ export function TeamPage() {
   const [inviteErrors, setInviteErrors] = useState<InviteFormErrors>({});
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [cardInvitation, setCardInvitation] = useState<Invitation | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<Invitation | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [editUser, setEditUser] = useState<UserSummary | null>(null);
@@ -297,6 +299,9 @@ export function TeamPage() {
         <Button variant="contained" onClick={openInvite}>
           Invitar personal
         </Button>
+        <Button variant="outlined" onClick={() => setShareOpen(true)}>
+          Compartir registro
+        </Button>
       </Box>
 
       <Box
@@ -447,6 +452,8 @@ export function TeamPage() {
       />
 
       <InvitationCardDialog invitation={cardInvitation} onClose={() => setCardInvitation(null)} />
+
+      <RegistrationShareSheet open={shareOpen} onClose={() => setShareOpen(false)} />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </Stack>

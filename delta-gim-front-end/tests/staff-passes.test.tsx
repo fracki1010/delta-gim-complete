@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../src/app/router';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
-import type { Pass, PassSummary } from '../src/features/passes/types';
+import type { CreditMovement, Pass, PassSummary } from '../src/features/passes/types';
 import type { UserSummary } from '../src/features/users/types';
 import { EMPTY_PROFILE } from './utils/userProfile';
 import { theme } from '../src/theme/theme';
@@ -31,7 +31,28 @@ const ada: UserSummary = {
   email: 'ada@example.com',
   roles: ['member'],
   status: 'active',
+  memberNumber: 7,
+  membership: {
+    status: 'active',
+    dueDate: '2030-01-01T00:00:00.000Z',
+    paidAt: '2026-01-01T00:00:00.000Z',
+  },
+  medical: { status: 'valid', expiresAt: '2030-01-01T00:00:00.000Z' },
 };
+
+function makeMember(index: number): UserSummary {
+  const suffix = String(index).padStart(2, '0');
+  return {
+    ...EMPTY_PROFILE,
+    id: `member-${suffix}`,
+    name: `Socio ${suffix}`,
+    email: `socio${suffix}@example.com`,
+    roles: ['member'],
+    status: 'active',
+  };
+}
+
+const socios = Array.from({ length: 24 }, (_, index) => makeMember(index + 1));
 
 function makePass(overrides: Partial<Pass> = {}): Pass {
   return {
@@ -59,6 +80,17 @@ function makeSummary(overrides: Partial<PassSummary> = {}): PassSummary {
   };
 }
 
+const movements: CreditMovement[] = [
+  {
+    id: 'pass:pass-1',
+    type: 'grant',
+    at: '2026-02-01T10:00:00.000Z',
+    credits: 5,
+    expiresAt: '2030-01-01T00:00:00.000Z',
+    passId: 'pass-1',
+  },
+];
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -66,8 +98,18 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-/** Staff stub: directory search, member passes and the grant mutation. */
-function staffStub(passes: readonly Pass[] = [makePass()]) {
+interface StaffStubOptions {
+  readonly members?: readonly UserSummary[];
+  readonly passes?: readonly Pass[];
+  readonly history?: readonly CreditMovement[];
+}
+
+/** Staff stub: paginated directory search, member passes, history and grants. */
+function staffStub({
+  members = [ada],
+  passes = [makePass()],
+  history = movements,
+}: StaffStubOptions = {}) {
   const granted: unknown[] = [];
 
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -101,16 +143,22 @@ function staffStub(passes: readonly Pass[] = [makePass()]) {
     }
 
     if (path.includes('/passes/user/')) {
+      if (path.endsWith('/history')) {
+        return Promise.resolve(json({ movements: history }));
+      }
       return Promise.resolve(json({ passes, summary: makeSummary() }));
     }
 
     if (path.includes('/users')) {
       const search = url.searchParams.get('search')?.toLowerCase() ?? '';
-      const matches = [ada].filter(
+      const page = Number(url.searchParams.get('page') ?? '1');
+      const limit = Number(url.searchParams.get('limit') ?? '20');
+      const matches = members.filter(
         (user) =>
           user.name.toLowerCase().includes(search) || user.email.toLowerCase().includes(search),
       );
-      return Promise.resolve(json({ users: matches }));
+      const slice = matches.slice((page - 1) * limit, page * limit);
+      return Promise.resolve(json({ users: slice, page, limit, total: matches.length }));
     }
 
     if (path.includes('/activities')) return Promise.resolve(json({ activities: [] }));
@@ -120,6 +168,23 @@ function staffStub(passes: readonly Pass[] = [makePass()]) {
 
   vi.stubGlobal('fetch', fetchMock);
   return { fetchMock, granted };
+}
+
+/** jsdom has no matchMedia; the stub fakes a desktop viewport for MUI queries. */
+function stubDesktopViewport() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query.includes('min-width:1200px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
 }
 
 function renderStaffPasses() {
@@ -149,8 +214,8 @@ async function selectAda() {
   expect(await screen.findByRole('heading', { name: 'Pases' }, WAIT)).toBeInTheDocument();
   await user.type(screen.getByLabelText('Buscar un socio'), 'ada');
 
-  expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Seleccionar' }));
+  const option = await screen.findByRole('button', { name: 'Seleccionar a Ada Lovelace' }, WAIT);
+  await user.click(option);
 
   return { user };
 }
@@ -160,7 +225,7 @@ afterEach(() => {
 });
 
 describe('staff passes console', () => {
-  it('lists a selected member passes after a directory search', async () => {
+  it('lists a selected member passes and credit movements after a directory search', async () => {
     const { fetchMock } = staffStub();
     await selectAda();
 
@@ -169,6 +234,8 @@ describe('staff passes console', () => {
     expect(within(panel).getByText(/3 de 5 créditos/)).toBeInTheDocument();
     expect(within(panel).getByText('Créditos disponibles: 3')).toBeInTheDocument();
     expect(within(panel).getByText('Pases activos: 1')).toBeInTheDocument();
+    expect(within(panel).getByText('Créditos otorgados')).toBeInTheDocument();
+    expect(within(panel).getByText('#7')).toBeInTheDocument();
 
     expect(
       fetchMock.mock.calls.some(([input]) => String(input).includes('/passes/user/member-1')),
@@ -182,7 +249,7 @@ describe('staff passes console', () => {
     await screen.findByRole('region', { name: 'Pases de Ada Lovelace' }, WAIT);
     await user.click(screen.getByRole('button', { name: 'Otorgar pase' }));
 
-    const dialog = await screen.findByRole('dialog', {}, WAIT);
+    const dialog = await screen.findByRole('dialog', { name: 'Otorgar pase a Ada Lovelace' }, WAIT);
     const creditsField = within(dialog).getByLabelText(/^Créditos/);
     await user.clear(creditsField);
     await user.type(creditsField, '5');
@@ -203,6 +270,81 @@ describe('staff passes console', () => {
     expect(body.type).toBe('pack');
     expect(body.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Otorgar pase a Ada Lovelace' })).toBeNull(),
+    );
+  });
+
+  it('requests ten members per page and paginates the directory', async () => {
+    const { fetchMock } = staffStub({ members: socios });
+    const user = userEvent.setup();
+    renderStaffPasses();
+
+    await screen.findByRole('heading', { name: 'Pases' }, WAIT);
+    await user.type(screen.getByLabelText('Buscar un socio'), 'socio');
+
+    expect(await screen.findByText('Socio 01', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByText('Socio 10')).toBeInTheDocument();
+    expect(screen.queryByText('Socio 11')).toBeNull();
+    expect(screen.getByText('Mostrando 1–10 de 24 socios')).toBeInTheDocument();
+
+    const firstPageCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/users?search=socio'),
+    );
+    expect(String(firstPageCall?.[0])).toContain('limit=10');
+    expect(String(firstPageCall?.[0])).toContain('page=1');
+
+    await user.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+
+    expect(await screen.findByText('Socio 11', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByText('Socio 20')).toBeInTheDocument();
+    expect(screen.queryByText('Socio 01')).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('page=2'))).toBe(true);
+  });
+
+  it('resets to the first page when the search changes', async () => {
+    const { fetchMock } = staffStub({ members: [ada, ...socios] });
+    const user = userEvent.setup();
+    renderStaffPasses();
+
+    await screen.findByRole('heading', { name: 'Pases' }, WAIT);
+    const searchField = screen.getByLabelText('Buscar un socio');
+    await user.type(searchField, 'socio');
+
+    expect(await screen.findByText('Socio 01', {}, WAIT)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ir a la página 2' }));
+    expect(await screen.findByText('Socio 11', {}, WAIT)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    await user.type(screen.getByLabelText('Buscar un socio'), 'ada');
+
+    expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
+
+    const lastSearchCall = [...fetchMock.mock.calls]
+      .reverse()
+      .find(([input]) => String(input).includes('search=ada'));
+    expect(String(lastSearchCall?.[0])).toContain('page=1');
+    expect(screen.queryByRole('button', { name: 'Ir a la página 2' })).toBeNull();
+  });
+
+  it('opens the selected member panel in a bottom sheet on mobile', async () => {
+    staffStub();
+    await selectAda();
+
+    const sheet = await screen.findByRole('dialog', { name: 'Pases de Ada Lovelace' }, WAIT);
+    expect(
+      within(sheet).getByRole('region', { name: 'Pases de Ada Lovelace' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the selected member panel inline on desktop', async () => {
+    staffStub();
+    stubDesktopViewport();
+    await selectAda();
+
+    expect(
+      await screen.findByRole('region', { name: 'Pases de Ada Lovelace' }, WAIT),
+    ).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Pases de Ada Lovelace' })).toBeNull();
   });
 });

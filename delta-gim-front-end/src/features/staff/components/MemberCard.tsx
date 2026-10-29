@@ -17,27 +17,10 @@ import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
 import { roleLabel } from '../../auth/roles';
 import { usePayMembership, useUpdateMedical } from '../../users/hooks';
-import type { MembershipState, MedicalState, UserSummary } from '../../users/types';
+import type { UserSummary } from '../../users/types';
 import { FormDialog } from './FormDialog';
+import { MEDICAL_STATUS_META, MEMBERSHIP_STATUS_META } from './memberStatus';
 import { StatusChip, type StatusTone } from './StatusChip';
-
-const MEMBERSHIP_META: Record<
-  MembershipState['status'],
-  { readonly label: string; readonly tone: StatusTone }
-> = {
-  none: { label: 'Sin cuota', tone: 'default' },
-  active: { label: 'Al día', tone: 'success' },
-  expired: { label: 'Vencida', tone: 'error' },
-};
-
-const MEDICAL_META: Record<
-  MedicalState['status'],
-  { readonly label: string; readonly tone: StatusTone }
-> = {
-  none: { label: 'Sin apto', tone: 'default' },
-  valid: { label: 'Vigente', tone: 'success' },
-  expired: { label: 'Vencido', tone: 'error' },
-};
 
 const EXPIRY_FORMAT = new Intl.DateTimeFormat('es-AR', {
   day: 'numeric',
@@ -158,8 +141,8 @@ export function MemberCard({ user, featured = false, onFeedback }: MemberCardPro
   const medical = useUpdateMedical();
   const [medicalOpen, setMedicalOpen] = useState(false);
 
-  const membershipMeta = MEMBERSHIP_META[user.membership.status];
-  const medicalMeta = MEDICAL_META[user.medical.status];
+  const membershipMeta = MEMBERSHIP_STATUS_META[user.membership.status];
+  const medicalMeta = MEDICAL_STATUS_META[user.medical.status];
   const membershipDetail = user.membership.dueDate
     ? `vence ${EXPIRY_FORMAT.format(new Date(user.membership.dueDate))}`
     : null;

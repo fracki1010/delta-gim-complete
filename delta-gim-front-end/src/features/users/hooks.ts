@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
 import {
   getMyQr,
   listUsers,
+  listUsersPage,
   payMembership,
   resolveUserByQr,
   rotateMyQr,
@@ -26,6 +27,25 @@ export function useUsers(filters: UserListFilters = {}, enabled = true) {
     queryKey: queryKeys.users.list({ search: search || undefined, roles, limit }),
     queryFn: () => listUsers({ search: search || undefined, roles, limit }),
     staleTime: 60_000,
+    enabled,
+  });
+}
+
+/**
+ * Paginated directory read. Keeps the previous page on screen while the next
+ * one loads so pagination never flashes an empty list.
+ */
+export function useUsersPage(filters: UserListFilters = {}, enabled = true) {
+  const search = filters.search?.trim() ?? '';
+  const roles = filters.roles ? [...filters.roles].sort() : [];
+  const limit = filters.limit ?? DEFAULT_LIMIT;
+  const page = filters.page ?? 1;
+
+  return useQuery({
+    queryKey: queryKeys.users.list({ search: search || undefined, roles, limit, page }),
+    queryFn: () => listUsersPage({ search: search || undefined, roles, limit, page }),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
     enabled,
   });
 }

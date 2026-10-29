@@ -1,9 +1,12 @@
 import { apiFetch } from '../../lib/api-client';
-import type { MemberQr, UpdateUserInput, UserListFilters, UserSummary } from './types';
+import type { MemberQr, UpdateUserInput, UserListFilters, UserPage, UserSummary } from './types';
 
-/** The backend wraps the directory page in `{ users }`. */
+/** The backend wraps a directory page in `{ users, page, limit, total }`. */
 interface UsersEnvelope {
   users: UserSummary[];
+  page?: number;
+  limit?: number;
+  total?: number;
 }
 
 /** The backend wraps a single user in `{ user }`. */
@@ -16,8 +19,11 @@ interface QrEnvelope {
   qr: MemberQr;
 }
 
-/** Search tenant members by name or email; the tenant comes from the session. */
-export async function listUsers(filters: UserListFilters = {}): Promise<UserSummary[]> {
+/**
+ * Search tenant members by name or email; the tenant comes from the session.
+ * Returns one page plus the total so a paginated list can size its controls.
+ */
+export async function listUsersPage(filters: UserListFilters = {}): Promise<UserPage> {
   const params = new URLSearchParams();
   const search = filters.search?.trim();
   if (search) {
@@ -33,9 +39,31 @@ export async function listUsers(filters: UserListFilters = {}): Promise<UserSumm
     params.set('limit', String(filters.limit));
   }
 
+  if (filters.page !== undefined) {
+    params.set('page', String(filters.page));
+  }
+
   const query = params.toString();
-  const { users } = await apiFetch<UsersEnvelope>(`/users${query ? `?${query}` : ''}`);
-  return users;
+  const envelope = await apiFetch<UsersEnvelope>(`/users${query ? `?${query}` : ''}`);
+  const users = envelope.users;
+  const limit = envelope.limit ?? filters.limit ?? users.length;
+
+  // Tolerate older or partial envelopes while the backend rolls out pagination.
+  return {
+    users,
+    page: envelope.page ?? filters.page ?? 1,
+    limit,
+    total: envelope.total ?? users.length,
+  };
+}
+
+/**
+ * Search tenant members by name or email; the tenant comes from the session.
+ * Array-only callers (pickers, coaches) keep the flat list and ignore paging.
+ */
+export async function listUsers(filters: UserListFilters = {}): Promise<UserSummary[]> {
+  const page = await listUsersPage(filters);
+  return page.users;
 }
 
 /** Replace the target user's roles and/or lifecycle status. */

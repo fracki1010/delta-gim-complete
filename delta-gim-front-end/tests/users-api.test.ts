@@ -8,6 +8,7 @@ vi.mock('../src/lib/api-client', () => ({ apiFetch }));
 
 import {
   getMyQr,
+  listUsersPage,
   payMembership,
   resolveUserByQr,
   rotateMyQr,
@@ -22,6 +23,32 @@ const user: UserSummary = {
   roles: ['member'],
   status: 'active',
 };
+
+describe('users directory api', () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+  });
+
+  it('sends the page slice and keeps the pagination metadata', async () => {
+    apiFetch.mockResolvedValueOnce({ users: [user], page: 2, limit: 10, total: 24 });
+
+    await expect(
+      listUsersPage({ search: 'ada', roles: ['member'], limit: 10, page: 2 }),
+    ).resolves.toEqual({ users: [user], page: 2, limit: 10, total: 24 });
+    expect(apiFetch).toHaveBeenCalledWith('/users?search=ada&roles=member&limit=10&page=2');
+  });
+
+  it('falls back when an older envelope omits the pagination metadata', async () => {
+    apiFetch.mockResolvedValueOnce({ users: [user] });
+
+    await expect(listUsersPage({ limit: 10 })).resolves.toEqual({
+      users: [user],
+      page: 1,
+      limit: 10,
+      total: 1,
+    });
+  });
+});
 
 describe('users membership api', () => {
   beforeEach(() => {

@@ -36,11 +36,20 @@ export interface UserSummary extends MemberSummary {
   medical: MedicalState;
 }
 
-/** Directory filters. `limit` is capped server-side at 50. */
+/** Directory filters. `limit` is capped server-side at 50; `page` is 1-based. */
 export interface UserListFilters {
   readonly search?: string;
   readonly roles?: readonly Role[];
   readonly limit?: number;
+  readonly page?: number;
+}
+
+/** One directory page plus the slicing metadata the list needs. */
+export interface UserPage {
+  readonly users: UserSummary[];
+  readonly page: number;
+  readonly limit: number;
+  readonly total: number;
 }
 
 /** Statuses an admin may set from the directory; `pending` is provisioning-only. */

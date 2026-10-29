@@ -202,7 +202,7 @@ describe('staff credit movements', () => {
     expect(await screen.findByRole('heading', { name: 'Pases' }, WAIT)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Buscar un socio'), 'ada');
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Seleccionar' }));
+    await user.click(screen.getByRole('button', { name: 'Seleccionar a Ada Lovelace' }));
 
     expect(
       await screen.findByRole('heading', { name: 'Movimientos de Ada Lovelace' }, WAIT),

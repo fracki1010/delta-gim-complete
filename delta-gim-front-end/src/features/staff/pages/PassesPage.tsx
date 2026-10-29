@@ -1,38 +1,70 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
+import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemButton from '@mui/material/ListItemButton';
 import MenuItem from '@mui/material/MenuItem';
-import Paper from '@mui/material/Paper';
+import Pagination from '@mui/material/Pagination';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { alpha, useTheme } from '@mui/material/styles';
+import { BottomSheet } from '../../../components/ui/BottomSheet';
+import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
-import { useUsers } from '../../users/hooks';
-import type { UserSummary } from '../../users/types';
-import { CreditHistory } from '../../passes/components/CreditHistory';
-import { PassList } from '../../passes/components/PassList';
-import { useGrantPass, useUserPasses, useUserPassHistory } from '../../passes/hooks';
+import { useGrantPass } from '../../passes/hooks';
 import {
   PASS_TYPES,
   PASS_TYPE_LABELS,
   defaultExpiryValue,
-  formatPassInstant,
   toIsoInstant,
 } from '../../passes/lib/format';
 import type { PassType } from '../../passes/types';
-import { DataTable, type DataTableColumn } from '../components/DataTable';
+import { useUsersPage } from '../../users/hooks';
+import type { UserSummary } from '../../users/types';
 import { FormDialog } from '../components/FormDialog';
+import { MemberPassesPanel } from '../components/MemberPassesPanel';
+import { MEDICAL_STATUS_META, MEMBERSHIP_STATUS_META } from '../components/memberStatus';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
+import { StatusChip } from '../components/StatusChip';
 
+const PAGE_SIZE = 10;
 const MIN_SEARCH_LENGTH = 2;
+const SEARCH_DEBOUNCE_MS = 300;
 const MAX_CREDITS = 1000;
 
-/** Staff credits console: find a member, inspect their passes and grant one. */
+/** Wait for typing to settle so each keystroke does not hit the directory. */
+function useDebouncedValue<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = useState(value);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+
+  return debounced;
+}
+
+function initialOf(name: string): string {
+  return name.trim().charAt(0).toUpperCase() || '?';
+}
+
+/** Staff credits console: find a member, page through the directory and grant passes. */
 export function PassesPage() {
-  const [search, setSearch] = useState('');
+  const theme = useTheme();
+  const { color } = theme.tokens;
+  const isDesktop = useMediaQuery(theme.breakpoints.up('lg'));
+
+  const [searchInput, setSearchInput] = useState('');
+  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<UserSummary | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
   const [credits, setCredits] = useState('1');
   const [expiry, setExpiry] = useState(defaultExpiryValue);
@@ -40,18 +72,20 @@ export function PassesPage() {
   const [grantError, setGrantError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const lookupQuery = useUsers(
-    { search, roles: ['member'], limit: 20 },
-    search.trim().length >= MIN_SEARCH_LENGTH,
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), SEARCH_DEBOUNCE_MS);
+  const canSearch = debouncedSearch.length >= MIN_SEARCH_LENGTH;
+
+  const membersQuery = useUsersPage(
+    { search: debouncedSearch, roles: ['member'], limit: PAGE_SIZE, page },
+    canSearch,
   );
-  const passesQuery = useUserPasses(selected?.id ?? null);
-  const historyQuery = useUserPassHistory(selected?.id ?? null);
   const grantMutation = useGrantPass();
 
-  // Inactive accounts are not useful for a grant; the server already scopes tenants.
-  const matches = (lookupQuery.data ?? []).filter((user) => user.status === 'active');
-  const passes = passesQuery.data?.passes ?? [];
-  const summary = passesQuery.data?.summary;
+  const members = membersQuery.data?.users ?? [];
+  const total = membersQuery.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const rangeStart = total === 0 ? 0 : Math.min((page - 1) * PAGE_SIZE + 1, total);
+  const rangeEnd = Math.min(page * PAGE_SIZE, total);
 
   const creditsValue = Number(credits);
   const creditsValid =
@@ -59,36 +93,21 @@ export function PassesPage() {
   const expiresAt = toIsoInstant(expiry);
   const expiryValid = expiresAt !== null && Date.parse(expiresAt) > Date.now();
 
-  const columns: readonly DataTableColumn<UserSummary>[] = [
-    {
-      id: 'name',
-      header: 'Nombre',
-      render: (user) => (
-        <Stack>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {user.name}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {user.email}
-          </Typography>
-        </Stack>
-      ),
-    },
-    {
-      id: 'actions',
-      header: '',
-      align: 'right',
-      render: (user) => (
-        <Button
-          size="small"
-          variant={selected?.id === user.id ? 'contained' : 'outlined'}
-          onClick={() => setSelected(user)}
-        >
-          {selected?.id === user.id ? 'Seleccionado' : 'Seleccionar'}
-        </Button>
-      ),
-    },
-  ];
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    // A new search always starts at the first page of its own result set.
+    setPage(1);
+  };
+
+  const clearSearch = () => {
+    setSearchInput('');
+    setPage(1);
+  };
+
+  const selectMember = (member: UserSummary) => {
+    setSelected(member);
+    setSheetOpen(true);
+  };
 
   const openGrant = () => {
     setCredits('1');
@@ -115,6 +134,187 @@ export function PassesPage() {
     );
   };
 
+  const memberList = (
+    <>
+      <TextField
+        label="Buscar un socio"
+        placeholder="Nombre o correo"
+        size="small"
+        fullWidth
+        value={searchInput}
+        onChange={(event) => handleSearchChange(event.target.value)}
+        slotProps={{
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <MaterialSymbol name="search" size={20} />
+              </InputAdornment>
+            ),
+            endAdornment: searchInput ? (
+              <InputAdornment position="end">
+                <IconButton aria-label="Limpiar búsqueda" size="small" onClick={clearSearch}>
+                  <MaterialSymbol name="close" size={18} />
+                </IconButton>
+              </InputAdornment>
+            ) : undefined,
+          },
+        }}
+      />
+
+      <Box sx={{ mt: 1.5 }}>
+        {!canSearch ? (
+          <Alert severity="info">Escribe al menos dos caracteres para buscar.</Alert>
+        ) : (
+          <QueryStateBoundary
+            isLoading={membersQuery.isLoading}
+            error={membersQuery.error}
+            isEmpty={members.length === 0}
+            emptyMessage="Ningún socio coincide con la búsqueda."
+            onRetry={() => void membersQuery.refetch()}
+          >
+            <List component="ul" aria-label="Socios" disablePadding>
+              {members.map((member) => {
+                const membershipMeta = MEMBERSHIP_STATUS_META[member.membership.status];
+                const medicalMeta = MEDICAL_STATUS_META[member.medical.status];
+                const isSelected = selected?.id === member.id;
+
+                return (
+                  <ListItem key={member.id} disablePadding sx={{ mb: 1 }}>
+                    <ListItemButton
+                      component="button"
+                      type="button"
+                      aria-label={`Seleccionar a ${member.name}`}
+                      aria-pressed={isSelected}
+                      selected={isSelected}
+                      onClick={() => selectMember(member)}
+                      sx={{
+                        alignItems: 'flex-start',
+                        gap: 1.5,
+                        px: 1.5,
+                        py: 1.25,
+                        minHeight: 56,
+                        borderRadius: 2,
+                        border: 1,
+                        borderColor: isSelected ? 'primary.main' : 'divider',
+                        bgcolor: isSelected
+                          ? alpha(color.primaryContainer, 0.12)
+                          : color.surfaceContainerLow,
+                        transition: theme.transitions.create(['border-color', 'background-color']),
+                        '&.Mui-selected': {
+                          bgcolor: alpha(color.primaryContainer, 0.12),
+                        },
+                        '&.Mui-selected:hover': {
+                          bgcolor: alpha(color.primaryContainer, 0.18),
+                        },
+                      }}
+                    >
+                      <Avatar
+                        aria-hidden
+                        sx={{
+                          width: 40,
+                          height: 40,
+                          fontSize: 16,
+                          fontWeight: 700,
+                          color: color.primaryContainer,
+                          bgcolor: alpha(color.primaryContainer, 0.14),
+                        }}
+                      >
+                        {initialOf(member.name)}
+                      </Avatar>
+
+                      <Box sx={{ minWidth: 0, flexGrow: 1, textAlign: 'left' }}>
+                        <Stack
+                          direction="row"
+                          spacing={0.75}
+                          sx={{ alignItems: 'center', minWidth: 0 }}
+                        >
+                          <Typography
+                            variant="subtitle2"
+                            noWrap
+                            sx={{ fontWeight: 700, lineHeight: 1.3 }}
+                          >
+                            {member.name}
+                          </Typography>
+                          {member.memberNumber != null ? (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={`#${member.memberNumber}`}
+                              sx={{ flexShrink: 0, fontWeight: 700 }}
+                            />
+                          ) : null}
+                        </Stack>
+                        <Typography variant="caption" color="text.secondary" component="p" noWrap>
+                          {member.email}
+                        </Typography>
+                        <Stack
+                          direction="row"
+                          spacing={0.5}
+                          sx={{ flexWrap: 'wrap', rowGap: 0.5, mt: 0.75 }}
+                        >
+                          <StatusChip label={membershipMeta.label} tone={membershipMeta.tone} />
+                          {member.medical.status !== 'none' ? (
+                            <StatusChip label={medicalMeta.label} tone={medicalMeta.tone} />
+                          ) : null}
+                        </Stack>
+                      </Box>
+
+                      <MaterialSymbol
+                        name={isSelected ? 'check_circle' : 'chevron_right'}
+                        size={22}
+                      />
+                    </ListItemButton>
+                  </ListItem>
+                );
+              })}
+            </List>
+
+            {total > PAGE_SIZE ? (
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                sx={{
+                  mt: 2,
+                  alignItems: { xs: 'stretch', sm: 'center' },
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  Mostrando {rangeStart}–{rangeEnd} de {total} socios
+                </Typography>
+                <Pagination
+                  count={pageCount}
+                  page={page}
+                  onChange={(_event, value) => setPage(value)}
+                  siblingCount={0}
+                  boundaryCount={1}
+                  aria-label="Páginas de socios"
+                  getItemAriaLabel={(itemType, pageNumber) => {
+                    if (itemType === 'previous') return 'Página anterior';
+                    if (itemType === 'next') return 'Página siguiente';
+                    if (itemType === 'first') return 'Primera página';
+                    if (itemType === 'last') return 'Última página';
+                    return `Ir a la página ${pageNumber}`;
+                  }}
+                  sx={{
+                    alignSelf: { xs: 'center', sm: 'auto' },
+                    '& .MuiPaginationItem-root': { minWidth: 44, height: 44 },
+                  }}
+                />
+              </Stack>
+            ) : null}
+          </QueryStateBoundary>
+        )}
+      </Box>
+    </>
+  );
+
+  const panel = selected ? (
+    <MemberPassesPanel member={selected} onGrant={openGrant} />
+  ) : (
+    <Alert severity="info">Selecciona un socio para ver sus pases.</Alert>
+  );
+
   return (
     <Stack spacing={2}>
       <Box>
@@ -139,120 +339,20 @@ export function PassesPage() {
           alignItems: 'start',
         }}
       >
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="subtitle1" sx={{ mb: 1 }}>
-            Buscar un socio
-          </Typography>
-          <TextField
-            label="Buscar un socio"
-            placeholder="Nombre o correo"
-            size="small"
-            fullWidth
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <Box sx={{ mt: 1.5 }}>
-            {search.trim().length < MIN_SEARCH_LENGTH ? (
-              <Alert severity="info">Escribe al menos dos caracteres para buscar.</Alert>
-            ) : (
-              <QueryStateBoundary
-                isLoading={lookupQuery.isLoading}
-                error={lookupQuery.error}
-                isEmpty={matches.length === 0}
-                emptyMessage="Ningún socio coincide con la búsqueda."
-                onRetry={() => void lookupQuery.refetch()}
-              >
-                <DataTable
-                  label="Búsqueda de socios"
-                  columns={columns}
-                  rows={matches}
-                  getRowKey={(user) => user.id}
-                  emptyMessage="Ningún socio coincide con la búsqueda."
-                />
-              </QueryStateBoundary>
-            )}
-          </Box>
-        </Box>
+        <Box sx={{ minWidth: 0 }}>{memberList}</Box>
 
-        <Box sx={{ minWidth: 0 }}>
-          {selected ? (
-            <Paper
-              component="section"
-              aria-label={`Pases de ${selected.name}`}
-              variant="outlined"
-              sx={{ p: 2 }}
-            >
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                spacing={1}
-                sx={{
-                  alignItems: { xs: 'flex-start', sm: 'center' },
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Box>
-                  <Typography variant="h6" component="h2">
-                    Pases de {selected.name}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {selected.email}
-                  </Typography>
-                </Box>
-                <Button variant="contained" onClick={openGrant}>
-                  Otorgar pase
-                </Button>
-              </Stack>
-
-              <Stack direction="row" spacing={1} sx={{ my: 2, flexWrap: 'wrap', rowGap: 1 }}>
-                <Chip
-                  size="small"
-                  color="primary"
-                  label={`Créditos disponibles: ${summary?.availableCredits ?? 0}`}
-                />
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={`Pases activos: ${summary?.activePasses ?? 0}`}
-                />
-                {summary?.nextExpiresAt ? (
-                  <Chip
-                    size="small"
-                    variant="outlined"
-                    label={`Próximo vencimiento: ${formatPassInstant(summary.nextExpiresAt)}`}
-                  />
-                ) : null}
-              </Stack>
-
-              <QueryStateBoundary
-                isLoading={passesQuery.isLoading}
-                error={passesQuery.error}
-                isEmpty={passes.length === 0}
-                emptyMessage="Este socio todavía no tiene pases."
-                onRetry={() => void passesQuery.refetch()}
-              >
-                <PassList passes={passes} />
-              </QueryStateBoundary>
-
-              <Box sx={{ mt: 3 }}>
-                <Typography variant="h6" component="h3" sx={{ mb: 1 }}>
-                  Movimientos de {selected.name}
-                </Typography>
-                <QueryStateBoundary
-                  isLoading={historyQuery.isLoading}
-                  error={historyQuery.error}
-                  isEmpty={(historyQuery.data ?? []).length === 0}
-                  emptyMessage="Este socio todavía no tiene movimientos de créditos."
-                  onRetry={() => void historyQuery.refetch()}
-                >
-                  <CreditHistory movements={historyQuery.data ?? []} />
-                </QueryStateBoundary>
-              </Box>
-            </Paper>
-          ) : (
-            <Alert severity="info">Selecciona un socio para ver sus pases.</Alert>
-          )}
-        </Box>
+        {isDesktop ? <Box sx={{ minWidth: 0 }}>{panel}</Box> : null}
       </Box>
+
+      {!isDesktop ? (
+        <BottomSheet
+          open={selected !== null && sheetOpen}
+          title={selected ? `Pases de ${selected.name}` : 'Pases'}
+          onClose={() => setSheetOpen(false)}
+        >
+          {selected ? <MemberPassesPanel member={selected} onGrant={openGrant} /> : null}
+        </BottomSheet>
+      ) : null}
 
       <FormDialog
         open={grantOpen}

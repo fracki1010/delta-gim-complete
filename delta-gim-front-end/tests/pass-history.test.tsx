@@ -137,6 +137,10 @@ function stubStaffTimeline(history: readonly CreditMovement[] = movements) {
     if (path.includes('/passes/user/')) {
       return Promise.resolve(json({ passes: [makePass()], summary }));
     }
+    if (path.endsWith('/users/member-1')) return Promise.resolve(json({ user: ada }));
+    if (path.endsWith('/users/member-1/payments')) {
+      return Promise.resolve(json({ payments: [] }));
+    }
     if (path.includes('/users')) return Promise.resolve(json({ users: [ada] }));
     if (path.includes('/activities')) return Promise.resolve(json({ activities: [] }));
     if (path.includes('/sessions')) return Promise.resolve(json({ sessions: [] }));
@@ -200,13 +204,10 @@ describe('staff credit movements', () => {
     renderStaffPasses();
 
     expect(await screen.findByRole('heading', { name: 'Pases' }, WAIT)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Buscar un socio'), 'ada');
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Seleccionar a Ada Lovelace' }));
+    await user.click(screen.getByRole('button', { name: 'Abrir ficha de Ada Lovelace' }));
 
-    expect(
-      await screen.findByRole('heading', { name: 'Movimientos de Ada Lovelace' }, WAIT),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Movimientos' }, WAIT)).toBeInTheDocument();
 
     expect(await screen.findByText('Créditos otorgados', {}, WAIT)).toBeInTheDocument();
     expect(screen.getByText('Reserva de clase')).toBeInTheDocument();

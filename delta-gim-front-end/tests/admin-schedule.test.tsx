@@ -292,6 +292,60 @@ describe('admin weekly schedule', () => {
     expect(screen.getAllByRole('region', { name: /^Sesiones del/ })).toHaveLength(7);
   });
 
+  it('shows the week total and per-day counts on the day pills', async () => {
+    stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    const rail = screen.getByRole('group', { name: 'Día de la semana' });
+    const weekPill = within(rail).getByRole('button', { name: 'Semana' });
+    expect(weekPill).toHaveAttribute('aria-pressed', 'true');
+    expect(within(weekPill).getByText('1')).toBeInTheDocument();
+
+    const { weekday, day } = formatDayChip(WEEK_START);
+    const dayLabel = `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${day}`;
+    const mondayPill = within(rail).getByRole('button', { name: dayLabel });
+    expect(mondayPill).toHaveAttribute('aria-pressed', 'false');
+    expect(within(mondayPill).getByTestId(`day-count-${WEEK_START}`)).toHaveTextContent('1');
+
+    await user.click(mondayPill);
+    expect(mondayPill).toHaveAttribute('aria-pressed', 'true');
+    expect(weekPill).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('shows per-category counts and toggles the activity chip selection', async () => {
+    const crossSession = makeSession({
+      id: 'session-cross',
+      activityId: CROSS_ACTIVITY.id,
+      startAt: `${WEEK_START}T10:00:00.000Z`,
+      endAt: `${WEEK_START}T10:45:00.000Z`,
+    });
+    stubSchedule({
+      activities: [ACTIVITY, CROSS_ACTIVITY],
+      sessions: [makeSession(), crossSession],
+    });
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    const rail = screen.getByRole('group', { name: 'Filtrar por actividad' });
+    const allChip = within(rail).getByRole('button', { name: 'Todas' });
+    const crossChip = within(rail).getByRole('button', { name: 'Cross' });
+    const cycleChip = within(rail).getByRole('button', { name: 'Cycle' });
+
+    expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    expect(within(allChip).getByTestId('activity-count-all')).toHaveTextContent('2');
+    expect(within(crossChip).getByTestId('activity-count-cross')).toHaveTextContent('1');
+    expect(within(cycleChip).getByTestId('activity-count-cycle')).toHaveTextContent('0');
+
+    await user.click(crossChip);
+    expect(crossChip).toHaveAttribute('aria-pressed', 'true');
+    expect(allChip).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('Pilates')).toBeNull();
+    expect(within(await findMonday()).getByText('Cross Training')).toBeInTheDocument();
+  });
+
   it('filters sessions by activity category and shows an empty filter state', async () => {
     const crossSession = makeSession({
       id: 'session-cross',

@@ -45,6 +45,7 @@ import { useUsers } from '../../users/hooks';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { FormDialog } from '../components/FormDialog';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
+import { ScheduleFilters, type ActivityFilter } from '../components/ScheduleFilters';
 import { SessionRoster } from '../components/SessionRoster';
 import { StatusChip, type StatusTone } from '../components/StatusChip';
 import {
@@ -84,16 +85,6 @@ const WEEKDAYS = [
   { value: 6, label: 'Sáb' },
   { value: 7, label: 'Dom' },
 ] as const;
-
-type ActivityFilter = 'all' | ActivityCategory;
-
-const ACTIVITY_FILTERS: readonly { value: ActivityFilter; label: string }[] = [
-  { value: 'all', label: 'Todas' },
-  ...ACTIVITY_CATEGORIES.map((category) => ({
-    value: category,
-    label: ACTIVITY_CATEGORY_LABELS[category],
-  })),
-];
 
 /** Session lifecycle as a staff member reads it in the week agenda. */
 const STATE_META: Record<SessionState, { readonly label: string; readonly tone: StatusTone }> = {
@@ -603,6 +594,19 @@ export function SchedulePage() {
     return counts;
   }, [days, grouped]);
 
+  // Category counts come from the whole week so the chip row shows the
+  // distribution before a filter narrows the agenda.
+  const activityCounts = useMemo(() => {
+    const counts = Object.fromEntries(
+      ACTIVITY_CATEGORIES.map((category) => [category, 0]),
+    ) as Record<ActivityCategory, number>;
+    for (const session of sessions) {
+      const category = activities.get(session.activityId)?.category ?? 'other';
+      counts[category] += 1;
+    }
+    return counts;
+  }, [sessions, activities]);
+
   const scheduled = useMemo(
     () => sessions.filter((session) => session.status === 'scheduled'),
     [sessions],
@@ -819,114 +823,16 @@ export function SchedulePage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent
-          sx={{
-            p: { xs: 1.5, sm: 2 },
-            '&:last-child': { pb: { xs: 1.5, sm: 2 } },
-          }}
-        >
-          <Stack spacing={1.5}>
-            <ToggleButtonGroup
-              exclusive
-              value={activeDay}
-              aria-label="Día de la semana"
-              onChange={(_event, next: string | null) => {
-                if (next) {
-                  setSelectedDay(next);
-                }
-              }}
-              sx={{
-                display: 'grid',
-                // Phones get a horizontal rail: eight buttons squeezed into a
-                // 320px row land around 29px wide, which is not tappable.
-                gridAutoFlow: 'column',
-                gridAutoColumns: { xs: 'minmax(56px, 1fr)', sm: 'minmax(0, 1fr)' },
-                gridTemplateColumns: { sm: 'repeat(8, minmax(0, 1fr))' },
-                gap: 0.75,
-                overflowX: { xs: 'auto', sm: 'visible' },
-                // Breathing room so the focus ring is not clipped by the rail.
-                px: { xs: 0.25, sm: 0 },
-                pt: { xs: 0.25, sm: 0 },
-                pb: { xs: 0.5, sm: 0 },
-                '& .MuiToggleButtonGroup-grouped': {
-                  m: 0,
-                  minWidth: 0,
-                  borderRadius: '999px !important',
-                  border: '1px solid',
-                  borderColor: 'divider',
-                  px: 0.25,
-                  py: 0.75,
-                  lineHeight: 1.1,
-                  flexDirection: 'column',
-                  gap: 0.25,
-                },
-              }}
-            >
-              <ToggleButton value="week" aria-label="Semana">
-                <Box component="span" sx={{ fontSize: 12, fontWeight: 700 }}>
-                  Semana
-                </Box>
-                <Box component="span" aria-hidden sx={{ fontSize: 12, color: 'text.secondary' }}>
-                  {filteredSessions.length}
-                </Box>
-              </ToggleButton>
-              {days.map((dayKey) => {
-                const { weekday, day } = formatDayChip(dayKey);
-                return (
-                  <ToggleButton
-                    key={dayKey}
-                    value={dayKey}
-                    aria-label={`${capitalize(weekday)} ${day}`}
-                  >
-                    <Box component="span" sx={{ fontSize: 12, fontWeight: 700 }}>
-                      {capitalize(weekday)}
-                    </Box>
-                    <Box component="span" sx={{ fontSize: 12, color: 'text.secondary' }}>
-                      {day}
-                    </Box>
-                    <Box
-                      component="span"
-                      aria-hidden
-                      sx={{ fontSize: 12, color: 'text.secondary' }}
-                    >
-                      {dayCounts[dayKey] ?? 0}
-                    </Box>
-                  </ToggleButton>
-                );
-              })}
-            </ToggleButtonGroup>
-
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
-            >
-              <Typography variant="caption" color="text.secondary">
-                Actividad
-              </Typography>
-              <ToggleButtonGroup
-                exclusive
-                size="small"
-                value={activityFilter}
-                aria-label="Filtrar por actividad"
-                onChange={(_event, next: ActivityFilter | null) => {
-                  if (next) {
-                    setActivityFilter(next);
-                  }
-                }}
-                sx={{ flexWrap: 'wrap', maxWidth: '100%' }}
-              >
-                {ACTIVITY_FILTERS.map((filter) => (
-                  <ToggleButton key={filter.value} value={filter.value}>
-                    {filter.label}
-                  </ToggleButton>
-                ))}
-              </ToggleButtonGroup>
-            </Stack>
-          </Stack>
-        </CardContent>
-      </Card>
+      <ScheduleFilters
+        days={days}
+        activeDay={activeDay}
+        dayCounts={dayCounts}
+        totalCount={filteredSessions.length}
+        activityFilter={activityFilter}
+        activityCounts={activityCounts}
+        onSelectDay={setSelectedDay}
+        onSelectActivity={setActivityFilter}
+      />
 
       <QueryStateBoundary
         isLoading={sessionsQuery.isLoading}

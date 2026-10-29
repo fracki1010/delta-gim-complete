@@ -2,12 +2,18 @@ import { DateTime } from 'luxon';
 import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
+import { FeePaymentModel } from '../../models/fee-payment.js';
 import { UserModel } from '../../models/user.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 import { ensureQrToken, replaceQrToken } from './qr-token.js';
 import {
+  toFeePaymentView,
   toUserSummary,
+  type FeePaymentLike,
+  type FeePaymentView,
   type ListUsersQuery,
+  type MembershipPaymentResult,
+  type PayMembershipBody,
   type UpdateUserBody,
   type UserPage,
   type UserSummary,
@@ -22,7 +28,13 @@ export interface UserService {
     userId: string,
     input: UpdateUserBody,
   ): Promise<UserSummary>;
-  payMembership(tenantId: string, userId: string): Promise<UserSummary>;
+  payMembership(
+    tenantId: string,
+    actorId: string | null,
+    userId: string,
+    input: PayMembershipBody,
+  ): Promise<MembershipPaymentResult>;
+  listPayments(tenantId: string, userId: string): Promise<FeePaymentView[]>;
   updateMedical(tenantId: string, userId: string, expiresAt: Date | null): Promise<UserSummary>;
   getMyQr(actorId: string): Promise<string>;
   rotateMyQr(actorId: string): Promise<string>;
@@ -30,6 +42,9 @@ export interface UserService {
 }
 
 const GRANTABLE_ROLES: ReadonlySet<string> = new Set(INVITABLE_ROLES);
+
+/** Newest payments a member-history read returns. */
+const MAX_MEMBER_PAYMENTS = 50;
 
 /** Every column the directory summary needs; never selects credentials. */
 const USER_SUMMARY_FIELDS =
@@ -161,7 +176,7 @@ export function createUserService(): UserService {
       return toUserSummary(updated);
     },
 
-    async payMembership(tenantId, userId) {
+    async payMembership(tenantId, actorId, userId, input) {
       const tenant = new Types.ObjectId(tenantId);
       const target = await UserModel.findOne({
         _id: new Types.ObjectId(userId),
@@ -193,7 +208,42 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserSummary(updated);
+      const user = toUserSummary(updated);
+
+      // A bare pay still extends the due date; only an explicit amount creates
+      // a ledger row, so existing desk flows keep their response shape.
+      if (input.amount === undefined) {
+        return { user };
+      }
+
+      const payment = await FeePaymentModel.create({
+        tenantId: tenant,
+        userId: target._id,
+        amount: input.amount,
+        period: DateTime.fromJSDate(dueDate, { zone: 'utc' }).toFormat('yyyy-MM'),
+        paidAt: now,
+        receivedBy: actorId ? new Types.ObjectId(actorId) : null,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      });
+
+      return { user, payment: toFeePaymentView(payment) };
+    },
+
+    async listPayments(tenantId, userId) {
+      const tenant = new Types.ObjectId(tenantId);
+      const user = new Types.ObjectId(userId);
+
+      const member = await UserModel.exists({ _id: user, tenantId: tenant });
+      if (!member) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      const payments = await FeePaymentModel.find({ tenantId: tenant, userId: user })
+        .sort({ paidAt: -1, _id: -1 })
+        .limit(MAX_MEMBER_PAYMENTS)
+        .lean();
+
+      return payments.map((payment) => toFeePaymentView(payment as FeePaymentLike));
     },
 
     async updateMedical(tenantId, userId, expiresAt) {

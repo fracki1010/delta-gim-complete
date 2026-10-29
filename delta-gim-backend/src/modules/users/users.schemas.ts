@@ -90,6 +90,20 @@ export const updateMedicalBody = z.object({
 
 export type UpdateMedicalBody = z.infer<typeof updateMedicalBody>;
 
+/**
+ * Optional fee details captured when reception records a membership payment.
+ * Both fields are optional: a bare payment still extends the due date, and only
+ * a request that carries an amount produces a ledger entry.
+ */
+export const payMembershipBody = z
+  .object({
+    amount: z.number().min(0).optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .default({});
+
+export type PayMembershipBody = z.infer<typeof payMembershipBody>;
+
 /** Minimal identity used to enrich rosters; never carries secrets. */
 export interface MemberSummary {
   id: string;
@@ -133,6 +147,36 @@ export interface UserPage {
   total: number;
 }
 
+/** Public shape of a recorded membership fee payment. */
+export interface FeePaymentView {
+  id: string;
+  userId: string;
+  amount: number;
+  /** Billing month in `YYYY-MM`, derived from the covered period. */
+  period: string;
+  paidAt: string;
+  /** Actor that collected the fee; `null` when unknown. */
+  receivedBy: string | null;
+  note: string | null;
+}
+
+/** Persistence shape the fee-payment mapper reads. */
+export interface FeePaymentLike {
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  amount: number;
+  period: string;
+  paidAt: Date;
+  receivedBy?: Types.ObjectId | null;
+  note?: string | null;
+}
+
+/** The two things a recorded payment may produce. */
+export interface MembershipPaymentResult {
+  user: UserSummary;
+  payment?: FeePaymentView;
+}
+
 export interface MemberLike {
   _id: Types.ObjectId;
   name: string;
@@ -170,6 +214,18 @@ export function toMemberSummary(user: MemberLike): MemberSummary {
     id: String(user._id),
     name: user.name,
     email: user.email,
+  };
+}
+
+export function toFeePaymentView(payment: FeePaymentLike): FeePaymentView {
+  return {
+    id: String(payment._id),
+    userId: String(payment.userId),
+    amount: payment.amount,
+    period: payment.period,
+    paidAt: payment.paidAt.toISOString(),
+    receivedBy: payment.receivedBy ? String(payment.receivedBy) : null,
+    note: payment.note ?? null,
   };
 }
 

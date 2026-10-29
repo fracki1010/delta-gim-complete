@@ -6,6 +6,7 @@ import { validate } from '../../middleware/validate.js';
 import type { UserController } from './users.controller.js';
 import {
   listUsersQuery,
+  payMembershipBody,
   qrTokenParams,
   updateMedicalBody,
   updateUserBody,
@@ -62,8 +63,15 @@ export function createUserRouter(controller: UserController, authenticate: Reque
   router.post(
     '/:id/membership/pay',
     requireRole('reception', 'admin'),
-    validate({ params: userIdParams }),
+    validate({ params: userIdParams, body: payMembershipBody }),
     controller.payMembership,
+  );
+  // Fee history is a desk/admin concern, never member self-service.
+  router.get(
+    '/:id/payments',
+    requireRole('reception', 'admin'),
+    validate({ params: userIdParams }),
+    controller.listPayments,
   );
   router.patch(
     '/:id/medical',

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { FeePaymentModel } from '../../src/models/fee-payment.js';
 import { InvitationModel } from '../../src/models/invitation.js';
 import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel } from '../../src/models/pass.js';
@@ -200,6 +201,35 @@ describe('Booking model', () => {
 
     expect(booking.status).toBe('booked');
     expect(booking.bookedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('FeePayment model', () => {
+  it('declares the cash-register and member-history indexes', () => {
+    expect(findIndex(FeePaymentModel.schema, { tenantId: 1, paidAt: -1 })).toBeDefined();
+    expect(
+      findIndex(FeePaymentModel.schema, { tenantId: 1, userId: 1, paidAt: -1 }),
+    ).toBeDefined();
+  });
+
+  it('requires a non-negative amount and a YYYY-MM period', async () => {
+    const payment = new FeePaymentModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      userId: '64b7f0c2f1a2b3c4d5e6f702',
+      amount: 1000,
+      period: '2026-10',
+    });
+
+    await expect(payment.validate()).resolves.toBeUndefined();
+    expect(payment.paidAt).toBeInstanceOf(Date);
+    expect(payment.receivedBy).toBeNull();
+
+    payment.amount = -1;
+    await expect(payment.validate()).rejects.toBeDefined();
+
+    payment.amount = 0;
+    payment.period = '2026-1';
+    await expect(payment.validate()).rejects.toBeDefined();
   });
 });
 

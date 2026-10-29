@@ -29,11 +29,31 @@ export interface MedicalState {
 
 /** Directory row returned by the staff-only `GET /users` lookup. */
 export interface UserSummary extends MemberSummary {
+  /** Profile picture taken from the Google identity; `null` when missing. */
+  avatarUrl?: string | null;
   roles: Role[];
   status: UserStatus;
   memberNumber: number | null;
   membership: MembershipState;
   medical: MedicalState;
+}
+
+/** One recorded membership fee, as exposed by `GET /users/:id/payments`. */
+export interface FeePayment {
+  readonly id: string;
+  readonly userId: string;
+  readonly amount: number;
+  /** Billing month in `YYYY-MM`, derived from the covered period. */
+  readonly period: string;
+  readonly paidAt: string;
+  readonly receivedBy?: string | null;
+  readonly note?: string | null;
+}
+
+/** Optional fee details captured when reception records a payment. */
+export interface PayMembershipInput {
+  readonly amount?: number;
+  readonly note?: string;
 }
 
 /** Directory filters. `limit` is capped server-side at 50; `page` is 1-based. */

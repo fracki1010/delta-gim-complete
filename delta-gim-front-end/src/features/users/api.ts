@@ -1,5 +1,13 @@
 import { apiFetch } from '../../lib/api-client';
-import type { MemberQr, UpdateUserInput, UserListFilters, UserPage, UserSummary } from './types';
+import type {
+  FeePayment,
+  MemberQr,
+  PayMembershipInput,
+  UpdateUserInput,
+  UserListFilters,
+  UserPage,
+  UserSummary,
+} from './types';
 
 /** The backend wraps a directory page in `{ users, page, limit, total }`. */
 interface UsersEnvelope {
@@ -17,6 +25,11 @@ interface UserEnvelope {
 /** The backend wraps the self-service QR in `{ qr }`. */
 interface QrEnvelope {
   qr: MemberQr;
+}
+
+/** The backend wraps a member's fee history in `{ payments }`. */
+interface PaymentsEnvelope {
+  payments: FeePayment[];
 }
 
 /**
@@ -66,6 +79,20 @@ export async function listUsers(filters: UserListFilters = {}): Promise<UserSumm
   return page.users;
 }
 
+/** Read one tenant member by id, including the derived fee/medical state. */
+export async function getUser(id: string): Promise<UserSummary> {
+  const { user } = await apiFetch<UserEnvelope>(`/users/${encodeURIComponent(id)}`);
+  return user;
+}
+
+/** Read the fee history for one member, newest first. */
+export async function getUserPayments(id: string): Promise<FeePayment[]> {
+  const { payments } = await apiFetch<PaymentsEnvelope>(
+    `/users/${encodeURIComponent(id)}/payments`,
+  );
+  return payments;
+}
+
 /** Replace the target user's roles and/or lifecycle status. */
 export async function updateUser(id: string, input: UpdateUserInput): Promise<UserSummary> {
   const { user } = await apiFetch<UserEnvelope>(`/users/${id}`, {
@@ -75,10 +102,19 @@ export async function updateUser(id: string, input: UpdateUserInput): Promise<Us
   return user;
 }
 
-/** Record a fee payment and return the refreshed directory row. */
-export async function payMembership(id: string): Promise<UserSummary> {
-  const { user } = await apiFetch<UserEnvelope>(`/users/${id}/membership/pay`, {
+/**
+ * Record a fee payment and return the refreshed directory row. The amount and
+ * note are optional: a bare payment still extends the due date, while a
+ * request carrying an amount also creates the cash-register ledger entry.
+ */
+export async function payMembership(
+  id: string,
+  input: PayMembershipInput = {},
+): Promise<UserSummary> {
+  const hasDetails = input.amount !== undefined || input.note !== undefined;
+  const { user } = await apiFetch<UserEnvelope>(`/users/${encodeURIComponent(id)}/membership/pay`, {
     method: 'POST',
+    ...(hasDetails ? { body: JSON.stringify(input) } : {}),
   });
   return user;
 }

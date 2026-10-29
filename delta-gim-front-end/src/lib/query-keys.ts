@@ -66,6 +66,10 @@ export const queryKeys = {
       readonly limit?: number;
       readonly page?: number;
     }) => [...root, 'users', 'list', filters] as const,
+    /** One member's full directory row. */
+    detail: (id: string) => [...root, 'users', 'detail', id] as const,
+    /** One member's fee-payment history. */
+    payments: (id: string) => [...root, 'users', 'payments', id] as const,
     /** The signed-in actor's own QR identity token. */
     myQr: () => [...root, 'users', 'me', 'qr'] as const,
   },
@@ -92,5 +96,10 @@ export const queryKeys = {
     all: () => [...root, 'analytics'] as const,
     /** Admin metrics for one window; both bounds change the payload. */
     overview: (from: string, to: string) => [...root, 'analytics', 'overview', from, to] as const,
+  },
+  cash: {
+    all: () => [...root, 'cash'] as const,
+    /** Admin cash register for one `[from, to)` window. */
+    register: (from: string, to: string) => [...root, 'cash', 'register', from, to] as const,
   },
 } as const;

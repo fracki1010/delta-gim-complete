@@ -2,6 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { queryKeys } from '../../lib/query-keys';
 import {
   getMyQr,
+  getUser,
+  getUserPayments,
   listUsers,
   listUsersPage,
   payMembership,
@@ -10,7 +12,7 @@ import {
   updateMedical,
   updateUser,
 } from './api';
-import type { UpdateUserInput, UserListFilters } from './types';
+import type { PayMembershipInput, UpdateUserInput, UserListFilters } from './types';
 
 const DEFAULT_LIMIT = 20;
 
@@ -50,6 +52,24 @@ export function useUsersPage(filters: UserListFilters = {}, enabled = true) {
   });
 }
 
+/** One member's full profile; held until a member id is in the route. */
+export function useUser(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.users.detail(id ?? ''),
+    queryFn: () => getUser(id as string),
+    enabled: Boolean(id),
+  });
+}
+
+/** One member's fee-payment history; held until a member id is in the route. */
+export function useUserPayments(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.users.payments(id ?? ''),
+    queryFn: () => getUserPayments(id as string),
+    enabled: Boolean(id),
+  });
+}
+
 /** Edit a directory user; any cached directory page is refreshed on success. */
 export function useUpdateUser() {
   const queryClient = useQueryClient();
@@ -62,14 +82,20 @@ export function useUpdateUser() {
   });
 }
 
-/** Record a fee payment; the refreshed directory row replaces the stale copy. */
+/**
+ * Record a fee payment; the refreshed directory row replaces the stale copy,
+ * the member's fee history reloads and the admin cash register is invalidated.
+ */
 export function usePayMembership() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => payMembership(id),
-    onSuccess: () => {
+    mutationFn: ({ id, input }: { id: string; input?: PayMembershipInput }) =>
+      payMembership(id, input),
+    onSuccess: (_user, { id }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.payments(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.cash.all() });
     },
   });
 }

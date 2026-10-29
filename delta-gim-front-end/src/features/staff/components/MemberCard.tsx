@@ -151,10 +151,14 @@ export function MemberCard({ user, featured = false, onFeedback }: MemberCardPro
     : null;
 
   const handlePay = () => {
-    pay.mutate(user.id, {
-      onSuccess: () => onFeedback({ message: 'Cuota registrada.', severity: 'success' }),
-      onError: (error) => onFeedback({ message: describeMutationError(error), severity: 'error' }),
-    });
+    pay.mutate(
+      { id: user.id },
+      {
+        onSuccess: () => onFeedback({ message: 'Cuota registrada.', severity: 'success' }),
+        onError: (error) =>
+          onFeedback({ message: describeMutationError(error), severity: 'error' }),
+      },
+    );
   };
 
   const openMedical = () => {

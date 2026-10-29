@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +63,16 @@ function makeSession(overrides: Partial<Session> = {}): Session {
   };
 }
 
+/** A scheduled class that is still ahead of the clock, for panel selection. */
+function upcomingSession(overrides: Partial<Session> = {}): Session {
+  const start = Date.now() + 60 * 60 * 1000;
+  return makeSession({
+    startAt: new Date(start).toISOString(),
+    endAt: new Date(start + 60 * 60 * 1000).toISOString(),
+    ...overrides,
+  });
+}
+
 function makeBooking(overrides: Partial<Booking> = {}): Booking {
   return {
     id: 'booking-1',
@@ -105,6 +115,7 @@ interface StubOptions {
   readonly sessions?: readonly Session[];
   readonly roster?: readonly Booking[];
   readonly waitlist?: readonly WaitlistEntry[];
+  readonly activities?: readonly Activity[];
   readonly attendanceFails?: boolean;
 }
 
@@ -112,6 +123,7 @@ function stubConsoles({
   sessions = [makeSession()],
   roster = [makeBooking()],
   waitlist = [makeWaitlistEntry()],
+  activities = [makeActivity()],
   attendanceFails = false,
 }: StubOptions = {}) {
   const state = { roster: [...roster] };
@@ -150,7 +162,7 @@ function stubConsoles({
     }
 
     if (path.includes('/activities')) {
-      return Promise.resolve(json({ activities: [makeActivity()] }));
+      return Promise.resolve(json({ activities }));
     }
 
     if (path.includes('/sessions') && method === 'GET') {
@@ -169,6 +181,23 @@ function stubConsoles({
 
   vi.stubGlobal('fetch', fetchMock);
   return { fetchMock, state };
+}
+
+/** Reports a desktop viewport for MUI breakpoints; jsdom has no matchMedia. */
+function stubDesktopViewport() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query.includes('min-width:900px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
 }
 
 function renderCoach() {
@@ -230,23 +259,114 @@ describe('coach console', () => {
       await screen.findByText('No hay sesiones asignadas en este rango.', {}, WAIT),
     ).toBeInTheDocument();
     expect(screen.queryByText('Acceso denegado')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('opens the roster with member identity and the FIFO waitlist', async () => {
+  it('renders the agenda as cards with KPIs for sessions, bookings and free seats', async () => {
+    stubConsoles({
+      sessions: [
+        makeSession({ id: 'session-1', bookedCount: 3, availableSpots: 9 }),
+        makeSession({
+          id: 'session-2',
+          startAt: '2026-10-21T12:00:00.000Z',
+          endAt: '2026-10-21T13:00:00.000Z',
+          bookedCount: 2,
+          availableSpots: 10,
+        }),
+      ],
+    });
+    renderCoach();
+
+    expect(await screen.findAllByRole('article', {}, WAIT)).toHaveLength(2);
+    expect(screen.queryByRole('table')).toBeNull();
+
+    const sessionsKpi = screen.getByRole('group', { name: 'Sesiones' });
+    expect(within(sessionsKpi).getByText('2')).toBeInTheDocument();
+
+    const bookingsKpi = screen.getByRole('group', { name: 'Inscriptos' });
+    expect(within(bookingsKpi).getByText('5')).toBeInTheDocument();
+
+    const freeKpi = screen.getByRole('group', { name: 'Cupos libres' });
+    expect(within(freeKpi).getByText('19')).toBeInTheDocument();
+
+    expect(screen.getByText('3/12')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Ver inscriptos/ })).toHaveLength(2);
+  });
+
+  it('switches between the week and a single day', async () => {
+    const { fetchMock } = stubConsoles();
+    const user = userEvent.setup();
+    renderCoach();
+
+    await screen.findByText('Pilates', {}, WAIT);
+
+    await user.click(screen.getByRole('button', { name: 'Día' }));
+
+    await waitFor(() => {
+      const dayCall = fetchMock.mock.calls.find(([input]) => {
+        const url = new URL(String(input), 'http://localhost');
+        return (
+          url.pathname.endsWith('/sessions') &&
+          url.searchParams.get('from') !== null &&
+          url.searchParams.get('from') === url.searchParams.get('to')
+        );
+      });
+      expect(dayCall).toBeDefined();
+    });
+    expect(screen.getByRole('button', { name: 'Día' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens the roster in a bottom sheet on a phone', async () => {
     stubConsoles();
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
 
+    const dialog = await screen.findByRole('dialog', { name: /Inscriptos — Pilates/ }, WAIT);
+    const roster = within(dialog);
+    expect(await roster.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
+    expect(roster.getByText('ada@example.com')).toBeInTheDocument();
+    expect(roster.getByText('1 reservado')).toBeInTheDocument();
+    expect(roster.getByText('Grace Hopper')).toBeInTheDocument();
+    expect(roster.getByText('#1')).toBeInTheDocument();
+
+    await user.click(roster.getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('opens the next class in a sticky roster panel on a desktop viewport', async () => {
+    stubDesktopViewport();
+    stubConsoles({
+      sessions: [
+        upcomingSession({ id: 'session-1', activityId: 'activity-1' }),
+        upcomingSession({
+          id: 'session-2',
+          activityId: 'activity-2',
+          startAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+          endAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+        }),
+      ],
+      activities: [
+        makeActivity({ id: 'activity-1', name: 'Pilates' }),
+        makeActivity({ id: 'activity-2', name: 'CrossFit' }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderCoach();
+
+    const panel = await screen.findByRole('region', { name: 'Sesión seleccionada' }, WAIT);
+    expect(within(panel).getByText('Pilates')).toBeInTheDocument();
     const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
     expect(within(roster).getByText('Ada Lovelace')).toBeInTheDocument();
-    expect(within(roster).getByText('ada@example.com')).toBeInTheDocument();
-    expect(within(roster).getByText('1 reservado')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
 
-    const waitlist = screen.getByRole('region', { name: 'Lista de espera de la sesión' });
-    expect(within(waitlist).getByText('Grace Hopper')).toBeInTheDocument();
-    expect(within(waitlist).getByText('#1')).toBeInTheDocument();
+    await user.click(screen.getByRole('article', { name: /CrossFit/ }));
+
+    expect(await within(panel).findByText('CrossFit', {}, WAIT)).toBeInTheDocument();
+    expect(within(panel).queryByText('Pilates')).toBeNull();
   });
 
   it('checks a member in optimistically and confirms the change', async () => {
@@ -254,9 +374,11 @@ describe('coach console', () => {
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
     const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Check-in' }));
+    await user.click(within(roster).getByRole('button', { name: 'Presente' }));
 
     expect(await screen.findByText('Ingreso registrado.', {}, WAIT)).toBeInTheDocument();
     expect(await within(roster).findByText('Asistió', {}, WAIT)).toBeInTheDocument();
@@ -273,7 +395,9 @@ describe('coach console', () => {
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
     const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
     await user.click(within(roster).getByRole('button', { name: 'Ausente' }));
 
@@ -289,9 +413,11 @@ describe('coach console', () => {
     const user = userEvent.setup();
     renderCoach();
 
-    await user.click(await screen.findByRole('button', { name: 'Inscriptos' }, WAIT));
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
     const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
-    await user.click(within(roster).getByRole('button', { name: 'Check-in' }));
+    await user.click(within(roster).getByRole('button', { name: 'Presente' }));
 
     expect(
       await screen.findByText(/La asistencia aún no está abierta/, {}, WAIT),

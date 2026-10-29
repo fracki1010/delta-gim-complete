@@ -55,6 +55,13 @@ export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
     allow: ['admin'],
   },
   {
+    path: '/staff/cash',
+    label: 'Caja',
+    subtitle: 'Pagos de cuota del período',
+    icon: 'payments',
+    allow: ['admin'],
+  },
+  {
     path: '/staff/analytics',
     label: 'Analítica',
     subtitle: 'Métricas del gimnasio',

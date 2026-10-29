@@ -64,6 +64,9 @@ const MemberDetailPage = lazy(() =>
     default: module.MemberDetailPage,
   })),
 );
+const CashPage = lazy(() =>
+  import('../features/staff/pages/CashPage').then((module) => ({ default: module.CashPage })),
+);
 const SchedulePage = lazy(() =>
   import('../features/staff/pages/SchedulePage').then((module) => ({
     default: module.SchedulePage,
@@ -265,6 +268,14 @@ export const routes: RouteObject[] = [
             element: (
               <StaffRoute allow={['admin']}>
                 <TeamPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'cash',
+            element: (
+              <StaffRoute allow={['admin']}>
+                <CashPage />
               </StaffRoute>
             ),
           },

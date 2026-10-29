@@ -109,7 +109,16 @@ describe('staff shell', () => {
     expect(await screen.findByRole('heading', { name: 'Actividades' })).toBeInTheDocument();
 
     const navigation = await screen.findByRole('navigation', { name: 'Destinos del personal' });
-    for (const label of ['Recepción', 'Pases', 'Horario', 'Actividades', 'Equipo']) {
+    for (const label of [
+      'Recepción',
+      'Pases',
+      'Horario',
+      'Actividades',
+      'Equipo',
+      'Caja',
+      'Analítica',
+      'Ajustes',
+    ]) {
       expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
     }
     expect(within(navigation).queryByRole('link', { name: 'Mis sesiones' })).toBeNull();

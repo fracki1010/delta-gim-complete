@@ -68,6 +68,13 @@ export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
     icon: 'insights',
     allow: ['admin'],
   },
+  {
+    path: '/staff/settings',
+    label: 'Ajustes',
+    subtitle: 'Contacto y horarios de soporte',
+    icon: 'settings',
+    allow: ['admin'],
+  },
 ];
 
 /** Destinations the actor may see in the drawer. */

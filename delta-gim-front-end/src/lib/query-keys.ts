@@ -102,4 +102,9 @@ export const queryKeys = {
     /** Admin cash register for one `[from, to)` window. */
     register: (from: string, to: string) => [...root, 'cash', 'register', from, to] as const,
   },
+  settings: {
+    all: () => [...root, 'settings'] as const,
+    /** The tenant's support contact details. */
+    detail: () => [...root, 'settings', 'detail'] as const,
+  },
 } as const;

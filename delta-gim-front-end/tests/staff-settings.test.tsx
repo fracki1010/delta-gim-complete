@@ -1,0 +1,169 @@
+import { ThemeProvider } from '@mui/material/styles';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { routes } from '../src/app/router';
+import { AuthProvider } from '../src/features/auth/context';
+import type { AuthUser, Role } from '../src/features/auth/types';
+import { staffDestinationsForRoles } from '../src/features/staff/nav';
+import { theme } from '../src/theme/theme';
+
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+
+vi.mock('../src/lib/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/api-client')>();
+  return { ...actual, apiFetch };
+});
+
+const WAIT = { timeout: 5_000 } as const;
+
+interface Settings {
+  whatsappNumber: string | null;
+  supportHours: string | null;
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  whatsappNumber: '+5491112345678',
+  supportHours: 'Lunes a viernes de 8 a 22 h',
+};
+
+/** In-memory settings stub: a PATCH mutates the document the GET returns. */
+function stubSettings(initial: Settings = DEFAULT_SETTINGS): {
+  calls: { path: string; init?: RequestInit }[];
+  settings: () => Settings;
+} {
+  let current = { ...initial };
+  const calls: { path: string; init?: RequestInit }[] = [];
+
+  apiFetch.mockImplementation((path: string, init?: RequestInit) => {
+    calls.push({ path, init });
+    if (path === '/settings') {
+      if (init?.method === 'PATCH' && typeof init.body === 'string') {
+        current = { ...current, ...(JSON.parse(init.body) as Partial<Settings>) };
+      }
+      return Promise.resolve({ settings: current });
+    }
+    return Promise.resolve({});
+  });
+
+  return { calls, settings: () => current };
+}
+
+function staffUser(role: Role): AuthUser {
+  return {
+    id: `user-${role}`,
+    email: `${role}@example.com`,
+    displayName: role,
+    avatarUrl: null,
+    roles: [role],
+    tenantId: 'tenant-1',
+    status: 'active',
+  };
+}
+
+function renderStaff(path: string, role: Role) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: 0 } },
+  });
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+
+  return {
+    router,
+    ...render(
+      <ThemeProvider theme={theme} defaultMode="dark">
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider initialUser={staffUser(role)}>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    ),
+  };
+}
+
+beforeEach(() => {
+  apiFetch.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('admin settings page', () => {
+  it('loads the configured support contact at /staff/settings', async () => {
+    stubSettings();
+    renderStaff('/staff/settings', 'admin');
+
+    expect(await screen.findByRole('heading', { name: 'Ajustes' }, WAIT)).toBeInTheDocument();
+    expect(await screen.findByLabelText('WhatsApp de soporte')).toHaveValue('+5491112345678');
+    expect(screen.getByLabelText('Horario de atención')).toHaveValue('Lunes a viernes de 8 a 22 h');
+    expect(
+      screen.getByText(/Este número recibe los mensajes de soporte de los socios/),
+    ).toBeInTheDocument();
+  });
+
+  it('saves the number and the hours and confirms with a toast', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const whatsapp = await screen.findByLabelText('WhatsApp de soporte');
+    const hours = screen.getByLabelText('Horario de atención');
+
+    await user.clear(whatsapp);
+    await user.type(whatsapp, '+54 9 11 5555-4444');
+    await user.clear(hours);
+    await user.type(hours, 'Lunes a sábado de 9 a 20 h');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(patch?.path).toBe('/settings');
+    expect(JSON.parse(String(patch?.init?.body))).toEqual({
+      whatsappNumber: '+54 9 11 5555-4444',
+      supportHours: 'Lunes a sábado de 9 a 20 h',
+    });
+  });
+
+  it('clears a blank field instead of storing an empty string', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const whatsapp = await screen.findByLabelText('WhatsApp de soporte');
+    await user.clear(whatsapp);
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await screen.findByText('Ajustes guardados.');
+
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({ whatsappNumber: null });
+  });
+
+  it('rejects an invalid number before calling the API', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const whatsapp = await screen.findByLabelText('WhatsApp de soporte');
+    await user.clear(whatsapp);
+    await user.type(whatsapp, '12345');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(screen.getByText('El WhatsApp debe tener entre 8 y 15 dígitos.')).toBeInTheDocument();
+    expect(calls.some((call) => call.init?.method === 'PATCH')).toBe(false);
+  });
+});
+
+describe('settings navigation', () => {
+  it('shows Ajustes to admins and hides it from reception', () => {
+    const adminLabels = staffDestinationsForRoles(['admin']).map((entry) => entry.label);
+    const receptionLabels = staffDestinationsForRoles(['reception']).map((entry) => entry.label);
+
+    expect(adminLabels).toContain('Ajustes');
+    expect(receptionLabels).not.toContain('Ajustes');
+  });
+});

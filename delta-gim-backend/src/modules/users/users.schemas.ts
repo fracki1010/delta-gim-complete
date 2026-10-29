@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { isRole, type Role, type UserStatus } from '../../auth/roles.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
+import type { AccessPlanView } from '../memberships/membership.schemas.js';
 
 /** Comma-separated roles (`roles=reception,coach`); unknown values are rejected. */
 const roleFilter = z
@@ -145,6 +146,14 @@ export interface UserPage {
   page: number;
   limit: number;
   total: number;
+}
+
+/**
+ * Member profile detail. `accessPlan` is derived from the membership ledger and
+ * is intentionally absent from the directory rows.
+ */
+export interface UserDetail extends UserSummary {
+  accessPlan: AccessPlanView;
 }
 
 /** Public shape of a recorded membership fee payment. */

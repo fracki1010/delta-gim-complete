@@ -5,6 +5,10 @@ import { AppError } from '../../errors/app-error.js';
 import { FeePaymentModel } from '../../models/fee-payment.js';
 import { UserModel } from '../../models/user.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
+import {
+  createMembershipService,
+  type MembershipService,
+} from '../memberships/membership.service.js';
 import { ensureQrToken, replaceQrToken } from './qr-token.js';
 import {
   toFeePaymentView,
@@ -15,13 +19,18 @@ import {
   type MembershipPaymentResult,
   type PayMembershipBody,
   type UpdateUserBody,
+  type UserDetail,
   type UserPage,
   type UserSummary,
 } from './users.schemas.js';
 
+export interface UserServiceDeps {
+  membershipService?: MembershipService;
+}
+
 export interface UserService {
   list(tenantId: string, query: ListUsersQuery): Promise<UserPage>;
-  detail(tenantId: string, userId: string): Promise<UserSummary>;
+  detail(tenantId: string, userId: string): Promise<UserDetail>;
   update(
     tenantId: string,
     actorId: string | null,
@@ -70,7 +79,8 @@ function actorObjectId(actorId: string): Types.ObjectId {
  * Only identity fields are selected, so credentials and Google subjects never
  * reach the query result in the first place.
  */
-export function createUserService(): UserService {
+export function createUserService(deps: UserServiceDeps = {}): UserService {
+  const membershipService = deps.membershipService ?? createMembershipService();
   return {
     async list(tenantId, query) {
       const filter: Record<string, unknown> = {
@@ -117,7 +127,9 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserSummary(user);
+      const accessPlan = await membershipService.accessPlanFor(tenantId, userId);
+
+      return { ...toUserSummary(user), accessPlan };
     },
 
     async update(tenantId, actorId, userId, input) {

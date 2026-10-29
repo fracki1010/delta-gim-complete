@@ -33,6 +33,9 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { createInvitationController } from './modules/invitations/invitation.controller.js';
 import { createInvitationRouter } from './modules/invitations/invitation.routes.js';
 import { createInvitationService } from './modules/invitations/invitation.service.js';
+import { createMembershipController } from './modules/memberships/membership.controller.js';
+import { createMembershipRouter } from './modules/memberships/membership.routes.js';
+import { createMembershipService } from './modules/memberships/membership.service.js';
 import { createNotificationController } from './modules/notifications/notifications.controller.js';
 import { createNotificationPort } from './modules/notifications/notifications.port.js';
 import { createNotificationRouter } from './modules/notifications/notifications.routes.js';
@@ -97,6 +100,11 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   // consumption and refunds always use the same implementation.
   const passService = createPassService({ notificationService });
 
+  // One membership ledger shared by bookings, memberships endpoints, and the
+  // member profile so a seat is never covered by two different notions of an
+  // active plan.
+  const membershipService = createMembershipService();
+
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
   const activityController = createActivityController(createActivityService());
   const analyticsController = createAnalyticsController(createAnalyticsService());
@@ -112,10 +120,11 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   );
   const waitlistController = createWaitlistController(createWaitlistService());
   const invitationController = createInvitationController(createInvitationService());
+  const membershipController = createMembershipController(membershipService);
   const registrationTokenController = createRegistrationTokenController(
     createRegistrationTokenService(tokens),
   );
-  const userController = createUserController(createUserService());
+  const userController = createUserController(createUserService({ membershipService }));
   const cashController = createCashController(createCashService());
   const settingsController = createSettingsController(createSettingsService());
   const notificationController = createNotificationController(notificationService);
@@ -146,6 +155,9 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   // paths, so each is mounted exactly once at the API-router root.
   api.use(createBookingRouter(bookingController, authenticate));
   api.use(createWaitlistRouter(waitlistController, authenticate));
+  // Membership router owns `/memberships/...` and `/users/:id/memberships`, so
+  // it is mounted at the API-router root like booking and waitlist.
+  api.use(createMembershipRouter(membershipController, authenticate));
   api.use('/invitations', createInvitationRouter(invitationController, authenticate));
   api.use(
     '/registration-tokens',

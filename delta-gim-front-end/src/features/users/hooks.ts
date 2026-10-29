@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
-import { listUsers, payMembership, updateMedical, updateUser } from './api';
+import {
+  getMyQr,
+  listUsers,
+  payMembership,
+  resolveUserByQr,
+  rotateMyQr,
+  updateMedical,
+  updateUser,
+} from './api';
 import type { UpdateUserInput, UserListFilters } from './types';
 
 const DEFAULT_LIMIT = 20;
@@ -57,4 +65,31 @@ export function useUpdateMedical() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all() });
     },
   });
+}
+
+/** The signed-in actor's QR identity; `enabled` holds it until the dialog opens. */
+export function useMyQr(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.users.myQr(),
+    queryFn: getMyQr,
+    staleTime: 5 * 60_000,
+    enabled,
+  });
+}
+
+/** Rotate the QR token in place so the open dialog re-renders with the new code. */
+export function useRotateMyQr() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: rotateMyQr,
+    onSuccess: (token) => {
+      queryClient.setQueryData(queryKeys.users.myQr(), token);
+    },
+  });
+}
+
+/** Resolve a scanned or pasted token to the member behind it. */
+export function useResolveUserByQr() {
+  return useMutation({ mutationFn: resolveUserByQr });
 }

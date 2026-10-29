@@ -65,6 +65,8 @@ export const queryKeys = {
       readonly roles?: readonly string[];
       readonly limit?: number;
     }) => [...root, 'users', 'list', filters] as const,
+    /** The signed-in actor's own QR identity token. */
+    myQr: () => [...root, 'users', 'me', 'qr'] as const,
   },
   invitations: {
     all: () => [...root, 'invitations'] as const,

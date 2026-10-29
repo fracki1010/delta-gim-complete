@@ -1,5 +1,5 @@
 import { apiFetch } from '../../lib/api-client';
-import type { UpdateUserInput, UserListFilters, UserSummary } from './types';
+import type { MemberQr, UpdateUserInput, UserListFilters, UserSummary } from './types';
 
 /** The backend wraps the directory page in `{ users }`. */
 interface UsersEnvelope {
@@ -9,6 +9,11 @@ interface UsersEnvelope {
 /** The backend wraps a single user in `{ user }`. */
 interface UserEnvelope {
   user: UserSummary;
+}
+
+/** The backend wraps the self-service QR in `{ qr }`. */
+interface QrEnvelope {
+  qr: MemberQr;
 }
 
 /** Search tenant members by name or email; the tenant comes from the session. */
@@ -56,5 +61,23 @@ export async function updateMedical(id: string, expiresAt: string | null): Promi
     method: 'PATCH',
     body: JSON.stringify({ expiresAt }),
   });
+  return user;
+}
+
+/** Read the signed-in actor's QR identity; the token is generated on first use. */
+export async function getMyQr(): Promise<string> {
+  const { qr } = await apiFetch<QrEnvelope>('/users/me/qr');
+  return qr.token;
+}
+
+/** Replace the signed-in actor's QR token, invalidating the previous code. */
+export async function rotateMyQr(): Promise<string> {
+  const { qr } = await apiFetch<QrEnvelope>('/users/me/qr/rotate', { method: 'POST' });
+  return qr.token;
+}
+
+/** Resolve a scanned or pasted token to a directory row (reception/admin only). */
+export async function resolveUserByQr(token: string): Promise<UserSummary> {
+  const { user } = await apiFetch<UserEnvelope>(`/users/by-qr/${encodeURIComponent(token)}`);
   return user;
 }

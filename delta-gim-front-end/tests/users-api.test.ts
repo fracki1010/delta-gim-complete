@@ -6,7 +6,13 @@ const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 
 vi.mock('../src/lib/api-client', () => ({ apiFetch }));
 
-import { payMembership, updateMedical } from '../src/features/users/api';
+import {
+  getMyQr,
+  payMembership,
+  resolveUserByQr,
+  rotateMyQr,
+  updateMedical,
+} from '../src/features/users/api';
 
 const user: UserSummary = {
   ...EMPTY_PROFILE,
@@ -47,5 +53,32 @@ describe('users membership api', () => {
       method: 'PATCH',
       body: JSON.stringify({ expiresAt: null }),
     });
+  });
+});
+
+describe('users QR api', () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+  });
+
+  it('reads the actor QR token', async () => {
+    apiFetch.mockResolvedValueOnce({ qr: { token: 'a'.repeat(48) } });
+
+    await expect(getMyQr()).resolves.toBe('a'.repeat(48));
+    expect(apiFetch).toHaveBeenCalledWith('/users/me/qr');
+  });
+
+  it('rotates the actor QR token', async () => {
+    apiFetch.mockResolvedValueOnce({ qr: { token: 'b'.repeat(48) } });
+
+    await expect(rotateMyQr()).resolves.toBe('b'.repeat(48));
+    expect(apiFetch).toHaveBeenCalledWith('/users/me/qr/rotate', { method: 'POST' });
+  });
+
+  it('resolves a scanned token to the member summary', async () => {
+    apiFetch.mockResolvedValueOnce({ user });
+
+    await expect(resolveUserByQr('a'.repeat(48))).resolves.toEqual(user);
+    expect(apiFetch).toHaveBeenCalledWith(`/users/by-qr/${'a'.repeat(48)}`);
   });
 });

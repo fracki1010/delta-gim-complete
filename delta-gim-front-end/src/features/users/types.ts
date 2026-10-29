@@ -46,6 +46,11 @@ export interface UserListFilters {
 /** Statuses an admin may set from the directory; `pending` is provisioning-only. */
 export type EditableUserStatus = Extract<UserStatus, 'active' | 'disabled'>;
 
+/** Self-service QR identity returned by `GET /users/me/qr`. */
+export interface MemberQr {
+  readonly token: string;
+}
+
 /** Body accepted by `PATCH /users/:id`. At least one field is required. */
 export interface UpdateUserInput {
   /** Replacement role set; `super_admin` is never grantable here. */

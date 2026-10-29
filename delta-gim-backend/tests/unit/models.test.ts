@@ -47,6 +47,15 @@ describe('User model', () => {
     });
   });
 
+  it('keeps QR tokens globally unique and skips accounts without one', () => {
+    const index = findIndex(UserModel.schema, { qrToken: 1 });
+
+    expect(index?.[1]).toMatchObject({
+      unique: true,
+      partialFilterExpression: { qrToken: { $type: 'string' } },
+    });
+  });
+
   it('defaults new users to pending with no roles', () => {
     const user = new UserModel({ googleId: 'g-1', email: 'A@Example.com', name: 'A' });
 

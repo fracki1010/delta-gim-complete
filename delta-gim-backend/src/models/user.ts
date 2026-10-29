@@ -29,6 +29,8 @@ export interface User {
   membershipPaidAt?: Date | null;
   /** Expiry of the medical certificate presented by the member. */
   medicalExpiresAt?: Date | null;
+  /** Opaque, non-guessable token embedded in the member's identity QR. */
+  qrToken?: string | null;
 }
 
 const userSchema = new Schema<User>(
@@ -48,6 +50,7 @@ const userSchema = new Schema<User>(
     membershipDueDate: { type: Date, default: null },
     membershipPaidAt: { type: Date, default: null },
     medicalExpiresAt: { type: Date, default: null },
+    qrToken: { type: String },
   },
   { timestamps: true },
 );
@@ -61,6 +64,14 @@ userSchema.index({ tenantId: 1, roles: 1 });
 userSchema.index(
   { tenantId: 1, memberNumber: 1 },
   { unique: true, partialFilterExpression: { memberNumber: { $type: 'number' } } },
+);
+
+// A QR token identifies exactly one account across every tenant. Staff and
+// pending users may not hold one yet, so only documents that actually carry a
+// string token are indexed (mirrors the memberNumber partial index).
+userSchema.index(
+  { qrToken: 1 },
+  { unique: true, partialFilterExpression: { qrToken: { $type: 'string' } } },
 );
 
 export const UserModel = model<User>('User', userSchema);

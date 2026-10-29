@@ -8,6 +8,8 @@ export interface ActivateBookingInput {
   userId: Types.ObjectId;
   /** Pass consumed by this activation; omitted for capacity-only bookings. */
   passId?: Types.ObjectId;
+  /** Membership that covered this activation instead of a credit. */
+  membershipId?: Types.ObjectId;
   /** Reset on every activation; a reactivated row gets a fresh timestamp. */
   bookedAt?: Date;
 }
@@ -24,6 +26,7 @@ export interface BookingRecord {
   cancelledBy?: BookingCancelledBy;
   attendedAt?: Date;
   passId?: Types.ObjectId | null;
+  membershipId?: Types.ObjectId | null;
   creditRefundedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -49,7 +52,15 @@ export async function activateBooking(input: ActivateBookingInput): Promise<Book
       status: 'cancelled',
     },
     {
-      $set: { status: 'booked', bookedAt, ...(input.passId ? { passId: input.passId } : {}) },
+      $set: {
+        status: 'booked',
+        bookedAt,
+        // Coverage is re-decided on every activation: a seat covered by a
+        // membership must not keep a stale pass (and vice versa), or a later
+        // cancellation could refund a credit that was never consumed.
+        passId: input.passId ?? null,
+        membershipId: input.membershipId ?? null,
+      },
       // A reactivation is a new booking, so a prior refund marker must not
       // suppress the refund for the credit consumed this time.
       $unset: { cancelledAt: 1, cancelledBy: 1, attendedAt: 1, creditRefundedAt: 1 },
@@ -66,6 +77,7 @@ export async function activateBooking(input: ActivateBookingInput): Promise<Book
     status: 'booked',
     bookedAt,
     ...(input.passId ? { passId: input.passId } : {}),
+    ...(input.membershipId ? { membershipId: input.membershipId } : {}),
   });
 
   return created;

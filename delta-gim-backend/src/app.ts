@@ -115,6 +115,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const bookingController = createBookingController(
     createBookingService({
       passService,
+      membershipService,
       notificationPort: createNotificationPort(notificationService),
     }),
   );

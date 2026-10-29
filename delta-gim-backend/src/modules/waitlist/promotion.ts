@@ -1,4 +1,4 @@
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
@@ -8,6 +8,10 @@ import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import { activateBooking } from '../bookings/booking-core.js';
 import { releaseSeat, reserveSeat } from '../bookings/capacity.js';
 import type { NotificationPort } from '../bookings/ports.js';
+import {
+  createMembershipService,
+  type MembershipService,
+} from '../memberships/membership.service.js';
 import type { ConsumedCredit, PassService } from '../passes/passes.service.js';
 
 /** A single freed seat should promote one waiter; the cap bounds poisoned queues. */
@@ -25,6 +29,8 @@ export interface PromoteNextWaiterInput {
   sessionId: Types.ObjectId;
   /** Credit ledger shared with direct bookings so promotion charges the same way. */
   passService: PassService;
+  /** Membership ledger shared with direct bookings so promotion covers seats the same way. */
+  membershipService?: MembershipService;
   now?: Date;
   notification: NotificationPort;
 }
@@ -119,6 +125,7 @@ async function refundPromotedCredit(
  */
 export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<void> {
   const now = input.now ?? new Date();
+  const membershipService = input.membershipService ?? createMembershipService();
 
   const session = await ScheduledSessionModel.findOne({
     _id: input.sessionId,
@@ -165,24 +172,36 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
       continue;
     }
 
-    // Charge before claiming the seat, mirroring a direct booking. A candidate
-    // without a usable pass is requeued and skipped so they are never promoted
-    // for free and the next waiter can take the seat.
-    let credit: ConsumedCredit;
-    try {
-      credit = await input.passService.consumeCredit(
-        String(input.tenantId),
-        String(entry.userId),
-        now,
-      );
-    } catch (error) {
-      if (isNoCreditError(error)) {
+    // A promoted member covered by an active membership takes the seat for
+    // free. Otherwise charge before claiming the seat, mirroring a direct
+    // booking: a candidate without a usable pass is requeued and skipped so
+    // they are never promoted for free and the next waiter can take the seat.
+    const membership = await membershipService.findActive(
+      String(input.tenantId),
+      String(entry.userId),
+      now,
+    );
+    let credit: ConsumedCredit | null = null;
+    let membershipId: Types.ObjectId | null = null;
+
+    if (membership) {
+      membershipId = new Types.ObjectId(membership.id);
+    } else {
+      try {
+        credit = await input.passService.consumeCredit(
+          String(input.tenantId),
+          String(entry.userId),
+          now,
+        );
+      } catch (error) {
+        if (isNoCreditError(error)) {
+          await requeueEntrySafely(input.tenantId, entry._id);
+          skipped.push(entry._id);
+          continue;
+        }
         await requeueEntrySafely(input.tenantId, entry._id);
-        skipped.push(entry._id);
-        continue;
+        throw error;
       }
-      await requeueEntrySafely(input.tenantId, entry._id);
-      throw error;
     }
 
     const reserved = await reserveSeat({
@@ -192,7 +211,9 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
     });
 
     if (!reserved) {
-      await refundPromotedCredit(input.passService, input.tenantId, credit.passId, entry.userId);
+      if (credit) {
+        await refundPromotedCredit(input.passService, input.tenantId, credit.passId, entry.userId);
+      }
       await expireEntry(input.tenantId, entry._id, now);
       continue;
     }
@@ -203,12 +224,15 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
         tenantId: input.tenantId,
         sessionId: input.sessionId,
         userId: entry.userId,
-        passId: credit.passId,
+        ...(credit ? { passId: credit.passId } : {}),
+        ...(membershipId ? { membershipId } : {}),
         bookedAt: now,
       });
     } catch (error) {
       await releaseSeat({ tenantId: input.tenantId, sessionId: input.sessionId });
-      await refundPromotedCredit(input.passService, input.tenantId, credit.passId, entry.userId);
+      if (credit) {
+        await refundPromotedCredit(input.passService, input.tenantId, credit.passId, entry.userId);
+      }
       if (isDuplicateKeyError(error)) {
         await expireEntry(input.tenantId, entry._id, now);
         continue;

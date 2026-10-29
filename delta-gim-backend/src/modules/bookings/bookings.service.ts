@@ -13,7 +13,15 @@ import { activateBooking } from './booking-core.js';
 import { refundBookingCredit } from './credit.js';
 import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
 import { noopNotificationPort, type NotificationPort } from './ports.js';
-import { createPassService, type PassService } from '../passes/passes.service.js';
+import {
+  createMembershipService,
+  type MembershipService,
+} from '../memberships/membership.service.js';
+import {
+  createPassService,
+  type ConsumedCredit,
+  type PassService,
+} from '../passes/passes.service.js';
 import { resolveMembers } from '../users/member-lookup.js';
 import { promoteNextWaiter } from '../waitlist/promotion.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
@@ -21,6 +29,7 @@ import type { SessionLike } from '../sessions/sessions.schemas.js';
 export interface BookingServiceDeps {
   notificationPort?: NotificationPort;
   passService?: PassService;
+  membershipService?: MembershipService;
   /** Overrides the validated runtime window; tests inject `0` for legacy rules. */
   attendanceWindowMinutes?: number;
 }
@@ -105,6 +114,7 @@ function reservationError(session: SessionLike | null, now: Date): AppError {
 export function createBookingService(deps: BookingServiceDeps = {}): BookingService {
   const notificationPort = deps.notificationPort ?? noopNotificationPort;
   const passService = deps.passService ?? createPassService();
+  const membershipService = deps.membershipService ?? createMembershipService();
   const attendanceWindowMinutes = deps.attendanceWindowMinutes ?? env.ATTENDANCE_WINDOW_MINUTES;
 
   /**
@@ -162,14 +172,24 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
     }
 
-    // Take the credit before claiming a seat. If the seat or the booking row
-    // cannot be secured, the orphan credit is released below; the reverse
-    // order could seat a member without ever charging the bundle.
-    const credit = await passService.consumeCredit(tenantId, userId, now);
+    // An active membership covers the seat without spending a credit. Only
+    // when no plan covers the member do we fall back to the credit ledger.
+    const membership = await membershipService.findActive(tenantId, userId, now);
+    let credit: ConsumedCredit | null = null;
+    let membershipId: Types.ObjectId | null = null;
+
+    if (membership) {
+      membershipId = new Types.ObjectId(membership.id);
+    } else {
+      // Take the credit before claiming a seat. If the seat or the booking row
+      // cannot be secured, the orphan credit is released below; the reverse
+      // order could seat a member without ever charging the bundle.
+      credit = await passService.consumeCredit(tenantId, userId, now);
+    }
 
     const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
     if (!reserved) {
-      await refundOrphanCredit(credit.passId, user, tenant);
+      if (credit) await refundOrphanCredit(credit.passId, user, tenant);
       const latest = await ScheduledSessionModel.findOne({
         _id: sessionObjectId,
         tenantId: tenant,
@@ -183,12 +203,13 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         tenantId: tenant,
         sessionId: sessionObjectId,
         userId: user,
-        passId: credit.passId,
+        ...(credit ? { passId: credit.passId } : {}),
+        ...(membershipId ? { membershipId } : {}),
         bookedAt: now,
       });
     } catch (error) {
       await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-      await refundOrphanCredit(credit.passId, user, tenant);
+      if (credit) await refundOrphanCredit(credit.passId, user, tenant);
       if (isDuplicateKeyError(error)) {
         throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
       }
@@ -215,11 +236,14 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         },
       );
       await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-      await refundBookingCredit({
-        tenantId: tenant,
-        bookingId: booking._id,
-        passService,
-      });
+      // A membership booking carries no pass, so there is nothing to refund.
+      if (credit) {
+        await refundBookingCredit({
+          tenantId: tenant,
+          bookingId: booking._id,
+          passService,
+        });
+      }
       throw new AppError(409, 'SESSION_CANCELLED', 'La sesión fue cancelada');
     }
 
@@ -305,19 +329,23 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       await releaseSeat({ tenantId: tenant, sessionId: booking.sessionId });
 
       // Member and staff cancellations carry no penalty: the consumed credit
-      // goes back to the bundle at most once, even under concurrent cancels.
-      await refundBookingCredit({
-        tenantId: tenant,
-        bookingId: cancelled._id,
-        passService,
-        now,
-      });
+      // goes back to the bundle at most once, even under concurrent cancels. A
+      // membership booking holds no pass, so it never touches the ledger.
+      if (booking.passId) {
+        await refundBookingCredit({
+          tenantId: tenant,
+          bookingId: cancelled._id,
+          passService,
+          now,
+        });
+      }
 
       if (session.status === 'scheduled') {
         await promoteNextWaiter({
           tenantId: tenant,
           sessionId: booking.sessionId,
           passService,
+          membershipService,
           now,
           notification: notificationPort,
         });

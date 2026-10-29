@@ -35,3 +35,18 @@ export interface CreateInvitationInput {
   role: InvitableRole;
   expiresInDays?: number;
 }
+
+/** Body accepted by `POST /registration-tokens`. */
+export interface CreateRegistrationTokenInput {
+  role: InvitableRole;
+  /** Lifetime in days, server-capped to 1–30. Omitted means the 7-day default. */
+  expiresInDays?: number;
+}
+
+/** Signed role-registration token returned by `POST /registration-tokens`. */
+export interface RegistrationToken {
+  /** Signed token embedded in the shareable login link (`/login?reg=`). */
+  token: string;
+  expiresAt: string;
+  role: InvitableRole;
+}

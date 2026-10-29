@@ -12,6 +12,8 @@ import RegistrationShareSheet from '../src/features/team/components/Registration
 import { theme } from '../src/theme/theme';
 
 const WAIT = { timeout: 5_000 } as const;
+const REGISTRATION_TOKEN = 'reg-token-123';
+const REGISTRATION_EXPIRY = '2026-11-05T00:00:00.000Z';
 
 const qrcode = vi.hoisted(() => ({
   toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,registration-qr'),
@@ -36,34 +38,51 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** Team reads plus the registration-token mint, echoing the requested role. */
 function stubTeam() {
   const invitations: Invitation[] = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input), 'http://localhost').pathname;
-      const method = (init?.method ?? 'GET').toUpperCase();
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    const method = (init?.method ?? 'GET').toUpperCase();
 
-      if (path.endsWith('/invitations') && method === 'GET') {
-        return Promise.resolve(json({ invitations }));
-      }
-      if (path.includes('/users')) {
-        return Promise.resolve(json({ users: [] }));
-      }
-      return Promise.resolve(json({}));
-    }),
-  );
+    if (path.endsWith('/registration-tokens') && method === 'POST') {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { role?: string };
+      return Promise.resolve(
+        json(
+          {
+            token: REGISTRATION_TOKEN,
+            expiresAt: REGISTRATION_EXPIRY,
+            role: body.role ?? 'member',
+          },
+          201,
+        ),
+      );
+    }
+    if (path.endsWith('/invitations') && method === 'GET') {
+      return Promise.resolve(json({ invitations }));
+    }
+    if (path.includes('/users')) {
+      return Promise.resolve(json({ users: [] }));
+    }
+    return Promise.resolve(json({}));
+  });
+
+  vi.stubGlobal('fetch', fetchMock);
+  return { fetchMock };
+}
+
+function queryClient() {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: 0 } },
+  });
 }
 
 function renderTeam() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: 0 } },
-  });
   const router = createMemoryRouter(routes, { initialEntries: ['/staff/team'] });
 
   return render(
     <ThemeProvider theme={theme} defaultMode="dark">
-      <QueryClientProvider client={queryClient}>
+      <QueryClientProvider client={queryClient()}>
         <AuthProvider initialUser={admin}>
           <RouterProvider router={router} />
         </AuthProvider>
@@ -75,9 +94,18 @@ function renderTeam() {
 function renderSheet() {
   return render(
     <ThemeProvider theme={theme} defaultMode="dark">
-      <RegistrationShareSheet open onClose={vi.fn()} />
+      <QueryClientProvider client={queryClient()}>
+        <RegistrationShareSheet open onClose={vi.fn()} />
+      </QueryClientProvider>
     </ThemeProvider>,
   );
+}
+
+function registrationPosts(fetchMock: ReturnType<typeof vi.fn>) {
+  return fetchMock.mock.calls.filter(([input, init]) => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    return path.endsWith('/registration-tokens') && init?.method === 'POST';
+  });
 }
 
 beforeEach(() => {
@@ -91,46 +119,56 @@ afterEach(() => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
 });
 
-describe('self-registration share sheet', () => {
-  it('renders a QR for the app URL with instructions and a copy action', async () => {
+describe('role-registration share sheet', () => {
+  it('generates a role link and renders its QR', async () => {
+    const { fetchMock } = stubTeam();
     const origin = window.location.origin;
+    const user = userEvent.setup();
 
     renderSheet();
 
+    await user.click(await screen.findByRole('combobox', { name: 'Rol' }));
+    await user.click(screen.getByRole('option', { name: 'Coach' }));
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+
     const image = await screen.findByRole('img', { name: 'Código QR para registrarte' });
     expect(image).toHaveAttribute('src', 'data:image/png;base64,registration-qr');
-    expect(screen.getByText(origin)).toBeInTheDocument();
-    expect(screen.getByText('Escaneá y entrá con Google para registrarte.')).toBeInTheDocument();
-    expect(
-      screen.getByText('El personal invitado conserva el rol y la sede de su invitación.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copiar link' })).toBeInTheDocument();
-
+    expect(screen.getByText('Enlace para registrarse como Coach')).toBeInTheDocument();
+    expect(screen.getByText(`${origin}/login?reg=${REGISTRATION_TOKEN}`)).toBeInTheDocument();
     expect(qrcode.toDataURL).toHaveBeenCalledWith(
-      origin,
+      `${origin}/login?reg=${REGISTRATION_TOKEN}`,
       expect.objectContaining({
         margin: 2,
         color: { dark: '#0c0e11', light: '#ffffff' },
       }),
     );
+
+    const posts = registrationPosts(fetchMock);
+    expect(posts).toHaveLength(1);
+    const [, init] = posts[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ role: 'coach', expiresInDays: 7 });
   });
 
-  it('copies the registration link and confirms it', async () => {
+  it('copies the generated registration link and confirms it', async () => {
+    stubTeam();
     const writeText = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
     renderSheet();
 
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
     await screen.findByRole('img', { name: 'Código QR para registrarte' });
     await user.click(screen.getByRole('button', { name: 'Copiar link' }));
 
-    expect(writeText).toHaveBeenCalledWith(window.location.origin);
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/login?reg=${REGISTRATION_TOKEN}`,
+    );
     expect(await screen.findByText('Link copiado')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Link copiado' })).toBeInTheDocument();
   });
 
-  it('opens from the team page action', async () => {
+  it('opens from the team page action and mints a link for the chosen role', async () => {
     stubTeam();
     const user = userEvent.setup();
 
@@ -140,10 +178,30 @@ describe('self-registration share sheet', () => {
     await user.click(screen.getByRole('button', { name: 'Compartir enlace de registro' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Compartir registro' }, WAIT);
-    expect(within(dialog).getByText(window.location.origin)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Generar enlace' }));
+
     expect(
-      await within(dialog).findByRole('img', { name: 'Código QR para registrarte' }),
+      await within(dialog).findByRole('img', { name: 'Código QR para registrarte' }, WAIT),
     ).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Copiar link' })).toBeInTheDocument();
+    expect(within(dialog).getByText(`Enlace para registrarse como Socio`)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(`${window.location.origin}/login?reg=${REGISTRATION_TOKEN}`),
+    ).toBeInTheDocument();
+  });
+
+  it('reports a failure to mint the link without leaving the sheet', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(json({ error: { code: 'FORBIDDEN', message: 'Missing role' } }, 403)),
+    );
+    const user = userEvent.setup();
+
+    renderSheet();
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+
+    expect(await screen.findByText('Missing role')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Código QR para registrarte' })).toBeNull();
   });
 });

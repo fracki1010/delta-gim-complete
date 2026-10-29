@@ -22,6 +22,8 @@ import {
 import { chromeSurface } from '../theme/chrome';
 
 const DRAWER_WIDTH = 248;
+/** Desktop content cap: wide enough for the two-column workspaces, not a wall. */
+const CONTENT_MAX_WIDTH = 1280;
 
 interface StaffNavigationProps {
   readonly destinations: readonly StaffDestination[];
@@ -126,6 +128,7 @@ export function StaffLayout() {
 
       <Drawer
         variant="permanent"
+        data-testid="staff-desktop-drawer"
         sx={{
           display: { xs: 'none', md: 'block' },
           width: DRAWER_WIDTH,
@@ -137,6 +140,7 @@ export function StaffLayout() {
             borderRight: 1,
             borderColor: 'divider',
             pt: 'env(safe-area-inset-top)',
+            pb: 'env(safe-area-inset-bottom)',
           },
         }}
       >
@@ -179,8 +183,14 @@ export function StaffLayout() {
           <Toolbar />
         </Box>
         <Box
+          data-testid="staff-content"
           sx={{
             flexGrow: 1,
+            width: '100%',
+            // The permanent sidebar already narrows the canvas; cap the reading
+            // width on desktop so the two-column pages stay balanced.
+            maxWidth: { md: CONTENT_MAX_WIDTH },
+            mx: 'auto',
             p: { xs: 2, md: 4 },
             pb: {
               xs: 'calc(16px + env(safe-area-inset-bottom))',

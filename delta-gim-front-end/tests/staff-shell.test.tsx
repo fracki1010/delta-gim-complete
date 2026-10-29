@@ -50,6 +50,24 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** jsdom has no matchMedia; the stub fakes a desktop viewport for MUI queries. */
+function stubDesktopViewport() {
+  vi.stubGlobal(
+    'matchMedia',
+    (query: string): MediaQueryList =>
+      ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
 /** Empty member and staff payloads so the lazy routes resolve without a network. */
 function stubStaffData() {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
@@ -210,5 +228,25 @@ describe('staff shell', () => {
 
     expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/staff/desk');
+  });
+
+  it('renders the permanent desktop sidebar with the role-filtered destinations', async () => {
+    stubDesktopViewport();
+    stubStaffData();
+    renderStaff('/staff/activities', 'admin');
+
+    expect(await screen.findByRole('heading', { name: 'Actividades' })).toBeInTheDocument();
+
+    const sidebar = screen.getByTestId('staff-desktop-drawer');
+    const navigation = within(sidebar).getByRole('navigation', {
+      name: 'Destinos del personal',
+    });
+    expect(within(navigation).getByRole('link', { name: 'Actividades' })).toHaveClass(
+      'Mui-selected',
+    );
+    for (const label of ['Recepción', 'Pases', 'Horario', 'Equipo', 'Analítica']) {
+      expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByTestId('staff-content')).toBeInTheDocument();
   });
 });

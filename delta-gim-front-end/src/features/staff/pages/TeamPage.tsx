@@ -299,43 +299,52 @@ export function TeamPage() {
         </Button>
       </Box>
 
-      <Stack spacing={1.5}>
-        <Typography variant="h6" component="h2">
-          Invitaciones
-        </Typography>
-        <QueryStateBoundary
-          isLoading={invitationsQuery.isLoading}
-          error={invitationsQuery.error}
-          onRetry={() => void invitationsQuery.refetch()}
-        >
-          <DataTable
-            label="Invitaciones"
-            columns={invitationColumns}
-            rows={invitations}
-            getRowKey={(invitation) => invitation.id}
-            emptyMessage="Aún no hay invitaciones."
-          />
-        </QueryStateBoundary>
-      </Stack>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 3,
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' },
+          alignItems: 'start',
+        }}
+      >
+        <Stack spacing={1.5} sx={{ minWidth: 0 }}>
+          <Typography variant="h6" component="h2">
+            Invitaciones
+          </Typography>
+          <QueryStateBoundary
+            isLoading={invitationsQuery.isLoading}
+            error={invitationsQuery.error}
+            onRetry={() => void invitationsQuery.refetch()}
+          >
+            <DataTable
+              label="Invitaciones"
+              columns={invitationColumns}
+              rows={invitations}
+              getRowKey={(invitation) => invitation.id}
+              emptyMessage="Aún no hay invitaciones."
+            />
+          </QueryStateBoundary>
+        </Stack>
 
-      <Stack spacing={1.5}>
-        <Typography variant="h6" component="h2">
-          Directorio del personal
-        </Typography>
-        <QueryStateBoundary
-          isLoading={usersQuery.isLoading}
-          error={usersQuery.error}
-          onRetry={() => void usersQuery.refetch()}
-        >
-          <DataTable
-            label="Directorio del personal"
-            columns={staffColumns}
-            rows={staff}
-            getRowKey={(user) => user.id}
-            emptyMessage="Aún no hay cuentas de personal."
-          />
-        </QueryStateBoundary>
-      </Stack>
+        <Stack spacing={1.5} sx={{ minWidth: 0 }}>
+          <Typography variant="h6" component="h2">
+            Directorio del personal
+          </Typography>
+          <QueryStateBoundary
+            isLoading={usersQuery.isLoading}
+            error={usersQuery.error}
+            onRetry={() => void usersQuery.refetch()}
+          >
+            <DataTable
+              label="Directorio del personal"
+              columns={staffColumns}
+              rows={staff}
+              getRowKey={(user) => user.id}
+              emptyMessage="Aún no hay cuentas de personal."
+            />
+          </QueryStateBoundary>
+        </Stack>
+      </Box>
 
       <FormDialog
         open={inviteOpen}

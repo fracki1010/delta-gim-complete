@@ -148,59 +148,73 @@ export function AnalyticsPage() {
         onRetry={() => void overviewQuery.refetch()}
       >
         {overview ? (
-          <Stack spacing={3}>
-            <Box
-              sx={{
-                display: 'grid',
-                gap: 2,
-                gridTemplateColumns: {
-                  xs: '1fr',
-                  sm: 'repeat(2, minmax(0, 1fr))',
-                  lg: 'repeat(5, minmax(0, 1fr))',
-                },
-              }}
-            >
-              <KpiCard
-                label="Reservas"
-                value={String(overview.bookings.total)}
-                hint={`${overview.bookings.cancelled} canceladas`}
-              />
-              <KpiCard
-                label="Ocupación"
-                value={formatPercent(overview.capacity.occupancyRate)}
-                hint={`${overview.capacity.bookedSeats} de ${overview.capacity.totalSeats} lugares`}
-              />
-              <KpiCard
-                label="Asistencia"
-                value={formatPercent(overview.attendanceRate)}
-                hint={`${overview.bookings.attended} asistieron · ${overview.bookings.noShow} ausentes`}
-              />
-              <KpiCard
-                label="Socios activos"
-                value={String(overview.members.active)}
-                hint={`${overview.members.total} en total`}
-              />
-              <KpiCard
-                label="Créditos"
-                value={`${overview.credits.granted} / ${overview.credits.consumed}`}
-                hint="otorgados / consumidos"
-              />
-            </Box>
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 3,
+              // Desktop reads as a dashboard: metrics and rankings on the left,
+              // the upcoming classes as the live side rail on the right.
+              gridTemplateColumns: {
+                xs: 'minmax(0, 1fr)',
+                md: 'minmax(0, 2fr) minmax(0, 1fr)',
+              },
+              alignItems: 'start',
+            }}
+          >
+            <Stack spacing={3} sx={{ minWidth: 0 }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 2,
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    sm: 'repeat(2, minmax(0, 1fr))',
+                    lg: 'repeat(3, minmax(0, 1fr))',
+                  },
+                }}
+              >
+                <KpiCard
+                  label="Reservas"
+                  value={String(overview.bookings.total)}
+                  hint={`${overview.bookings.cancelled} canceladas`}
+                />
+                <KpiCard
+                  label="Ocupación"
+                  value={formatPercent(overview.capacity.occupancyRate)}
+                  hint={`${overview.capacity.bookedSeats} de ${overview.capacity.totalSeats} lugares`}
+                />
+                <KpiCard
+                  label="Asistencia"
+                  value={formatPercent(overview.attendanceRate)}
+                  hint={`${overview.bookings.attended} asistieron · ${overview.bookings.noShow} ausentes`}
+                />
+                <KpiCard
+                  label="Socios activos"
+                  value={String(overview.members.active)}
+                  hint={`${overview.members.total} en total`}
+                />
+                <KpiCard
+                  label="Créditos"
+                  value={`${overview.credits.granted} / ${overview.credits.consumed}`}
+                  hint="otorgados / consumidos"
+                />
+              </Box>
 
-            <Box>
-              <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-                Top actividades
-              </Typography>
-              <DataTable
-                label="Top actividades"
-                columns={TOP_ACTIVITY_COLUMNS}
-                rows={overview.topActivities}
-                getRowKey={(activity) => activity.activityId}
-                emptyMessage="No hay reservas en este período."
-              />
-            </Box>
+              <Box>
+                <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+                  Top actividades
+                </Typography>
+                <DataTable
+                  label="Top actividades"
+                  columns={TOP_ACTIVITY_COLUMNS}
+                  rows={overview.topActivities}
+                  getRowKey={(activity) => activity.activityId}
+                  emptyMessage="No hay reservas en este período."
+                />
+              </Box>
+            </Stack>
 
-            <Card variant="outlined">
+            <Card variant="outlined" sx={{ minWidth: 0 }}>
               <CardContent>
                 <Typography variant="h6" component="h2">
                   Próximas clases
@@ -240,7 +254,7 @@ export function AnalyticsPage() {
                 )}
               </CardContent>
             </Card>
-          </Stack>
+          </Box>
         ) : null}
       </QueryStateBoundary>
     </Stack>

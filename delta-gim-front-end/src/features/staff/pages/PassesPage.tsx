@@ -126,114 +126,133 @@ export function PassesPage() {
         </Typography>
       </Box>
 
-      <Box>
-        <Typography variant="subtitle1" sx={{ mb: 1 }}>
-          Buscar un socio
-        </Typography>
-        <TextField
-          label="Buscar un socio"
-          placeholder="Nombre o correo"
-          size="small"
-          fullWidth
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <Box sx={{ mt: 1.5 }}>
-          {search.trim().length < MIN_SEARCH_LENGTH ? (
-            <Alert severity="info">Escribe al menos dos caracteres para buscar.</Alert>
-          ) : (
-            <QueryStateBoundary
-              isLoading={lookupQuery.isLoading}
-              error={lookupQuery.error}
-              isEmpty={matches.length === 0}
-              emptyMessage="Ningún socio coincide con la búsqueda."
-              onRetry={() => void lookupQuery.refetch()}
-            >
-              <DataTable
-                label="Búsqueda de socios"
-                columns={columns}
-                rows={matches}
-                getRowKey={(user) => user.id}
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2,
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            // Desktop keeps the member picker beside the pass ledger instead
+            // of stacking the two long tables.
+            lg: 'minmax(0, 0.9fr) minmax(0, 1.1fr)',
+          },
+          alignItems: 'start',
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="subtitle1" sx={{ mb: 1 }}>
+            Buscar un socio
+          </Typography>
+          <TextField
+            label="Buscar un socio"
+            placeholder="Nombre o correo"
+            size="small"
+            fullWidth
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <Box sx={{ mt: 1.5 }}>
+            {search.trim().length < MIN_SEARCH_LENGTH ? (
+              <Alert severity="info">Escribe al menos dos caracteres para buscar.</Alert>
+            ) : (
+              <QueryStateBoundary
+                isLoading={lookupQuery.isLoading}
+                error={lookupQuery.error}
+                isEmpty={matches.length === 0}
                 emptyMessage="Ningún socio coincide con la búsqueda."
-              />
-            </QueryStateBoundary>
+                onRetry={() => void lookupQuery.refetch()}
+              >
+                <DataTable
+                  label="Búsqueda de socios"
+                  columns={columns}
+                  rows={matches}
+                  getRowKey={(user) => user.id}
+                  emptyMessage="Ningún socio coincide con la búsqueda."
+                />
+              </QueryStateBoundary>
+            )}
+          </Box>
+        </Box>
+
+        <Box sx={{ minWidth: 0 }}>
+          {selected ? (
+            <Paper
+              component="section"
+              aria-label={`Pases de ${selected.name}`}
+              variant="outlined"
+              sx={{ p: 2 }}
+            >
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                sx={{
+                  alignItems: { xs: 'flex-start', sm: 'center' },
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Box>
+                  <Typography variant="h6" component="h2">
+                    Pases de {selected.name}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {selected.email}
+                  </Typography>
+                </Box>
+                <Button variant="contained" onClick={openGrant}>
+                  Otorgar pase
+                </Button>
+              </Stack>
+
+              <Stack direction="row" spacing={1} sx={{ my: 2, flexWrap: 'wrap', rowGap: 1 }}>
+                <Chip
+                  size="small"
+                  color="primary"
+                  label={`Créditos disponibles: ${summary?.availableCredits ?? 0}`}
+                />
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={`Pases activos: ${summary?.activePasses ?? 0}`}
+                />
+                {summary?.nextExpiresAt ? (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={`Próximo vencimiento: ${formatPassInstant(summary.nextExpiresAt)}`}
+                  />
+                ) : null}
+              </Stack>
+
+              <QueryStateBoundary
+                isLoading={passesQuery.isLoading}
+                error={passesQuery.error}
+                isEmpty={passes.length === 0}
+                emptyMessage="Este socio todavía no tiene pases."
+                onRetry={() => void passesQuery.refetch()}
+              >
+                <PassList passes={passes} />
+              </QueryStateBoundary>
+
+              <Box sx={{ mt: 3 }}>
+                <Typography variant="h6" component="h3" sx={{ mb: 1 }}>
+                  Movimientos de {selected.name}
+                </Typography>
+                <QueryStateBoundary
+                  isLoading={historyQuery.isLoading}
+                  error={historyQuery.error}
+                  isEmpty={(historyQuery.data ?? []).length === 0}
+                  emptyMessage="Este socio todavía no tiene movimientos de créditos."
+                  onRetry={() => void historyQuery.refetch()}
+                >
+                  <CreditHistory movements={historyQuery.data ?? []} />
+                </QueryStateBoundary>
+              </Box>
+            </Paper>
+          ) : (
+            <Alert severity="info">Selecciona un socio para ver sus pases.</Alert>
           )}
         </Box>
       </Box>
-
-      {selected ? (
-        <Paper
-          component="section"
-          aria-label={`Pases de ${selected.name}`}
-          variant="outlined"
-          sx={{ p: 2 }}
-        >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
-          >
-            <Box>
-              <Typography variant="h6" component="h2">
-                Pases de {selected.name}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {selected.email}
-              </Typography>
-            </Box>
-            <Button variant="contained" onClick={openGrant}>
-              Otorgar pase
-            </Button>
-          </Stack>
-
-          <Stack direction="row" spacing={1} sx={{ my: 2, flexWrap: 'wrap', rowGap: 1 }}>
-            <Chip
-              size="small"
-              color="primary"
-              label={`Créditos disponibles: ${summary?.availableCredits ?? 0}`}
-            />
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`Pases activos: ${summary?.activePasses ?? 0}`}
-            />
-            {summary?.nextExpiresAt ? (
-              <Chip
-                size="small"
-                variant="outlined"
-                label={`Próximo vencimiento: ${formatPassInstant(summary.nextExpiresAt)}`}
-              />
-            ) : null}
-          </Stack>
-
-          <QueryStateBoundary
-            isLoading={passesQuery.isLoading}
-            error={passesQuery.error}
-            isEmpty={passes.length === 0}
-            emptyMessage="Este socio todavía no tiene pases."
-            onRetry={() => void passesQuery.refetch()}
-          >
-            <PassList passes={passes} />
-          </QueryStateBoundary>
-
-          <Box sx={{ mt: 3 }}>
-            <Typography variant="h6" component="h3" sx={{ mb: 1 }}>
-              Movimientos de {selected.name}
-            </Typography>
-            <QueryStateBoundary
-              isLoading={historyQuery.isLoading}
-              error={historyQuery.error}
-              isEmpty={(historyQuery.data ?? []).length === 0}
-              emptyMessage="Este socio todavía no tiene movimientos de créditos."
-              onRetry={() => void historyQuery.refetch()}
-            >
-              <CreditHistory movements={historyQuery.data ?? []} />
-            </QueryStateBoundary>
-          </Box>
-        </Paper>
-      ) : (
-        <Alert severity="info">Selecciona un socio para ver sus pases.</Alert>
-      )}
 
       <FormDialog
         open={grantOpen}

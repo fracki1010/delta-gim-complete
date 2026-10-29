@@ -488,7 +488,14 @@ function AgendaDay({
           Sin sesiones
         </Typography>
       ) : (
-        <Stack spacing={1.25}>
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 1.25,
+            gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
+            alignItems: 'start',
+          }}
+        >
           {sessions.map((session) => (
             <SessionAgendaCard
               key={session.id}
@@ -502,7 +509,7 @@ function AgendaDay({
               onCancel={onCancel}
             />
           ))}
-        </Stack>
+        </Box>
       )}
     </Box>
   );

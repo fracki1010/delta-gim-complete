@@ -46,6 +46,9 @@ import { createRegistrationTokenService } from './modules/registration-tokens/re
 import { createSessionController } from './modules/sessions/sessions.controller.js';
 import { createSessionRouter } from './modules/sessions/sessions.routes.js';
 import { createSessionService } from './modules/sessions/sessions.service.js';
+import { createSettingsController } from './modules/settings/settings.controller.js';
+import { createSettingsRouter } from './modules/settings/settings.routes.js';
+import { createSettingsService } from './modules/settings/settings.service.js';
 import { createUserController } from './modules/users/users.controller.js';
 import { createUserRouter } from './modules/users/users.routes.js';
 import { createUserService } from './modules/users/users.service.js';
@@ -114,6 +117,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   );
   const userController = createUserController(createUserService());
   const cashController = createCashController(createCashService());
+  const settingsController = createSettingsController(createSettingsService());
   const notificationController = createNotificationController(notificationService);
 
   app.disable('x-powered-by');
@@ -149,6 +153,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   );
   api.use('/users', createUserRouter(userController, authenticate));
   api.use('/cash', createCashRouter(cashController, authenticate));
+  api.use('/settings', createSettingsRouter(settingsController, authenticate));
   api.use('/notifications', createNotificationRouter(notificationController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.

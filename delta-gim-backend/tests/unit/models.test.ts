@@ -10,6 +10,7 @@ import { PassModel } from '../../src/models/pass.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { TenantCounterModel } from '../../src/models/tenant-counter.js';
+import { TenantSettingsModel } from '../../src/models/tenant-settings.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 
@@ -296,6 +297,23 @@ describe('TenantCounter model', () => {
     });
 
     expect(counter.seq).toBe(0);
+  });
+});
+
+describe('TenantSettings model', () => {
+  it('keeps one settings document per tenant', () => {
+    const index = findIndex(TenantSettingsModel.schema, { tenantId: 1 });
+
+    expect(index?.[1]).toMatchObject({ unique: true });
+  });
+
+  it('defaults the support contact fields to null', () => {
+    const settings = new TenantSettingsModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+    });
+
+    expect(settings.whatsappNumber).toBeNull();
+    expect(settings.supportHours).toBeNull();
   });
 });
 

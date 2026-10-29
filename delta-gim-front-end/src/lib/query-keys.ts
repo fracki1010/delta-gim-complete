@@ -73,6 +73,13 @@ export const queryKeys = {
     /** The signed-in actor's own QR identity token. */
     myQr: () => [...root, 'users', 'me', 'qr'] as const,
   },
+  memberships: {
+    all: () => [...root, 'memberships'] as const,
+    /** The signed-in member's own periods plus the active plan. */
+    mine: () => [...root, 'memberships', 'me'] as const,
+    /** Staff view of one member's period history. */
+    user: (userId: string) => [...root, 'memberships', 'user', userId] as const,
+  },
   invitations: {
     all: () => [...root, 'invitations'] as const,
   },

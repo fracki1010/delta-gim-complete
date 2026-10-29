@@ -10,8 +10,10 @@ import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { Toast, describeMutationError } from '../../../components/ui/Toast';
 import type { ToastMessage } from '../../../components/ui/Toast';
 import { useAuth } from '../../auth/hooks';
+import { ACTIVITY_CATEGORY_LABELS } from '../../activities/appearance';
 import { useActivities } from '../../activities/hooks';
 import type { ActivityCategory } from '../../activities/types';
+import { ACTIVITY_CATEGORIES } from '../../activities/validation';
 import { useBookSession, useMyBookings } from '../../bookings/hooks';
 import { useAgenda } from '../../sessions/hooks';
 import { useJoinWaitlist } from '../../waitlist/hooks';
@@ -31,12 +33,7 @@ import {
   todayDateKey,
 } from '../lib/dates';
 
-const CATEGORY_LABELS: Record<ActivityCategory, string> = {
-  cross: 'Cross',
-  cycle: 'Cycle',
-  other: 'Otras',
-};
-const CATEGORY_ORDER: readonly ActivityCategory[] = ['cross', 'cycle', 'other'];
+const CATEGORY_ORDER: readonly ActivityCategory[] = ACTIVITY_CATEGORIES;
 
 /** Reservar: one weekly agenda query with client-side day and category filters. */
 export function BookingPage() {
@@ -139,7 +136,7 @@ export function BookingPage() {
       { value: 'all', label: 'Todas', count: sessions.length },
       ...CATEGORY_ORDER.filter((value) => counts.has(value)).map((value) => ({
         value,
-        label: CATEGORY_LABELS[value],
+        label: ACTIVITY_CATEGORY_LABELS[value],
         count: counts.get(value) ?? 0,
       })),
     ];

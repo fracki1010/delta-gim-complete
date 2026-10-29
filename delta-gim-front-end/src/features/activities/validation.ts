@@ -16,7 +16,15 @@ export type ActivityFormErrors = Partial<Record<keyof ActivityFormValues, string
 
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
-export const ACTIVITY_CATEGORIES: readonly ActivityCategory[] = ['cross', 'cycle', 'other'];
+export const ACTIVITY_CATEGORIES: readonly ActivityCategory[] = [
+  'cross',
+  'cycle',
+  'strength',
+  'cardio',
+  'functional',
+  'flexibility',
+  'other',
+];
 
 export const EMPTY_ACTIVITY_FORM: ActivityFormValues = {
   name: '',

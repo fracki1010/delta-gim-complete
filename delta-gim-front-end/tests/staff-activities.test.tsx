@@ -251,6 +251,98 @@ describe('staff activity catalog', () => {
     expect(screen.getByRole('article', { name: 'Pilates' })).toBeInTheDocument();
   });
 
+  it('offers every activity category in the pills and the form select', async () => {
+    stubCatalog([makeActivity({ id: 'a1', name: 'Sentadillas', category: 'strength' })]);
+    const user = userEvent.setup();
+    renderActivities();
+
+    await screen.findByRole('article', { name: 'Sentadillas' }, WAIT);
+    expect(screen.getByRole('button', { name: 'Fuerza (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cardio (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Funcional (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Flexibilidad (0)' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Categoría' }));
+
+    for (const label of [
+      'Cross',
+      'Cycle',
+      'Fuerza',
+      'Cardio',
+      'Funcional',
+      'Flexibilidad',
+      'Otras',
+    ]) {
+      expect(await screen.findByRole('option', { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it('sends the selected color, icon and category when creating', async () => {
+    const { fetchMock } = stubCatalog([]);
+    const user = userEvent.setup();
+    renderActivities();
+
+    await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Aqua');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Categoría' }));
+    await user.click(await screen.findByRole('option', { name: 'Cardio' }));
+
+    const blue = within(dialog).getByRole('button', { name: 'Azul (#2196F3)' });
+    await user.click(blue);
+    expect(blue).toHaveAttribute('aria-pressed', 'true');
+
+    const pool = within(dialog).getByRole('button', { name: 'Natación' });
+    expect(pool).toHaveAttribute('aria-pressed', 'false');
+    await user.click(pool);
+    expect(pool).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
+
+    expect(await screen.findByRole('article', { name: 'Aqua' }, WAIT)).toBeInTheDocument();
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({
+      name: 'Aqua',
+      category: 'cardio',
+      color: '#2196F3',
+      icon: 'pool',
+    });
+  });
+
+  it('validates a custom hex color typed into the fallback input', async () => {
+    const { fetchMock } = stubCatalog([]);
+    const user = userEvent.setup();
+    renderActivities();
+
+    await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Aqua');
+    const hexInput = within(dialog).getByLabelText('Color personalizado');
+    await user.clear(hexInput);
+    await user.type(hexInput, 'azul');
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
+
+    expect(within(dialog).getByText('Usa un color #RRGGBB')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('renders the stored color and icon on the catalog card', async () => {
+    stubCatalog([
+      makeActivity({ id: 'a1', name: 'Aqua', category: 'cardio', color: '#2196F3', icon: 'pool' }),
+    ]);
+    renderActivities();
+
+    const card = await screen.findByRole('article', { name: 'Aqua' }, WAIT);
+    expect(within(card).getByText('Cardio')).toBeInTheDocument();
+    expect(within(card).getByText('pool')).toBeInTheDocument();
+  });
+
   it('creates a valid activity and refreshes the catalog without reloading', async () => {
     const { fetchMock } = stubCatalog([]);
     const user = userEvent.setup();

@@ -17,6 +17,7 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { Link } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
+import { ACTIVITY_CATEGORY_ICONS, ACTIVITY_CATEGORY_LABELS } from '../../activities/appearance';
 import {
   useActivities,
   useCreateActivity,
@@ -35,23 +36,13 @@ import {
 } from '../../activities/validation';
 import { useAgenda } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
+import { ColorSwatchPicker } from '../components/ColorSwatchPicker';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FormDialog } from '../components/FormDialog';
+import { IconPicker } from '../components/IconPicker';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip } from '../components/StatusChip';
 import { agendaRange, todayKey } from '../lib/agenda';
-
-const CATEGORY_LABELS: Record<ActivityCategory, string> = {
-  cross: 'Cross',
-  cycle: 'Cycle',
-  other: 'Otras',
-};
-
-const CATEGORY_FALLBACK_ICONS: Record<ActivityCategory, string> = {
-  cross: 'fitness_center',
-  cycle: 'directions_bike',
-  other: 'self_improvement',
-};
 
 type CategoryFilter = 'all' | ActivityCategory;
 
@@ -216,7 +207,7 @@ function ActivityCard({
             }}
           >
             <MaterialSymbol
-              name={activity.icon ?? CATEGORY_FALLBACK_ICONS[activity.category]}
+              name={activity.icon ?? ACTIVITY_CATEGORY_ICONS[activity.category]}
               size={26}
             />
           </Box>
@@ -250,7 +241,9 @@ function ActivityCard({
               spacing={0.5}
               sx={{ alignItems: 'center', color: 'text.secondary', minWidth: 0 }}
             >
-              <Typography variant="caption">{CATEGORY_LABELS[activity.category]}</Typography>
+              <Typography variant="caption">
+                {ACTIVITY_CATEGORY_LABELS[activity.category]}
+              </Typography>
               {place ? (
                 <>
                   <Typography variant="caption" aria-hidden>
@@ -401,7 +394,9 @@ export function ActivitiesPage() {
   const activities = activitiesQuery.data ?? [];
 
   const categoryCounts = useMemo(() => {
-    const counts: Record<ActivityCategory, number> = { cross: 0, cycle: 0, other: 0 };
+    const counts = Object.fromEntries(
+      ACTIVITY_CATEGORIES.map((category) => [category, 0]),
+    ) as Record<ActivityCategory, number>;
     for (const activity of activities) {
       counts[activity.category] += 1;
     }
@@ -628,7 +623,7 @@ export function ActivitiesPage() {
                 {ACTIVITY_CATEGORIES.map((category) => (
                   <CategoryPill
                     key={category}
-                    label={`${CATEGORY_LABELS[category]} (${categoryCounts[category]})`}
+                    label={`${ACTIVITY_CATEGORY_LABELS[category]} (${categoryCounts[category]})`}
                     active={categoryFilter === category}
                     onClick={() => setCategoryFilter(category)}
                   />
@@ -719,20 +714,10 @@ export function ActivitiesPage() {
             >
               {ACTIVITY_CATEGORIES.map((category) => (
                 <MenuItem key={category} value={category}>
-                  {CATEGORY_LABELS[category]}
+                  {ACTIVITY_CATEGORY_LABELS[category]}
                 </MenuItem>
               ))}
             </TextField>
-            <TextField
-              label="Color"
-              value={formValues.color}
-              onChange={(event) =>
-                setFormValues((current) => ({ ...current, color: event.target.value }))
-              }
-              error={Boolean(formErrors.color)}
-              helperText={formErrors.color ?? 'Color hexadecimal, por ejemplo #FF6B00'}
-              fullWidth
-            />
             <TextField
               label="Duración (minutos)"
               type="number"
@@ -771,16 +756,16 @@ export function ActivitiesPage() {
               }
               fullWidth
             />
-            <TextField
-              label="Ícono"
-              value={formValues.icon}
-              onChange={(event) =>
-                setFormValues((current) => ({ ...current, icon: event.target.value }))
-              }
-              helperText="Nombre en Material Symbols"
-              fullWidth
-            />
           </Box>
+          <ColorSwatchPicker
+            value={formValues.color}
+            onChange={(color) => setFormValues((current) => ({ ...current, color }))}
+            error={formErrors.color}
+          />
+          <IconPicker
+            value={formValues.icon}
+            onChange={(icon) => setFormValues((current) => ({ ...current, icon }))}
+          />
         </Stack>
       </FormDialog>
 

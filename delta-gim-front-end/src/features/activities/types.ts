@@ -1,5 +1,6 @@
 /** Activity families exposed by `GET /activities`. */
-export type ActivityCategory = 'cross' | 'cycle' | 'other';
+export type ActivityCategory =
+  'cross' | 'cycle' | 'strength' | 'cardio' | 'functional' | 'flexibility' | 'other';
 
 /** Tenant-scoped activity template returned by the backend catalog. */
 export interface Activity {

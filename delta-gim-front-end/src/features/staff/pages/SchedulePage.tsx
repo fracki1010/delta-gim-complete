@@ -20,8 +20,10 @@ import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
+import { ACTIVITY_CATEGORY_LABELS } from '../../activities/appearance';
 import { useActivities } from '../../activities/hooks';
 import type { Activity, ActivityCategory } from '../../activities/types';
+import { ACTIVITY_CATEGORIES } from '../../activities/validation';
 import { hasAnyRole } from '../../auth/roles';
 import { useAuth } from '../../auth/hooks';
 import {
@@ -87,16 +89,11 @@ type ActivityFilter = 'all' | ActivityCategory;
 
 const ACTIVITY_FILTERS: readonly { value: ActivityFilter; label: string }[] = [
   { value: 'all', label: 'Todas' },
-  { value: 'cross', label: 'Cross' },
-  { value: 'cycle', label: 'Cycle' },
-  { value: 'other', label: 'Otras' },
+  ...ACTIVITY_CATEGORIES.map((category) => ({
+    value: category,
+    label: ACTIVITY_CATEGORY_LABELS[category],
+  })),
 ];
-
-const CATEGORY_LABEL: Record<ActivityCategory, string> = {
-  cross: 'Cross',
-  cycle: 'Cycle',
-  other: 'Otras',
-};
 
 /** Session lifecycle as a staff member reads it in the week agenda. */
 const STATE_META: Record<SessionState, { readonly label: string; readonly tone: StatusTone }> = {
@@ -316,7 +313,7 @@ function SessionAgendaCard({
           </Typography>
           <Chip
             size="small"
-            label={CATEGORY_LABEL[category]}
+            label={ACTIVITY_CATEGORY_LABELS[category]}
             sx={{
               height: 24,
               fontSize: 12,

@@ -99,6 +99,38 @@ describe('parseEnv', () => {
   });
 });
 
+describe('self-registration configuration', () => {
+  it('defaults ALLOW_SELF_REGISTRATION to true', () => {
+    expect(parseEnv(validSource).ALLOW_SELF_REGISTRATION).toBe(true);
+  });
+
+  it('parses the boolean flag without treating "false" as truthy', () => {
+    expect(
+      parseEnv({ ...validSource, ALLOW_SELF_REGISTRATION: 'false' }).ALLOW_SELF_REGISTRATION,
+    ).toBe(false);
+    expect(
+      parseEnv({ ...validSource, ALLOW_SELF_REGISTRATION: 'true' }).ALLOW_SELF_REGISTRATION,
+    ).toBe(true);
+  });
+
+  it('rejects a non-boolean value naming the key', () => {
+    try {
+      parseEnv({ ...validSource, ALLOW_SELF_REGISTRATION: 'yes' });
+      throw new Error('expected ALLOW_SELF_REGISTRATION to be rejected');
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      expect((error as EnvValidationError).issues.join('\n')).toContain('ALLOW_SELF_REGISTRATION');
+    }
+  });
+
+  it('keeps the optional default tenant when provided', () => {
+    expect(parseEnv({ ...validSource, DEFAULT_TENANT_ID: 'tenant-2' }).DEFAULT_TENANT_ID).toBe(
+      'tenant-2',
+    );
+    expect(parseEnv(validSource).DEFAULT_TENANT_ID).toBeUndefined();
+  });
+});
+
 describe('parseAllowedOrigins', () => {
   it('splits a comma-separated list, trimming entries and dropping empties', () => {
     expect(parseAllowedOrigins(' https://deltagim.web.app , http://localhost:5173, , ')).toEqual([

@@ -20,6 +20,15 @@ export interface ProvisionResult {
   status: UserStatus;
 }
 
+export interface ProvisionOptions {
+  /**
+   * Overrides `env.ALLOW_SELF_REGISTRATION` for a single call. Production code
+   * relies on the env default; the seam keeps the disabled branch testable
+   * without reloading the config singleton.
+   */
+  readonly allowSelfRegistration?: boolean;
+}
+
 function profileOf(
   identity: GoogleIdentity,
 ): Pick<
@@ -37,20 +46,30 @@ function profileOf(
   };
 }
 
-function defaultTenantId(): Types.ObjectId | null {
-  return env.SUPER_ADMIN_DEFAULT_TENANT_ID
-    ? new Types.ObjectId(env.SUPER_ADMIN_DEFAULT_TENANT_ID)
-    : null;
+/** Parse a configured tenant id, treating an absent value as "no tenant". */
+function tenantFrom(value: string | undefined): Types.ObjectId | null {
+  return value ? new Types.ObjectId(value) : null;
+}
+
+/** Tenant bootstrap super admins belong to. */
+function superAdminTenantId(): Types.ObjectId | null {
+  return tenantFrom(env.SUPER_ADMIN_DEFAULT_TENANT_ID);
+}
+
+/** Tenant self-registered members join; mirrors the super admin tenant by default. */
+function selfRegistrationTenantId(): Types.ObjectId | null {
+  return tenantFrom(env.DEFAULT_TENANT_ID) ?? superAdminTenantId();
 }
 
 /**
  * Resolve the grant for an email: the bootstrap allowlist wins, then a valid
- * pending invitation. Expired invitations are ignored even if the TTL sweep has
- * not removed them yet.
+ * pending invitation, then — when self-registration is enabled — the default
+ * tenant as an active member. Expired invitations are ignored even if the TTL
+ * sweep has not removed them yet.
  */
-async function resolveGrant(email: string): Promise<Grant | null> {
+async function resolveGrant(email: string, allowSelfRegistration: boolean): Promise<Grant | null> {
   if (env.SUPER_ADMIN_EMAILS.includes(email)) {
-    return { tenantId: defaultTenantId(), role: 'super_admin' };
+    return { tenantId: superAdminTenantId(), role: 'super_admin' };
   }
 
   const invitation = await InvitationModel.findOne({
@@ -59,13 +78,20 @@ async function resolveGrant(email: string): Promise<Grant | null> {
     expiresAt: { $gt: new Date() },
   });
 
-  if (!invitation) return null;
+  if (invitation) {
+    return {
+      tenantId: invitation.tenantId,
+      role: invitation.role,
+      invitationId: invitation._id,
+    };
+  }
 
-  return {
-    tenantId: invitation.tenantId,
-    role: invitation.role,
-    invitationId: invitation._id,
-  };
+  if (!allowSelfRegistration) return null;
+
+  const tenantId = selfRegistrationTenantId();
+  if (!tenantId) return null;
+
+  return { tenantId, role: 'member' };
 }
 
 async function acceptInvitation(grant: Grant): Promise<void> {
@@ -82,13 +108,17 @@ async function acceptInvitation(grant: Grant): Promise<void> {
  * Lookup is by `googleId` or `email` so a pending record created earlier is
  * reused. Existing active users have their profile refreshed; disabled users
  * are rejected; pending users retry allowlist/invitation resolution. New users
- * are `super_admin` when allowlisted, `active` when invited, and `pending` with
- * no tenant or roles otherwise.
+ * are `super_admin` when allowlisted, `active` when invited or self-registered,
+ * and `pending` with no tenant or roles otherwise.
  */
-export async function provisionUser(identity: GoogleIdentity): Promise<ProvisionResult> {
+export async function provisionUser(
+  identity: GoogleIdentity,
+  options: ProvisionOptions = {},
+): Promise<ProvisionResult> {
   const email = identity.email.toLowerCase();
   const profile = profileOf(identity);
   const now = new Date();
+  const allowSelfRegistration = options.allowSelfRegistration ?? env.ALLOW_SELF_REGISTRATION;
 
   const existing = await UserModel.findOne({
     $or: [{ googleId: identity.googleId }, { email }],
@@ -108,7 +138,7 @@ export async function provisionUser(identity: GoogleIdentity): Promise<Provision
       return { user: existing, status: 'active' };
     }
 
-    const grant = await resolveGrant(email);
+    const grant = await resolveGrant(email, allowSelfRegistration);
     if (!grant) {
       await existing.save();
       return { user: existing, status: 'pending' };
@@ -127,7 +157,7 @@ export async function provisionUser(identity: GoogleIdentity): Promise<Provision
     return { user: existing, status: 'active' };
   }
 
-  const grant = await resolveGrant(email);
+  const grant = await resolveGrant(email, allowSelfRegistration);
 
   if (!grant) {
     const pending = await UserModel.create({ ...profile, status: 'pending', roles: [] });

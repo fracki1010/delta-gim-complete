@@ -18,3 +18,6 @@ process.env.COOKIE_SECURE ??= 'false';
 process.env.SUPER_ADMIN_EMAILS ??= 'admin@example.com';
 // Give the bootstrap super admin a tenant so tenant-scoped routes are testable.
 process.env.SUPER_ADMIN_DEFAULT_TENANT_ID ??= '64b7f0c2f1a2b3c4d5e6f701';
+// Legacy suites assert the pending path for unknown identities. The
+// self-registration suite opts in with `vi.hoisted` before importing `env`.
+process.env.ALLOW_SELF_REGISTRATION ??= 'false';

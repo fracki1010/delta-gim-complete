@@ -78,6 +78,17 @@ export const envSchema = z
         .filter((email) => email.length > 0),
     ),
     SUPER_ADMIN_DEFAULT_TENANT_ID: z.string().min(1).optional(),
+
+    // Anyone signing in with Google joins the default tenant as a member.
+    // Set to "false" to keep unknown identities pending until they are invited.
+    ALLOW_SELF_REGISTRATION: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+
+    // Tenant self-registered members join. Falls back to
+    // `SUPER_ADMIN_DEFAULT_TENANT_ID` when absent.
+    DEFAULT_TENANT_ID: z.string().min(1).optional(),
   })
   // Well-typed but insecure production configurations must fail fast.
   .superRefine((value, ctx) => {

@@ -31,7 +31,7 @@ export interface ToastProps {
   readonly onClose: () => void;
 }
 
-/** Bottom-anchored feedback snackbar; sits above the member bottom navigation. */
+/** Bottom-anchored feedback snackbar; leaves room for the iOS home indicator. */
 export function Toast({ toast, onClose }: ToastProps) {
   return (
     <Snackbar
@@ -39,11 +39,11 @@ export function Toast({ toast, onClose }: ToastProps) {
       autoHideDuration={4000}
       onClose={onClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      // Clear the fixed member navigation and the iOS home indicator.
+      // No bottom navigation to clear anymore: keep a small safe-area gutter.
       sx={{
         bottom: {
-          xs: 'calc(80px + env(safe-area-inset-bottom))',
-          sm: 88,
+          xs: 'calc(16px + env(safe-area-inset-bottom))',
+          sm: 24,
         },
       }}
     >

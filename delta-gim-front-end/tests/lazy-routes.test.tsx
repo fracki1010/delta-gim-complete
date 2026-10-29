@@ -161,7 +161,10 @@ describe('lazy routes', () => {
     expect(await screen.findByRole('heading', { name: /Hola, Member/ })).toBeInTheDocument();
     const header = getMemberHeader();
     const navigation = screen.getByRole('navigation');
-    expect(screen.getByRole('button', { name: 'Reservar' })).toHaveClass('Mui-selected');
+    expect(screen.getByRole('button', { name: 'Reservar' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Mis Clases' }));
 
@@ -170,8 +173,11 @@ describe('lazy routes', () => {
     // Same DOM nodes: the chrome was not remounted across the route change.
     expect(getMemberHeader()).toBe(header);
     expect(screen.getByRole('navigation')).toBe(navigation);
-    expect(screen.getByRole('button', { name: 'Mis Clases' })).toHaveClass('Mui-selected');
-    expect(screen.getByRole('button', { name: 'Reservar' })).not.toHaveClass('Mui-selected');
+    expect(screen.getByRole('button', { name: 'Mis Clases' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('button', { name: 'Reservar' })).not.toHaveAttribute('aria-current');
   });
 
   it('reflects the active member route in the header subtitle', async () => {
@@ -181,14 +187,18 @@ describe('lazy routes', () => {
     renderAt('/member', { initialUser: member });
 
     const header = getMemberHeader();
-    expect(within(header).getByText('Reservar')).toBeInTheDocument();
+    expect(within(header).getByTestId('member-section-title')).toHaveTextContent('Reservar');
 
     await user.click(screen.getByRole('button', { name: 'Mis Clases' }));
 
     expect(await screen.findByRole('heading', { name: 'Mis Clases' })).toBeInTheDocument();
     const updatedHeader = getMemberHeader();
-    expect(within(updatedHeader).getByText('Mis Clases')).toBeInTheDocument();
-    expect(within(updatedHeader).queryByText('Reservar')).toBeNull();
+    expect(within(updatedHeader).getByTestId('member-section-title')).toHaveTextContent(
+      'Mis Clases',
+    );
+    expect(within(updatedHeader).getByTestId('member-section-title')).not.toHaveTextContent(
+      'Reservar',
+    );
   });
 
   it('renders the coach destination inside the member layout', async () => {
@@ -203,8 +213,10 @@ describe('lazy routes', () => {
     expect(getMemberHeader()).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/member/coach');
-    expect(screen.getByRole('button', { name: 'Coach' })).toHaveClass('Mui-selected');
-    expect(within(getMemberHeader()).getByText('Coach')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Coach' })).toHaveAttribute('aria-current', 'page');
+    expect(within(getMemberHeader()).getByTestId('member-section-title')).toHaveTextContent(
+      'Coach',
+    );
   });
 
   it('renders the help destination inside the member layout', async () => {
@@ -221,8 +233,10 @@ describe('lazy routes', () => {
     expect(getMemberHeader()).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/member/ayuda');
-    expect(screen.getByRole('button', { name: 'Ayuda' })).toHaveClass('Mui-selected');
-    expect(within(getMemberHeader()).getByText('Ayuda')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ayuda' })).toHaveAttribute('aria-current', 'page');
+    expect(within(getMemberHeader()).getByTestId('member-section-title')).toHaveTextContent(
+      'Ayuda',
+    );
   });
 
   it('does not render Mis Clases for a guest', async () => {

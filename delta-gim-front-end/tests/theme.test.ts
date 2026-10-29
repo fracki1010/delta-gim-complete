@@ -25,4 +25,17 @@ describe('theme tokens', () => {
   it('carries the raw brand tokens on the theme', () => {
     expect(theme.tokens).toStrictEqual(brandTokens);
   });
+
+  it('keeps 44px touch targets on phone widths', () => {
+    const phoneRules = (component: 'MuiButton' | 'MuiIconButton' | 'MuiToggleButton') => {
+      const root = theme.components?.[component]?.styleOverrides?.root as
+        Record<string, { minHeight?: number; minWidth?: number }> | undefined;
+      return root?.['@media (max-width: 599.95px)'];
+    };
+
+    expect(phoneRules('MuiButton')?.minHeight).toBe(44);
+    expect(phoneRules('MuiIconButton')?.minHeight).toBe(44);
+    expect(phoneRules('MuiIconButton')?.minWidth).toBe(44);
+    expect(phoneRules('MuiToggleButton')?.minHeight).toBe(44);
+  });
 });

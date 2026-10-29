@@ -22,6 +22,12 @@ declare module '@mui/material/styles' {
 const { color, font } = brandTokens;
 
 /**
+ * Phones and installed PWAs are driven by a thumb, not a pointer: every control
+ * keeps a 44px target there. Desktop keeps its denser default metrics.
+ */
+const TOUCH_TARGET_QUERY = '@media (max-width: 599.95px)';
+
+/**
  * Application theme. `cssVariables: true` turns every token into a `--mui-*`
  * CSS variable (`theme.vars`) and `colorSchemes.dark` is the default scheme.
  */
@@ -52,6 +58,22 @@ export const theme = createTheme({
           border: `1px solid ${color.outlineVariant}`,
           borderRadius: 24,
         },
+      },
+    },
+    // Touch targets: 44px is the comfortable tap floor on phones.
+    MuiButton: {
+      styleOverrides: {
+        root: { [TOUCH_TARGET_QUERY]: { minHeight: 44 } },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: { [TOUCH_TARGET_QUERY]: { minWidth: 44, minHeight: 44 } },
+      },
+    },
+    MuiToggleButton: {
+      styleOverrides: {
+        root: { [TOUCH_TARGET_QUERY]: { minHeight: 44 } },
       },
     },
   },

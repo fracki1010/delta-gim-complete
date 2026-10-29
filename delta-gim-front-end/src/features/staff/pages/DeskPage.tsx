@@ -164,7 +164,7 @@ function StatusStrip({ dateLabel, syncing, onSync }: StatusStripProps) {
           onClick={onSync}
           disabled={syncing}
           startIcon={<MaterialSymbol name="sync" size={16} />}
-          sx={{ minHeight: 32, color: 'text.secondary' }}
+          sx={{ color: 'text.secondary' }}
         >
           Sincronizar
         </Button>
@@ -195,7 +195,8 @@ function MetricCard({ label, value, hint }: MetricCardProps) {
             display: 'block',
             lineHeight: 1.3,
             letterSpacing: '0.05em',
-            fontSize: { xs: 10, sm: 12 },
+            // 12px is the smallest legible caption on a phone.
+            fontSize: 12,
           }}
         >
           {label}
@@ -345,7 +346,6 @@ function SessionCard({
             aria-pressed={selected}
             aria-label={`Ver lista (${session.bookedCount}) de ${activityName}`}
             onClick={onSelect}
-            sx={{ minHeight: 36 }}
           >
             Ver lista ({session.bookedCount})
           </Button>
@@ -640,7 +640,7 @@ export function DeskPage() {
             variant="outlined"
             onClick={() => setScannerOpen(true)}
             startIcon={<MaterialSymbol name="qr_code_scanner" size={16} />}
-            sx={{ minHeight: 36, flexShrink: 0 }}
+            sx={{ flexShrink: 0 }}
           >
             Escanear QR
           </Button>

@@ -253,7 +253,7 @@ export default function MemberQrScannerDialog({
                 type="submit"
                 variant="contained"
                 disabled={manualToken.trim().length === 0 || lookup.isPending}
-                sx={{ minHeight: 40, flexShrink: 0 }}
+                sx={{ flexShrink: 0 }}
               >
                 {lookup.isPending ? 'Buscando…' : 'Buscar'}
               </Button>

@@ -99,7 +99,7 @@ function ClassRow({
             </Typography>
             <CoachBadge coach={session?.coach ?? null} />
           </Stack>
-          <Chip size="small" label={statusLabel} sx={{ fontWeight: 600 }} />
+          <Chip size="small" label={statusLabel} sx={{ fontWeight: 600, flexShrink: 0 }} />
         </Stack>
       </CardContent>
 

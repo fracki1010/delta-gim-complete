@@ -115,7 +115,6 @@ function RosterCard({ booking, pending, attendedLabel, onMark }: RosterCardProps
                   disabled={pending}
                   onClick={() => onMark(booking.id, 'attended')}
                   startIcon={<MaterialSymbol name="how_to_reg" size={16} />}
-                  sx={{ minHeight: 40 }}
                 >
                   {attendedLabel}
                 </Button>
@@ -125,7 +124,6 @@ function RosterCard({ booking, pending, attendedLabel, onMark }: RosterCardProps
                   color="error"
                   disabled={pending}
                   onClick={() => onMark(booking.id, 'no_show')}
-                  sx={{ minHeight: 40 }}
                 >
                   Ausente
                 </Button>
@@ -187,7 +185,7 @@ export function SessionRoster({
               variant="outlined"
               onClick={onAddMember}
               startIcon={<MaterialSymbol name="person_add" size={16} />}
-              sx={{ ml: 'auto', minHeight: 36, alignSelf: 'center' }}
+              sx={{ ml: 'auto', alignSelf: 'center' }}
             >
               Anotar
             </Button>

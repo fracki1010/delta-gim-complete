@@ -152,7 +152,7 @@ function CategoryPill({ label, active, onClick }: CategoryPillProps) {
       onClick={onClick}
       aria-pressed={active}
       variant={active ? 'contained' : 'outlined'}
-      sx={{ borderRadius: 999, flexShrink: 0, px: 2, minHeight: 36, whiteSpace: 'nowrap' }}
+      sx={{ borderRadius: 999, flexShrink: 0, px: 2, whiteSpace: 'nowrap' }}
     >
       {label}
     </Button>
@@ -532,9 +532,9 @@ export function ActivitiesPage() {
             size="small"
             variant="outlined"
             sx={{
-              height: 22,
+              height: 24,
               fontFamily: theme.tokens.font.headline,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: 700,
               letterSpacing: '0.12em',
               color: color.primaryContainer,
@@ -547,7 +547,7 @@ export function ActivitiesPage() {
             size="small"
             variant="outlined"
             sx={{
-              height: 22,
+              height: 24,
               fontWeight: 600,
               color: color.tertiaryContainer,
               borderColor: alpha(color.tertiaryContainer, 0.4),

@@ -262,7 +262,6 @@ export function MemberCard({ user, featured = false, onFeedback }: MemberCardPro
                   disabled={pay.isPending}
                   onClick={handlePay}
                   startIcon={<MaterialSymbol name="payments" size={16} />}
-                  sx={{ minHeight: 36 }}
                 >
                   {pay.isPending ? 'Registrando…' : 'Marcar cuota pagada'}
                 </Button>
@@ -279,7 +278,6 @@ export function MemberCard({ user, featured = false, onFeedback }: MemberCardPro
                   variant="outlined"
                   onClick={openMedical}
                   startIcon={<MaterialSymbol name="medical_services" size={16} />}
-                  sx={{ minHeight: 36 }}
                 >
                   Actualizar apto
                 </Button>

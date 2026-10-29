@@ -31,8 +31,18 @@ export function DataTable<T>({
   emptyMessage = 'Aún no hay registros.',
 }: DataTableProps<T>) {
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table size="small" aria-label={label}>
+    // Long emails and role lists scroll inside the table instead of pushing the
+    // whole page sideways on a phone.
+    <TableContainer
+      component={Paper}
+      variant="outlined"
+      sx={{ maxWidth: '100%', overflowX: 'auto' }}
+    >
+      <Table
+        size="small"
+        aria-label={label}
+        sx={{ '& .MuiTableCell-root': { overflowWrap: 'anywhere' } }}
+      >
         <TableHead>
           <TableRow>
             {columns.map((column) => (

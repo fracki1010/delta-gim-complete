@@ -29,6 +29,9 @@ export function ActivityFilterPills({ options, value, onChange }: ActivityFilter
             label={`${option.label} (${option.count})`}
             onClick={() => onChange(option.value)}
             sx={{
+              // Full-size tap target, and the row scrolls instead of squeezing.
+              height: 44,
+              flexShrink: 0,
               border: 1,
               borderColor: selected ? 'primary.main' : 'divider',
               bgcolor: selected ? 'primary.main' : 'transparent',

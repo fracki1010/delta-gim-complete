@@ -24,7 +24,7 @@ export function AvailabilityBadge({ availableSpots, waitingCount = 0 }: Availabi
     <Chip
       size="small"
       label={describeAvailability(availableSpots, waitingCount)}
-      sx={{ fontWeight: 600, ...palette[state] }}
+      sx={{ fontWeight: 600, flexShrink: 0, ...palette[state] }}
     />
   );
 }

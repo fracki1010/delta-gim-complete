@@ -249,7 +249,7 @@ export function LoginPage() {
               <Typography
                 sx={{
                   fontFamily: font.body,
-                  fontSize: '0.6875rem',
+                  fontSize: '0.75rem',
                   fontWeight: 600,
                   letterSpacing: '0.22em',
                   textTransform: 'uppercase',

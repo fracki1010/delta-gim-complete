@@ -187,7 +187,8 @@ function KpiCard({ label, value, hint }: KpiCardProps) {
             display: 'block',
             lineHeight: 1.3,
             letterSpacing: '0.05em',
-            fontSize: { xs: 10, sm: 12 },
+            // 12px is the smallest legible caption on a phone.
+            fontSize: 12,
           }}
         >
           {label}
@@ -317,8 +318,8 @@ function SessionAgendaCard({
             size="small"
             label={CATEGORY_LABEL[category]}
             sx={{
-              height: 22,
-              fontSize: 11,
+              height: 24,
+              fontSize: 12,
               fontWeight: 700,
               color: categoryColor,
               bgcolor: alpha(categoryColor, 0.14),
@@ -466,8 +467,8 @@ function AgendaDay({
             size="small"
             variant="outlined"
             sx={{
-              height: 20,
-              fontSize: 11,
+              height: 24,
+              fontSize: 12,
               fontWeight: 700,
               color: 'primary.main',
               borderColor: 'primary.main',
@@ -833,8 +834,17 @@ export function SchedulePage() {
               }}
               sx={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',
+                // Phones get a horizontal rail: eight buttons squeezed into a
+                // 320px row land around 29px wide, which is not tappable.
+                gridAutoFlow: 'column',
+                gridAutoColumns: { xs: 'minmax(56px, 1fr)', sm: 'minmax(0, 1fr)' },
+                gridTemplateColumns: { sm: 'repeat(8, minmax(0, 1fr))' },
                 gap: 0.75,
+                overflowX: { xs: 'auto', sm: 'visible' },
+                // Breathing room so the focus ring is not clipped by the rail.
+                px: { xs: 0.25, sm: 0 },
+                pt: { xs: 0.25, sm: 0 },
+                pb: { xs: 0.5, sm: 0 },
                 '& .MuiToggleButtonGroup-grouped': {
                   m: 0,
                   minWidth: 0,
@@ -850,10 +860,10 @@ export function SchedulePage() {
               }}
             >
               <ToggleButton value="week" aria-label="Semana">
-                <Box component="span" sx={{ fontSize: 10, fontWeight: 700 }}>
+                <Box component="span" sx={{ fontSize: 12, fontWeight: 700 }}>
                   Semana
                 </Box>
-                <Box component="span" aria-hidden sx={{ fontSize: 9, color: 'text.secondary' }}>
+                <Box component="span" aria-hidden sx={{ fontSize: 12, color: 'text.secondary' }}>
                   {filteredSessions.length}
                 </Box>
               </ToggleButton>
@@ -865,13 +875,17 @@ export function SchedulePage() {
                     value={dayKey}
                     aria-label={`${capitalize(weekday)} ${day}`}
                   >
-                    <Box component="span" sx={{ fontSize: 10, fontWeight: 700 }}>
+                    <Box component="span" sx={{ fontSize: 12, fontWeight: 700 }}>
                       {capitalize(weekday)}
                     </Box>
-                    <Box component="span" sx={{ fontSize: 9, color: 'text.secondary' }}>
+                    <Box component="span" sx={{ fontSize: 12, color: 'text.secondary' }}>
                       {day}
                     </Box>
-                    <Box component="span" aria-hidden sx={{ fontSize: 9, color: 'text.secondary' }}>
+                    <Box
+                      component="span"
+                      aria-hidden
+                      sx={{ fontSize: 12, color: 'text.secondary' }}
+                    >
                       {dayCounts[dayKey] ?? 0}
                     </Box>
                   </ToggleButton>
@@ -897,9 +911,10 @@ export function SchedulePage() {
                     setActivityFilter(next);
                   }
                 }}
+                sx={{ flexWrap: 'wrap', maxWidth: '100%' }}
               >
                 {ACTIVITY_FILTERS.map((filter) => (
-                  <ToggleButton key={filter.value} value={filter.value} sx={{ minHeight: 36 }}>
+                  <ToggleButton key={filter.value} value={filter.value}>
                     {filter.label}
                   </ToggleButton>
                 ))}
@@ -1190,6 +1205,7 @@ export function SchedulePage() {
               onChange={(_event, next: number[]) =>
                 setRecurrence((current) => ({ ...current, weekdays: next }))
               }
+              sx={{ flexWrap: 'wrap', maxWidth: '100%' }}
             >
               {WEEKDAYS.map((day) => (
                 <ToggleButton key={day.value} value={day.value}>

@@ -28,13 +28,13 @@ export function DayCarousel({
   return (
     <Box>
       <Stack direction="row" sx={{ mb: 1, alignItems: 'center', justifyContent: 'space-between' }}>
-        <IconButton aria-label="Semana anterior" size="small" onClick={onPreviousWeek}>
+        <IconButton aria-label="Semana anterior" onClick={onPreviousWeek} sx={{ flexShrink: 0 }}>
           <MaterialSymbol name="chevron_left" />
         </IconButton>
         <Typography variant="overline" color="text.secondary">
           Selecciona un día
         </Typography>
-        <IconButton aria-label="Semana siguiente" size="small" onClick={onNextWeek}>
+        <IconButton aria-label="Semana siguiente" onClick={onNextWeek} sx={{ flexShrink: 0 }}>
           <MaterialSymbol name="chevron_right" />
         </IconButton>
       </Stack>

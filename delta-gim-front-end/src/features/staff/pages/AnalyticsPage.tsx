@@ -132,6 +132,7 @@ export function AnalyticsPage() {
           value={preset}
           aria-label="Rango de fechas"
           onChange={(_event, next: AnalyticsPreset | null) => selectPreset(next)}
+          sx={{ flexWrap: 'wrap', maxWidth: '100%' }}
         >
           {PRESETS.map((option) => (
             <ToggleButton key={option.value} value={option.value}>

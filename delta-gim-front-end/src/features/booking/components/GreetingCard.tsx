@@ -32,8 +32,8 @@ export function GreetingCard({ displayName, monthLabel }: GreetingCardProps) {
         spacing={2}
         sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}
       >
-        <Box>
-          <Typography variant="h4" component="h1">
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h4" component="h1" sx={{ overflowWrap: 'anywhere' }}>
             ¡Hola, {firstName}!
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -43,7 +43,7 @@ export function GreetingCard({ displayName, monthLabel }: GreetingCardProps) {
         <Stack
           direction="row"
           spacing={0.5}
-          sx={{ alignItems: 'center', color: 'primary.main', whiteSpace: 'nowrap' }}
+          sx={{ alignItems: 'center', color: 'primary.main', whiteSpace: 'nowrap', flexShrink: 0 }}
         >
           <MaterialSymbol name="calendar_month" size={18} />
           <Typography variant="subtitle2" sx={{ color: 'primary.main' }}>

@@ -102,8 +102,23 @@ export function MemberLayout() {
           onChange={(_event, value) => navigate(String(value))}
           sx={{
             bgcolor: 'transparent',
-            '& .MuiBottomNavigationAction-root': { color: 'text.secondary' },
+            // Five destinations must fit a 320px screen: MUI's default 80px
+            // minimum per action would overflow the bar.
+            '& .MuiBottomNavigationAction-root': {
+              color: 'text.secondary',
+              minWidth: 0,
+              px: 0.5,
+            },
             '& .Mui-selected': { color: 'primary.main' },
+            // 12px keeps the labels legible; the clamp stops a long label from
+            // bleeding into its neighbour on a 320px screen.
+            '& .MuiBottomNavigationAction-label': {
+              fontSize: 12,
+              maxWidth: '100%',
+              px: 0.25,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            },
             '& .MuiBottomNavigationAction-label.Mui-selected': { fontWeight: 600 },
           }}
         >

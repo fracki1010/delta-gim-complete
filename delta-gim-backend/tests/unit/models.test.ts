@@ -5,6 +5,7 @@ import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { FeePaymentModel } from '../../src/models/fee-payment.js';
 import { InvitationModel } from '../../src/models/invitation.js';
+import { MembershipModel } from '../../src/models/membership.js';
 import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel } from '../../src/models/pass.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
@@ -202,6 +203,7 @@ describe('Booking model', () => {
 
     expect(booking.status).toBe('booked');
     expect(booking.bookedAt).toBeInstanceOf(Date);
+    expect(booking.membershipId).toBeNull();
   });
 });
 
@@ -253,6 +255,26 @@ describe('Pass model', () => {
 
     pass.remaining = -1;
     await expect(pass.validate()).rejects.toBeDefined();
+  });
+});
+
+describe('Membership model', () => {
+  it('declares the active-plan and status indexes', () => {
+    expect(findIndex(MembershipModel.schema, { tenantId: 1, userId: 1, endsAt: 1 })).toBeDefined();
+    expect(findIndex(MembershipModel.schema, { tenantId: 1, userId: 1, status: 1 })).toBeDefined();
+  });
+
+  it('defaults to a monthly active plan', () => {
+    const membership = new MembershipModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      userId: '64b7f0c2f1a2b3c4d5e6f702',
+      startsAt: new Date('2026-10-01T00:00:00.000Z'),
+      endsAt: new Date('2026-11-01T00:00:00.000Z'),
+    });
+
+    expect(membership.plan).toBe('monthly');
+    expect(membership.status).toBe('active');
+    expect(membership.grantedBy).toBeNull();
   });
 });
 

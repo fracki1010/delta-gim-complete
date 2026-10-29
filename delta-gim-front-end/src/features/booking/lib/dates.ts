@@ -30,6 +30,11 @@ function localDateKey(date: Date): string {
   return toDateKeyFromParts(date.getFullYear(), date.getMonth() + 1, date.getDate());
 }
 
+/** Today's local calendar date as a `YYYY-MM-DD` key. */
+export function todayDateKey(date: Date = new Date()): string {
+  return localDateKey(date);
+}
+
 const dateKeyFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function dateKeyFormatter(timeZone: string): Intl.DateTimeFormat {

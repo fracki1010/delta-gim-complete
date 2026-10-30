@@ -250,14 +250,17 @@ describe('PATCH /api/settings', () => {
 
 describe('pricing settings', () => {
   it('upserts the cuota price, default credits, and the package catalog', async () => {
-    const response = await request(app).patch('/api/settings').set(writeHeaders(adminA)).send({
-      cuotaPrice: 45000,
-      creditsPerClass: 3,
-      creditPackages: [
-        { name: 'Pack 4', credits: 4, price: 12000, validityDays: 30 },
-        { name: 'Pack 10', credits: 10, price: 26000, validityDays: 60 },
-      ],
-    });
+    const response = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({
+        cuotaPrice: 45000,
+        creditsPerClass: 3,
+        creditPackages: [
+          { name: 'Pack 4', credits: 4, price: 12000, validityDays: 30 },
+          { name: 'Pack 10', credits: 10, price: 26000, validityDays: 60 },
+        ],
+      });
 
     expect(response.status).toBe(200);
     expect(response.body.settings).toMatchObject({
@@ -345,9 +348,7 @@ describe('pricing settings', () => {
       .patch('/api/settings')
       .set(writeHeaders(adminA))
       .send({
-        creditPackages: [
-          { name: 'x'.repeat(41), credits: 1, price: 100, validityDays: 30 },
-        ],
+        creditPackages: [{ name: 'x'.repeat(41), credits: 1, price: 100, validityDays: 30 }],
       });
     const tooMany = await request(app)
       .patch('/api/settings')

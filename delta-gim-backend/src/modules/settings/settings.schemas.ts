@@ -56,13 +56,15 @@ const supportHours = z.preprocess(
  * A union is used instead of `z.coerce.number().nullable()` because `Number(null)`
  * is `0`, which would silently turn a cleared price into a free cuota.
  */
-const cuotaPrice = z.preprocess(
-  (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
-  z.union([
-    z.null(),
-    z.coerce.number().finite().min(0, 'El precio de la cuota no puede ser negativo'),
-  ]),
-).optional();
+const cuotaPrice = z
+  .preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    z.union([
+      z.null(),
+      z.coerce.number().finite().min(0, 'El precio de la cuota no puede ser negativo'),
+    ]),
+  )
+  .optional();
 
 /** Default credits per class; must be a whole number of at least one. */
 const creditsPerClass = z.coerce

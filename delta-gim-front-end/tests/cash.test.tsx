@@ -39,6 +39,7 @@ const register: CashRegister = {
       id: 'pay-1',
       userId: 'member-1',
       userName: 'Ada Lovelace',
+      concept: 'cuota',
       amount: 5000,
       period: '2026-10',
       paidAt: '2026-10-05T12:00:00.000Z',
@@ -47,12 +48,17 @@ const register: CashRegister = {
       id: 'pay-2',
       userId: 'member-2',
       userName: 'Grace Hopper',
+      concept: 'credits',
       amount: 2500,
       period: '2026-10',
       paidAt: '2026-10-06T12:00:00.000Z',
     },
   ],
   totals: { count: 2, amount: 7500 },
+  byConcept: {
+    cuota: { count: 1, amount: 5000 },
+    credits: { count: 1, amount: 2500 },
+  },
 };
 
 /** Cash stub; records every requested path so the window can be asserted. */
@@ -116,8 +122,25 @@ describe('admin cash register', () => {
 
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
     expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
-    expect(screen.getByText(/5\.000/)).toBeInTheDocument();
+    expect(screen.getAllByText(/5\.000/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Periodo oct/)).toHaveLength(2);
+  });
+
+  it('shows the concept on every line and the by-concept breakdown', async () => {
+    stubCash();
+    renderStaff('/staff/cash', 'admin');
+
+    const ada = await screen.findByText('Ada Lovelace', {}, WAIT);
+    const grace = screen.getByText('Grace Hopper');
+    expect(within(ada.closest('li') as HTMLElement).getByText('Cuota')).toBeInTheDocument();
+    expect(within(grace.closest('li') as HTMLElement).getByText('Créditos')).toBeInTheDocument();
+
+    const split = await screen.findByRole('region', { name: 'Desglose por concepto' }, WAIT);
+    expect(within(split).getByText('Cuota')).toBeInTheDocument();
+    expect(within(split).getByText('Créditos')).toBeInTheDocument();
+    expect(within(split).getByText(/5\.000/)).toBeInTheDocument();
+    expect(within(split).getByText(/2\.500/)).toBeInTheDocument();
+    expect(within(split).getAllByText('1 cobro')).toHaveLength(2);
   });
 
   it('requests a new window when a date preset changes', async () => {

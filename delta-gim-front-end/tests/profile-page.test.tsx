@@ -188,21 +188,29 @@ describe('ProfilePage', () => {
     ).toBe(true);
   });
 
-  it('shows the active membership plan and its expiry', async () => {
+  it('shows the active cuota with unlimited sessions and its expiry', async () => {
     renderProfile();
 
-    const card = await screen.findByTestId('profile-membership', {}, WAIT);
-    expect(await within(card).findByText('Activa', {}, WAIT)).toBeInTheDocument();
-    expect(within(card).getByText('Mensual')).toBeInTheDocument();
-    expect(within(card).getByText(/Vence/)).toBeInTheDocument();
+    const card = await screen.findByTestId('profile-cuota', {}, WAIT);
+    expect(await within(card).findByText('Al día', {}, WAIT)).toBeInTheDocument();
+    expect(within(card).getByText(/sesiones ilimitadas hasta/i)).toBeInTheDocument();
   });
 
-  it('invites the member to ask reception when there is no active plan', async () => {
+  it('invites the member to use credits when there is no active cuota', async () => {
     renderProfile({ activeMembership: null });
 
-    const card = await screen.findByTestId('profile-membership', {}, WAIT);
-    expect(await within(card).findByText('Sin membresía activa', {}, WAIT)).toBeInTheDocument();
-    expect(within(card).getByText('Pedila en recepción.')).toBeInTheDocument();
+    const card = await screen.findByTestId('profile-cuota', {}, WAIT);
+    expect(await within(card).findByText('Sin cuota', {}, WAIT)).toBeInTheDocument();
+    expect(within(card).getByText('Usá tus créditos.')).toBeInTheDocument();
+  });
+
+  it('never labels the cuota card Membresía', async () => {
+    renderProfile();
+
+    const card = await screen.findByTestId('profile-cuota', {}, WAIT);
+    expect(within(card).getByRole('heading', { name: 'Cuota' })).toBeInTheDocument();
+    expect(within(card).queryByText(/Membresía/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Membresía' })).toBeNull();
   });
 
   it('shows Spanish error states when the balance cannot load', async () => {

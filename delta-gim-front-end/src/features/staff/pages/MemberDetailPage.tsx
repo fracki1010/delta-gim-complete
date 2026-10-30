@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -10,8 +11,6 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useNavigate, useParams } from 'react-router';
@@ -19,13 +18,12 @@ import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
 import { formatCalendarDate, formatCurrency, formatMonthPeriod } from '../../../lib/format';
 import { roleLabel } from '../../auth/roles';
-import { useGrantMembership, useUserMemberships } from '../../memberships/hooks';
-import type { AccessPlan, MembershipView } from '../../memberships/types';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useGrantPass, useUserPassHistory, useUserPasses } from '../../passes/hooks';
 import { PASS_TYPE_LABELS } from '../../passes/lib/format';
 import type { PassType } from '../../passes/types';
+import { useSettings } from '../../settings/hooks';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
 import { usePayMembership, useUpdateMedical, useUser, useUserPayments } from '../../users/hooks';
 import type { FeePayment, UserSummary } from '../../users/types';
@@ -35,15 +33,10 @@ import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip, type StatusTone } from '../components/StatusChip';
 
 const MAX_CREDITS = 1000;
+const DEFAULT_GRANT_DAYS = 30;
 
 /** Memberships are real now, so credits never grant the old `membership` type. */
 const GRANTABLE_PASS_TYPES: readonly PassType[] = ['single', 'pack'];
-
-/** Plan suggested by default when reception opens the grant dialog. */
-const DEFAULT_MEMBERSHIP_PLAN = 'Mensual';
-
-/** Calendar days a new membership covers by default. */
-const DEFAULT_MEMBERSHIP_DAYS = 30;
 
 const STATUS_LABELS: Record<UserSummary['status'], string> = {
   active: 'Activo',
@@ -57,38 +50,9 @@ const STATUS_TONES: Record<UserSummary['status'], StatusTone> = {
   disabled: 'default',
 };
 
-const ACCESS_PLAN_META: Record<AccessPlan['status'], { label: string; tone: StatusTone }> = {
-  active: { label: 'Activa', tone: 'success' },
-  expired: { label: 'Vencida', tone: 'error' },
-  none: { label: 'Sin membresía', tone: 'default' },
-};
-
-/** No plan on file; a partial profile envelope must not crash the section. */
-const EMPTY_ACCESS_PLAN: AccessPlan = { status: 'none', plan: null, endsAt: null };
-
-const GRANT_PRESETS: readonly number[] = [30, 60, 90];
-
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
 /** `YYYY-MM-DD` slice for a native date input; ISO strings are UTC-based. */
 function toDateInputValue(iso: string | null): string {
   return iso ? iso.slice(0, 10) : '';
-}
-
-/** `YYYY-MM-DD` `days` from today on the operator's local clock. */
-function defaultMembershipDate(days: number): string {
-  const date = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-}
-
-/**
- * Local end-of-day for a date input as an explicit ISO instant, so a grant
- * covers the whole chosen day in the operator's timezone.
- */
-function membershipExpiryIso(date: string): string {
-  return new Date(`${date}T23:59:59`).toISOString();
 }
 
 /** Calendar date plus a one-day grace so the certificate covers the whole day. */
@@ -178,63 +142,9 @@ function PaymentRow({ payment }: PaymentRowProps) {
   );
 }
 
-interface MembershipRowProps {
-  readonly membership: MembershipView;
-}
-
-/** Spanish label and tone for one recorded period: covering, cancelled or elapsed. */
-function membershipRowMeta(membership: MembershipView): { label: string; tone: StatusTone } {
-  if (membership.active) {
-    return { label: 'Activa', tone: 'success' };
-  }
-  if (membership.status === 'cancelled') {
-    return { label: 'Cancelada', tone: 'default' };
-  }
-  return { label: 'Vencida', tone: 'error' };
-}
-
-/** One recorded membership: plan leads, the covered period and status follow. */
-function MembershipRow({ membership }: MembershipRowProps) {
-  const theme = useTheme();
-  const meta = membershipRowMeta(membership);
-
-  return (
-    <Paper
-      component="li"
-      elevation={0}
-      sx={{
-        p: 1.5,
-        borderRadius: 2,
-        border: 1,
-        borderColor: 'divider',
-        bgcolor: theme.tokens.color.surfaceContainerLow,
-      }}
-    >
-      <Stack
-        direction="row"
-        spacing={1}
-        sx={{ alignItems: 'baseline', justifyContent: 'space-between' }}
-      >
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          {membership.plan}
-        </Typography>
-        <StatusChip label={meta.label} tone={meta.tone} />
-      </Stack>
-      <Typography variant="caption" color="text.secondary" component="p">
-        {`${formatCalendarDate(membership.startsAt)} – ${formatCalendarDate(membership.endsAt)}`}
-      </Typography>
-      {membership.note ? (
-        <Typography variant="caption" color="text.secondary" component="p">
-          {membership.note}
-        </Typography>
-      ) : null}
-    </Paper>
-  );
-}
-
 /**
  * Staff member profile. It is the single place where the desk records a fee,
- * updates the medical certificate and grants credits; it then shows the pass
+ * updates the medical certificate and sells credits; it then shows the pass
  * ledger, the credit timeline and the fee history for the same member.
  */
 export function MemberDetailPage() {
@@ -248,11 +158,10 @@ export function MemberDetailPage() {
   const passesQuery = useUserPasses(memberId);
   const historyQuery = useUserPassHistory(memberId);
   const paymentsQuery = useUserPayments(memberId);
-  const membershipsQuery = useUserMemberships(memberId);
+  const settingsQuery = useSettings();
   const payMutation = usePayMembership();
   const medicalMutation = useUpdateMedical();
   const grantMutation = useGrantPass();
-  const membershipMutation = useGrantMembership();
 
   const [payOpen, setPayOpen] = useState(false);
   const [payAmount, setPayAmount] = useState('');
@@ -264,16 +173,10 @@ export function MemberDetailPage() {
   const [medicalNone, setMedicalNone] = useState(true);
   const [medicalError, setMedicalError] = useState<string | null>(null);
 
-  const [membershipOpen, setMembershipOpen] = useState(false);
-  const [membershipPlan, setMembershipPlan] = useState(DEFAULT_MEMBERSHIP_PLAN);
-  const [membershipDate, setMembershipDate] = useState(() =>
-    defaultMembershipDate(DEFAULT_MEMBERSHIP_DAYS),
-  );
-  const [membershipError, setMembershipError] = useState<string | null>(null);
-
   const [grantOpen, setGrantOpen] = useState(false);
+  const [grantPackage, setGrantPackage] = useState('custom');
   const [grantCredits, setGrantCredits] = useState('1');
-  const [grantDays, setGrantDays] = useState(GRANT_PRESETS[0] ?? 30);
+  const [grantDays, setGrantDays] = useState(String(DEFAULT_GRANT_DAYS));
   const [grantType, setGrantType] = useState<PassType>('pack');
   const [grantError, setGrantError] = useState<string | null>(null);
 
@@ -284,8 +187,11 @@ export function MemberDetailPage() {
   const passesSummary = passesQuery.data?.summary;
   const history = historyQuery.data ?? [];
   const payments = paymentsQuery.data ?? [];
-  const memberships = membershipsQuery.data ?? [];
-  const accessPlan = user?.accessPlan ?? EMPTY_ACCESS_PLAN;
+  const cuotaPrice = settingsQuery.data?.cuotaPrice ?? null;
+  const creditPackages = settingsQuery.data?.creditPackages ?? [];
+
+  const selectedPackage =
+    grantPackage === 'custom' ? null : (creditPackages[Number(grantPackage)] ?? null);
 
   const payAmountValue = Number(payAmount);
   const payAmountValid =
@@ -297,8 +203,12 @@ export function MemberDetailPage() {
     grantCreditsValue >= 1 &&
     grantCreditsValue <= MAX_CREDITS;
 
+  const grantDaysValue = Number(grantDays);
+  const grantDaysValid = Number.isInteger(grantDaysValue) && grantDaysValue >= 1;
+
   const openPay = () => {
-    setPayAmount('');
+    // Pre-fill the configured cuota price; the operator may still override it.
+    setPayAmount(cuotaPrice === null ? '' : String(cuotaPrice));
     setPayNote('');
     setPayError(null);
     setPayOpen(true);
@@ -350,44 +260,28 @@ export function MemberDetailPage() {
   };
 
   const openGrant = () => {
+    setGrantPackage('custom');
     setGrantCredits('1');
-    setGrantDays(GRANT_PRESETS[0] ?? 30);
+    setGrantDays(String(DEFAULT_GRANT_DAYS));
     setGrantType('pack');
     setGrantError(null);
     setGrantOpen(true);
   };
 
-  const openMembership = () => {
-    setMembershipPlan(DEFAULT_MEMBERSHIP_PLAN);
-    setMembershipDate(defaultMembershipDate(DEFAULT_MEMBERSHIP_DAYS));
-    setMembershipError(null);
-    setMembershipOpen(true);
-  };
-
-  const submitMembership = () => {
-    if (!memberId || membershipDate.trim().length === 0) {
+  const selectPackage = (value: string) => {
+    setGrantPackage(value);
+    if (value === 'custom') {
       return;
     }
-
-    const plan = membershipPlan.trim();
-    membershipMutation.mutate(
-      {
-        userId: memberId,
-        ...(plan ? { plan } : {}),
-        endsAt: membershipExpiryIso(membershipDate),
-      },
-      {
-        onSuccess: () => {
-          setMembershipOpen(false);
-          setToast({ severity: 'success', message: 'Membresía otorgada.' });
-        },
-        onError: (error) => setMembershipError(describeMutationError(error)),
-      },
-    );
+    const creditPackage = creditPackages[Number(value)];
+    if (creditPackage) {
+      setGrantCredits(String(creditPackage.credits));
+      setGrantDays(String(creditPackage.validityDays));
+    }
   };
 
   const submitGrant = () => {
-    if (!memberId || !grantCreditsValid) {
+    if (!memberId || !grantCreditsValid || !grantDaysValid) {
       return;
     }
 
@@ -395,8 +289,13 @@ export function MemberDetailPage() {
       {
         userId: memberId,
         credits: grantCreditsValue,
-        expiresAt: grantExpiryIso(grantDays),
+        expiresAt: grantExpiryIso(grantDaysValue),
         type: grantType,
+        // A selected package is a real sale: its price and name reach the
+        // ledger. A custom grant sends neither, so no cash entry is recorded.
+        ...(selectedPackage
+          ? { price: selectedPackage.price, packageName: selectedPackage.name }
+          : {}),
       },
       {
         onSuccess: () => {
@@ -410,7 +309,6 @@ export function MemberDetailPage() {
 
   const membershipMeta = user ? MEMBERSHIP_STATUS_META[user.membership.status] : null;
   const medicalMeta = user ? MEDICAL_STATUS_META[user.medical.status] : null;
-  const accessPlanMeta = ACCESS_PLAN_META[accessPlan.status];
 
   return (
     <Stack spacing={2}>
@@ -557,6 +455,14 @@ export function MemberDetailPage() {
                         : 'Sin período de cuota activo.'}
                     </Typography>
                   </Stack>
+                  <Typography variant="body2">
+                    {cuotaPrice === null
+                      ? 'La cuota todavía no tiene un precio configurado.'
+                      : `Precio de la cuota: ${formatCurrency(cuotaPrice)}`}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Con la cuota al día el socio tiene sesiones ilimitadas.
+                  </Typography>
                 </SectionCard>
 
                 <SectionCard
@@ -583,34 +489,6 @@ export function MemberDetailPage() {
                       {user.medical.expiresAt
                         ? `Vence ${formatCalendarDate(user.medical.expiresAt)}`
                         : 'Sin certificado registrado.'}
-                    </Typography>
-                  </Stack>
-                </SectionCard>
-
-                <SectionCard
-                  title="Membresía"
-                  icon="card_membership"
-                  action={
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      onClick={openMembership}
-                      sx={{ minHeight: 44 }}
-                    >
-                      Otorgar membresía
-                    </Button>
-                  }
-                >
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-                  >
-                    <StatusChip label={accessPlanMeta.label} tone={accessPlanMeta.tone} />
-                    <Typography variant="body2" color="text.secondary">
-                      {accessPlan.plan
-                        ? `${accessPlan.plan} · Vence ${formatCalendarDate(accessPlan.endsAt)}`
-                        : 'Este socio todavía no tiene una membresía.'}
                     </Typography>
                   </Stack>
                 </SectionCard>
@@ -665,22 +543,6 @@ export function MemberDetailPage() {
                     <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
                       {payments.map((payment) => (
                         <PaymentRow key={payment.id} payment={payment} />
-                      ))}
-                    </Stack>
-                  </QueryStateBoundary>
-                </SectionCard>
-
-                <SectionCard title="Historial de membresías" icon="history">
-                  <QueryStateBoundary
-                    isLoading={membershipsQuery.isLoading}
-                    error={membershipsQuery.error}
-                    isEmpty={memberships.length === 0}
-                    emptyMessage="Este socio todavía no tiene membresías."
-                    onRetry={() => void membershipsQuery.refetch()}
-                  >
-                    <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                      {memberships.map((membership) => (
-                        <MembershipRow key={membership.id} membership={membership} />
                       ))}
                     </Stack>
                   </QueryStateBoundary>
@@ -773,47 +635,46 @@ export function MemberDetailPage() {
           </FormDialog>
 
           <FormDialog
-            open={membershipOpen}
-            title={`Otorgar membresía a ${user.name}`}
-            submitLabel="Otorgar"
-            isSubmitting={membershipMutation.isPending}
-            submitDisabled={membershipDate.trim().length === 0}
-            error={membershipError}
-            onClose={() => setMembershipOpen(false)}
-            onSubmit={submitMembership}
-          >
-            <Stack spacing={2} sx={{ pt: 1 }}>
-              <TextField
-                label="Plan"
-                value={membershipPlan}
-                onChange={(event) => setMembershipPlan(event.target.value)}
-                helperText="Nombre del plan, por ejemplo Mensual."
-                fullWidth
-              />
-              <TextField
-                label="Vence"
-                type="date"
-                value={membershipDate}
-                onChange={(event) => setMembershipDate(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
-                helperText="La membresía cubre hasta el final de este día."
-                fullWidth
-                required
-              />
-            </Stack>
-          </FormDialog>
-
-          <FormDialog
             open={grantOpen}
             title={`Otorgar créditos a ${user.name}`}
             submitLabel="Otorgar"
             isSubmitting={grantMutation.isPending}
-            submitDisabled={!grantCreditsValid}
+            submitDisabled={!grantCreditsValid || !grantDaysValid}
             error={grantError}
             onClose={() => setGrantOpen(false)}
             onSubmit={submitGrant}
           >
             <Stack spacing={2} sx={{ pt: 1 }}>
+              <TextField
+                select
+                label="Paquete"
+                value={grantPackage}
+                onChange={(event) => selectPackage(event.target.value)}
+                helperText="Elegí un paquete para cobrarlo o cargá créditos a mano."
+                fullWidth
+              >
+                <MenuItem value="custom">Personalizado</MenuItem>
+                {creditPackages.map((creditPackage, index) => (
+                  <MenuItem key={`${creditPackage.name}-${index}`} value={String(index)}>
+                    {`${creditPackage.name} — ${creditPackage.credits} ${
+                      creditPackage.credits === 1 ? 'clase' : 'clases'
+                    } · ${formatCurrency(creditPackage.price)} · ${
+                      creditPackage.validityDays
+                    } días`}
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              {selectedPackage ? (
+                <Alert severity="info" icon={<MaterialSymbol name="info" size={20} />}>
+                  {selectedPackage.price > 0
+                    ? `Se cobrarán ${formatCurrency(
+                        selectedPackage.price,
+                      )} y quedarán registrados en la caja.`
+                    : 'Este paquete no tiene precio: no se registra una venta.'}
+                </Alert>
+              ) : null}
+
               <TextField
                 label="Créditos"
                 type="number"
@@ -830,44 +691,21 @@ export function MemberDetailPage() {
                 required
               />
 
-              <Box>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  component="p"
-                  sx={{ mb: 0.75 }}
-                >
-                  Vigencia
-                </Typography>
-                <ToggleButtonGroup
-                  exclusive
-                  size="small"
-                  value={grantDays}
-                  onChange={(_event, value: number | null) => {
-                    if (value !== null) setGrantDays(value);
-                  }}
-                  aria-label="Vigencia del pase"
-                  sx={{
-                    flexWrap: 'wrap',
-                    gap: 1,
-                    '& .MuiToggleButtonGroup-grouped': {
-                      border: 1,
-                      borderColor: 'divider',
-                      borderRadius: 999,
-                      minHeight: 44,
-                      px: 2,
-                      textTransform: 'none',
-                    },
-                    '& .MuiToggleButtonGroup-grouped:not(:first-of-type)': { ml: 0 },
-                  }}
-                >
-                  {GRANT_PRESETS.map((days) => (
-                    <ToggleButton key={days} value={days}>
-                      {`${days} días`}
-                    </ToggleButton>
-                  ))}
-                </ToggleButtonGroup>
-              </Box>
+              <TextField
+                label="Vigencia (días)"
+                type="number"
+                value={grantDays}
+                onChange={(event) => setGrantDays(event.target.value)}
+                error={grantDays.length > 0 && !grantDaysValid}
+                helperText={
+                  grantDays.length > 0 && !grantDaysValid
+                    ? 'Ingresa una cantidad entera de días.'
+                    : 'Días que el socio tiene para usar los créditos.'
+                }
+                slotProps={{ htmlInput: { min: 1, max: 3650, step: 1 } }}
+                fullWidth
+                required
+              />
 
               <TextField
                 select

@@ -143,10 +143,10 @@ export function ProfilePage() {
           </Paper>
 
           <Paper
-            data-testid="profile-membership"
+            data-testid="profile-cuota"
             elevation={0}
             component="section"
-            aria-labelledby="profile-membership-title"
+            aria-labelledby="profile-cuota-title"
             sx={{
               p: 2.5,
               borderRadius: 3,
@@ -156,14 +156,14 @@ export function ProfilePage() {
             }}
           >
             <Stack direction="row" spacing={1} sx={{ mb: 1.5, alignItems: 'center' }}>
-              <MaterialSymbol name="card_membership" size={22} />
-              <Typography id="profile-membership-title" variant="h6" component="h2">
-                Membresía
+              <MaterialSymbol name="payments" size={22} />
+              <Typography id="profile-cuota-title" variant="h6" component="h2">
+                Cuota
               </Typography>
             </Stack>
 
             {membershipsQuery.isPending ? (
-              <LoadingState label="Cargando membresía…" />
+              <LoadingState label="Cargando cuota…" />
             ) : membershipsQuery.isError ? (
               <Typography variant="body2" color="text.secondary">
                 No disponible.
@@ -178,21 +178,18 @@ export function ProfilePage() {
                   size="small"
                   variant="outlined"
                   color="success"
-                  label="Activa"
+                  label="Al día"
                   sx={{ fontWeight: 700 }}
                 />
-                <Typography variant="subtitle1" component="p" sx={{ fontWeight: 700 }}>
-                  {activeMembership.plan}
-                </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Vence {formatCalendarDate(activeMembership.endsAt)}
+                  {`Sesiones ilimitadas hasta ${formatCalendarDate(activeMembership.endsAt)}`}
                 </Typography>
               </Stack>
             ) : (
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Chip size="small" variant="outlined" label="Sin membresía activa" />
+                <Chip size="small" variant="outlined" label="Sin cuota" />
                 <Typography variant="body2" color="text.secondary">
-                  Pedila en recepción.
+                  Usá tus créditos.
                 </Typography>
               </Stack>
             )}

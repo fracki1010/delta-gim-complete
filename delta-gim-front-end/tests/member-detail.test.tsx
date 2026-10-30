@@ -7,11 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../src/app/router';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
-import type { MembershipView } from '../src/features/memberships/types';
 import type { CreditMovement, Pass, PassSummary } from '../src/features/passes/types';
+import type { TenantSettings } from '../src/features/settings/types';
 import type { FeePayment, UserDetail } from '../src/features/users/types';
 import { ApiError } from '../src/lib/api-client';
-import { formatCalendarDate } from '../src/lib/format';
 import { theme } from '../src/theme/theme';
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
@@ -54,19 +53,12 @@ const ada: UserDetail = {
   },
 };
 
-const membership: MembershipView = {
-  id: 'membership-1',
-  tenantId: 'tenant-1',
-  userId: 'member-1',
-  plan: 'Mensual',
-  status: 'active',
-  startsAt: '2026-11-01T00:00:00.000Z',
-  endsAt: '2026-12-31T23:59:59.000Z',
-  grantedBy: 'user-reception',
-  note: null,
-  active: true,
-  createdAt: '2026-11-01T00:00:00.000Z',
-  updatedAt: '2026-11-01T00:00:00.000Z',
+const settings: TenantSettings = {
+  whatsappNumber: null,
+  supportHours: null,
+  cuotaPrice: 8000,
+  creditsPerClass: 1,
+  creditPackages: [{ name: 'Pack 8', credits: 8, price: 32000, validityDays: 30 }],
 };
 
 const pass: Pass = {
@@ -113,17 +105,21 @@ interface CapturedCalls {
   readonly grants: unknown[];
   readonly payments: unknown[];
   readonly medical: unknown[];
-  readonly memberships: unknown[];
 }
 
 interface StubOptions {
   readonly forbidden?: boolean;
   readonly user?: UserDetail;
+  readonly settings?: TenantSettings;
 }
 
 /** Member-detail stub: profile, passes, history, fee history and the mutations. */
-function stubDetail({ forbidden = false, user = ada }: StubOptions = {}): CapturedCalls {
-  const calls: CapturedCalls = { grants: [], payments: [], medical: [], memberships: [] };
+function stubDetail({
+  forbidden = false,
+  user = ada,
+  settings: tenantSettings = settings,
+}: StubOptions = {}): CapturedCalls {
+  const calls: CapturedCalls = { grants: [], payments: [], medical: [] };
 
   apiFetch.mockImplementation((path: string, init?: RequestInit) => {
     const url = new URL(path, 'http://localhost');
@@ -136,12 +132,12 @@ function stubDetail({ forbidden = false, user = ada }: StubOptions = {}): Captur
       return Promise.resolve({ user });
     }
 
-    if (url.pathname === '/users/member-1/payments') {
-      return Promise.resolve({ payments: [payment] });
+    if (url.pathname === '/settings' && method === 'GET') {
+      return Promise.resolve({ settings: tenantSettings });
     }
 
-    if (url.pathname === '/users/member-1/memberships') {
-      return Promise.resolve({ memberships: [membership] });
+    if (url.pathname === '/users/member-1/payments') {
+      return Promise.resolve({ payments: [payment] });
     }
 
     if (url.pathname === '/passes/user/member-1/history') {
@@ -158,22 +154,12 @@ function stubDetail({ forbidden = false, user = ada }: StubOptions = {}): Captur
         credits: number;
         expiresAt: string;
         type?: string;
+        price?: number;
+        packageName?: string;
       };
       calls.grants.push(body);
       return Promise.resolve({
         pass: { ...pass, id: 'pass-new', remaining: body.credits, granted: body.credits },
-      });
-    }
-
-    if (url.pathname === '/memberships' && method === 'POST') {
-      const body = JSON.parse(String(init?.body)) as {
-        userId: string;
-        plan?: string;
-        endsAt: string;
-      };
-      calls.memberships.push(body);
-      return Promise.resolve({
-        membership: { ...membership, id: 'membership-new' },
       });
     }
 
@@ -243,7 +229,27 @@ describe('member detail screen', () => {
     expect(screen.getByText('Créditos otorgados')).toBeInTheDocument();
   });
 
-  it('records a fee payment with an amount and a note', async () => {
+  it('shows the cuota card with the configured price and unlimited sessions hint', async () => {
+    stubDetail();
+    renderDetail();
+
+    const card = await screen.findByRole('region', { name: 'Cuota' }, WAIT);
+    expect(within(card).getByText('Al día')).toBeInTheDocument();
+    expect(within(card).getByText(/8\.000/)).toBeInTheDocument();
+    expect(within(card).getByText(/sesiones ilimitadas/i)).toBeInTheDocument();
+  });
+
+  it('never labels the section Membresía', async () => {
+    stubDetail();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Cuota' }, WAIT);
+    expect(screen.queryByRole('heading', { name: 'Membresía' })).toBeNull();
+    expect(screen.queryByText(/Membresía/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /membresía/i })).toBeNull();
+  });
+
+  it('pre-fills the fee payment with the configured cuota price', async () => {
     const calls = stubDetail();
     const user = userEvent.setup();
     renderDetail();
@@ -255,27 +261,23 @@ describe('member detail screen', () => {
       name: 'Registrar pago de Ada Lovelace',
     });
 
-    await user.type(within(dialog).getByLabelText(/^Monto/), '5000');
+    const amount = within(dialog).getByLabelText(/^Monto/);
+    expect(amount).toHaveValue(8000);
+
+    await user.clear(amount);
+    await user.type(amount, '5000');
     await user.type(within(dialog).getByLabelText(/^Nota/), 'Efectivo');
     await user.click(within(dialog).getByRole('button', { name: 'Registrar pago' }));
 
     expect(await screen.findByText('Pago de cuota registrado.', {}, WAIT)).toBeInTheDocument();
     expect(calls.payments).toEqual([{ amount: 5000, note: 'Efectivo' }]);
 
-    // Paying the cuota grants a period, so the membership history reloads too.
-    await waitFor(() => {
-      const historyReads = apiFetch.mock.calls.filter(
-        ([path]) => path === '/users/member-1/memberships',
-      );
-      expect(historyReads.length).toBeGreaterThanOrEqual(2);
-    });
-
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Registrar pago de Ada Lovelace' })).toBeNull(),
     );
   });
 
-  it('grants credits with a 60-day expiry and the selected type', async () => {
+  it('grants custom credits with the chosen days and no sale', async () => {
     const calls = stubDetail();
     const user = userEvent.setup();
     renderDetail();
@@ -290,7 +292,9 @@ describe('member detail screen', () => {
     const credits = within(dialog).getByLabelText(/^Créditos/);
     await user.clear(credits);
     await user.type(credits, '5');
-    await user.click(within(dialog).getByRole('button', { name: '60 días' }));
+    const days = within(dialog).getByLabelText(/^Vigencia/);
+    await user.clear(days);
+    await user.type(days, '60');
     await user.click(within(dialog).getByRole('button', { name: 'Otorgar' }));
 
     expect(await screen.findByText('Pases otorgados.', {}, WAIT)).toBeInTheDocument();
@@ -301,96 +305,64 @@ describe('member detail screen', () => {
       credits: number;
       expiresAt: string;
       type: string;
+      price?: number;
+      packageName?: string;
     };
     expect(body.userId).toBe('member-1');
     expect(body.credits).toBe(5);
     expect(body.type).toBe('pack');
+    expect(body.price).toBeUndefined();
+    expect(body.packageName).toBeUndefined();
     expect(body.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   });
 
-  it('shows the active access plan and the membership history', async () => {
-    stubDetail();
-    renderDetail();
-
-    expect(await screen.findByRole('heading', { name: 'Membresía' }, WAIT)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Historial de membresías' })).toBeInTheDocument();
-
-    await screen.findAllByText('Activa', {}, WAIT);
-    expect(screen.getAllByText('Mensual').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Vence/).length).toBeGreaterThan(0);
-    expect(
-      screen.getByText(
-        `${formatCalendarDate(membership.startsAt)} – ${formatCalendarDate(membership.endsAt)}`,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('shows an expired access plan as vencida', async () => {
-    stubDetail({
-      user: {
-        ...ada,
-        accessPlan: {
-          status: 'expired',
-          plan: 'Mensual',
-          endsAt: '2026-01-31T23:59:59.000Z',
-        },
-      },
-    });
-    renderDetail();
-
-    await screen.findByRole('heading', { name: 'Membresía' }, WAIT);
-    expect(await screen.findByText('Vencida', {}, WAIT)).toBeInTheDocument();
-    expect(screen.getAllByText(/Vence/).length).toBeGreaterThan(0);
-  });
-
-  it('grants a membership with the chosen plan and end date', async () => {
+  it('auto-fills a package and sends its price and name as a sale', async () => {
     const calls = stubDetail();
     const user = userEvent.setup();
     renderDetail();
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
 
-    await user.click(screen.getByRole('button', { name: 'Otorgar membresía' }));
+    await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
     const dialog = await screen.findByRole('dialog', {
-      name: 'Otorgar membresía a Ada Lovelace',
+      name: 'Otorgar créditos a Ada Lovelace',
     });
 
-    const plan = within(dialog).getByLabelText(/^Plan/);
-    await user.clear(plan);
-    await user.type(plan, 'Trimestral');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Paquete' }));
+    const listbox = await screen.findByRole('listbox');
+    await user.click(within(listbox).getByRole('option', { name: /Pack 8/ }));
 
-    const date = within(dialog).getByLabelText(/Vence/);
-    fireEvent.change(date, { target: { value: '2030-12-31' } });
+    expect(within(dialog).getByLabelText(/^Créditos/)).toHaveValue(8);
+    expect(within(dialog).getByLabelText(/^Vigencia/)).toHaveValue(30);
+    expect(within(dialog).getByText(/Se cobrarán/)).toBeInTheDocument();
+
     await user.click(within(dialog).getByRole('button', { name: 'Otorgar' }));
 
-    expect(await screen.findByText('Membresía otorgada.', {}, WAIT)).toBeInTheDocument();
-
-    expect(calls.memberships).toHaveLength(1);
-    const body = calls.memberships[0] as { userId: string; plan: string; endsAt: string };
-    expect(body.userId).toBe('member-1');
-    expect(body.plan).toBe('Trimestral');
-
-    const endsAt = new Date(body.endsAt);
-    expect(endsAt.getFullYear()).toBe(2030);
-    expect(endsAt.getMonth()).toBe(11);
-    expect(endsAt.getDate()).toBe(31);
-    expect(endsAt.getHours()).toBe(23);
-    expect(endsAt.getMinutes()).toBe(59);
-    expect(endsAt.getSeconds()).toBe(59);
-
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Otorgar membresía a Ada Lovelace' })).toBeNull(),
-    );
-
-    // A grant invalidates the history and the member row, so both reads repeat.
-    await waitFor(() => {
-      const historyReads = apiFetch.mock.calls.filter(
-        ([path]) => path === '/users/member-1/memberships',
-      );
-      const profileReads = apiFetch.mock.calls.filter(([path]) => path === '/users/member-1');
-      expect(historyReads.length).toBeGreaterThanOrEqual(2);
-      expect(profileReads.length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText('Pases otorgados.', {}, WAIT)).toBeInTheDocument();
+    expect(calls.grants).toHaveLength(1);
+    expect(calls.grants[0]).toMatchObject({
+      userId: 'member-1',
+      credits: 8,
+      type: 'pack',
+      price: 32000,
+      packageName: 'Pack 8',
     });
+  });
+
+  it('offers a Personalizado option for a manual grant', async () => {
+    stubDetail();
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Otorgar créditos a Ada Lovelace',
+    });
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Paquete' }));
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).getByRole('option', { name: 'Personalizado' })).toBeInTheDocument();
   });
 
   it('offers only single and pack passes when granting credits', async () => {

@@ -40,6 +40,10 @@ export interface GrantPassInput {
   /** ISO-8601 instant with an explicit timezone. */
   expiresAt: string;
   type?: PassType;
+  /** Money collected for the bundle; omitted for a courtesy grant. */
+  price?: number;
+  /** Bundle label shown on the cash-register line. */
+  packageName?: string;
 }
 
 /** The three ways a credit enters or leaves the member's balance. */

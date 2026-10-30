@@ -34,6 +34,10 @@ export const grantPassBody = z.object({
   credits: z.coerce.number().int().min(1).max(1000),
   expiresAt: isoInstant,
   type: z.enum(PASS_TYPES).optional(),
+  /** Money collected for the bundle; `0`/omitted records no sale. */
+  price: z.coerce.number().min(0).optional(),
+  /** Bundle label shown on the cash-register line. */
+  packageName: z.string().trim().min(1).max(40).optional(),
 });
 
 export type GrantPassBody = z.infer<typeof grantPassBody>;

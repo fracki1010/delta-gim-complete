@@ -1,11 +1,13 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { Types } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { FeePaymentModel } from '../../src/models/fee-payment.js';
 import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
@@ -94,6 +96,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await clearBookingData();
+  await FeePaymentModel.deleteMany({});
   await Promise.all([
     seedUser(memberA1.actor.userId, {
       tenantId: TENANT_A,
@@ -164,6 +167,129 @@ describe('POST /api/passes', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.pass.type).toBe('pack');
+  });
+
+  it('records a credit sale in the ledger when a price is provided', async () => {
+    const before = Date.now();
+
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 10,
+      expiresAt: futureDate(30).toISOString(),
+      price: 25000,
+      packageName: 'Pack 10 clases',
+    });
+
+    expect(response.status).toBe(201);
+
+    const payment = await FeePaymentModel.findOne({
+      tenantId: new Types.ObjectId(TENANT_A),
+      userId: new Types.ObjectId(memberA1.actor.userId),
+    }).lean();
+
+    expect(payment).not.toBeNull();
+    expect(payment).toMatchObject({
+      concept: 'credits',
+      amount: 25000,
+      note: 'Pack 10 clases',
+      period: new Date().toISOString().slice(0, 7),
+    });
+    expect(String(payment?.receivedBy)).toBe(receptionA.actor.userId);
+    expect(payment?.paidAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('uses a default note when the bundle has no name', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 4,
+      expiresAt: futureDate(30).toISOString(),
+      price: 9000,
+    });
+
+    expect(response.status).toBe(201);
+
+    const payment = await FeePaymentModel.findOne({
+      userId: new Types.ObjectId(memberA1.actor.userId),
+    }).lean();
+    expect(payment).toMatchObject({ concept: 'credits', note: 'Paquete de créditos' });
+  });
+
+  it('records no sale when the price is omitted or zero', async () => {
+    const omitted = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 5,
+      expiresAt: futureDate(30).toISOString(),
+    });
+    const zero = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 5,
+      expiresAt: futureDate(30).toISOString(),
+      price: 0,
+    });
+
+    expect(omitted.status).toBe(201);
+    expect(zero.status).toBe(201);
+    expect(await FeePaymentModel.countDocuments({})).toBe(0);
+  });
+
+  it('scopes the credit sale to the token tenant', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 5,
+      expiresAt: futureDate(30).toISOString(),
+      price: 12000,
+    });
+
+    expect(response.status).toBe(201);
+
+    const sale = await FeePaymentModel.findOne({
+      userId: new Types.ObjectId(memberA1.actor.userId),
+    }).lean();
+    expect(String(sale?.tenantId)).toBe(TENANT_A);
+    expect(await FeePaymentModel.countDocuments({ tenantId: new Types.ObjectId(TENANT_B) })).toBe(
+      0,
+    );
+  });
+
+  it('still grants the pass when the ledger write fails', async () => {
+    const ledger = vi
+      .spyOn(FeePaymentModel, 'create')
+      .mockRejectedValueOnce(new Error('ledger unavailable') as never);
+
+    try {
+      const response = await grantRequest(receptionA, {
+        userId: memberA1.actor.userId,
+        credits: 6,
+        expiresAt: futureDate(30).toISOString(),
+        price: 15000,
+      });
+
+      expect(response.status).toBe(201);
+      expect(await PassModel.countDocuments({ userId: memberA1.actor.userId })).toBe(1);
+    } finally {
+      ledger.mockRestore();
+    }
+  });
+
+  it('rejects a negative price and an over-long package name', async () => {
+    const negative = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 2,
+      expiresAt: futureDate().toISOString(),
+      price: -1,
+    });
+    const longName = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 2,
+      expiresAt: futureDate().toISOString(),
+      price: 1000,
+      packageName: 'x'.repeat(41),
+    });
+
+    expect(negative.status).toBe(400);
+    expect(negative.body.error.code).toBe('VALIDATION_ERROR');
+    expect(longName.status).toBe(400);
+    expect(longName.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('forbids members and coaches from granting', async () => {

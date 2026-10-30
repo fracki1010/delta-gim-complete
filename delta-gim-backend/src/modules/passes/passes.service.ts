@@ -4,6 +4,7 @@ import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
 import { ActivityModel } from '../../models/activity.js';
 import { BookingModel } from '../../models/booking.js';
+import { FeePaymentModel } from '../../models/fee-payment.js';
 import { PassModel } from '../../models/pass.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
@@ -236,6 +237,30 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
         expiresAt: input.expiresAt,
         grantedBy: new Types.ObjectId(grantedBy),
       });
+
+      // A paid bundle is also a sale, so it lands in the same append-only ledger
+      // as the cuota. The credits are already persisted: a failed ledger write
+      // must never turn a successful grant into an error. `period` is the
+      // current UTC month, matching the cash register's month window.
+      if (input.price !== undefined && input.price > 0) {
+        try {
+          await FeePaymentModel.create({
+            tenantId: tenant,
+            userId: user,
+            concept: 'credits',
+            amount: input.price,
+            period: now.toISOString().slice(0, 7),
+            paidAt: now,
+            receivedBy: new Types.ObjectId(grantedBy),
+            note: input.packageName ?? 'Paquete de créditos',
+          });
+        } catch (error) {
+          logger.warn(
+            { err: error, passId: String(pass._id), userId: input.userId },
+            'Pass grant ledger write failed',
+          );
+        }
+      }
 
       // Delivery is best-effort: the credits are already persisted, so a failed
       // notification must never turn a successful grant into an error.

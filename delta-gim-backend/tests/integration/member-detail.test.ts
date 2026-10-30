@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { FeePaymentModel } from '../../src/models/fee-payment.js';
+import { MembershipModel } from '../../src/models/membership.js';
 import { UserModel } from '../../src/models/user.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import { futureDate, pastDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
@@ -80,7 +81,11 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([UserModel.deleteMany({}), FeePaymentModel.deleteMany({})]);
+  await Promise.all([
+    UserModel.deleteMany({}),
+    MembershipModel.deleteMany({}),
+    FeePaymentModel.deleteMany({}),
+  ]);
 
   await Promise.all([
     UserModel.create({

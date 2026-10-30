@@ -14,6 +14,8 @@ import {
 export interface MembershipService {
   /** The plan covering `at`, or `null` when the member is not covered. */
   findActive(tenantId: string, userId: string, at?: Date): Promise<MembershipView | null>;
+  /** Whether an exact tenant-scoped period already exists (duplicate guard). */
+  hasPeriod(tenantId: string, userId: string, startsAt: Date, endsAt: Date): Promise<boolean>;
   grant(tenantId: string, actorId: string, input: GrantMembershipInput): Promise<MembershipView>;
   /** Tenant-scoped history, newest period first. */
   listForUser(tenantId: string, userId: string): Promise<MembershipView[]>;
@@ -61,6 +63,17 @@ export function createMembershipService(): MembershipService {
       );
 
       return membership ? toMembershipView(membership, at) : null;
+    },
+
+    async hasPeriod(tenantId, userId, startsAt, endsAt) {
+      const exists = await MembershipModel.exists({
+        tenantId: new Types.ObjectId(tenantId),
+        userId: new Types.ObjectId(userId),
+        startsAt,
+        endsAt,
+      });
+
+      return exists !== null;
     },
 
     async grant(tenantId, actorId, input) {

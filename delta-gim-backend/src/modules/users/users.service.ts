@@ -222,6 +222,23 @@ export function createUserService(deps: UserServiceDeps = {}): UserService {
 
       const user = toUserSummary(updated);
 
+      // Paying the cuota buys access for the paid window, so the ledger grants
+      // the matching period. An identical repeat (double submit) is skipped via
+      // `hasPeriod`; a lost grant must never fail the already-committed payment.
+      if (!(await membershipService.hasPeriod(tenantId, userId, base, dueDate))) {
+        try {
+          await membershipService.grant(tenantId, actorId ?? '', {
+            userId,
+            plan: 'Mensual',
+            startsAt: base,
+            endsAt: dueDate,
+            note: 'Cuota',
+          });
+        } catch {
+          // Best-effort: the fee stays recorded and the desk still gets a 200.
+        }
+      }
+
       // A bare pay still extends the due date; only an explicit amount creates
       // a ledger row, so existing desk flows keep their response shape.
       if (input.amount === undefined) {

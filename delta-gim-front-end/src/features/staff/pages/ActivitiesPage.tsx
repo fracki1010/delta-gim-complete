@@ -95,6 +95,11 @@ function sessionsLabel(count: number): string {
   return count === 1 ? '1 sesión esta semana' : `${count} sesiones esta semana`;
 }
 
+/** Explicit activity cost; `null` means the tenant default applies. */
+function creditCostLabel(cost: number): string {
+  return cost === 1 ? '1 crédito por clase' : `${cost} créditos por clase`;
+}
+
 interface MetricCardProps {
   readonly label: string;
   readonly value: string;
@@ -277,6 +282,17 @@ function ActivityCard({
             </Typography>
           </Box>
         </Box>
+
+        {activity.creditCost !== null ? (
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ alignItems: 'center', color: 'text.secondary' }}
+          >
+            <MaterialSymbol name="confirmation_number" size={16} />
+            <Typography variant="caption">{creditCostLabel(activity.creditCost)}</Typography>
+          </Stack>
+        ) : null}
 
         <Box>
           <Stack
@@ -754,6 +770,18 @@ export function ActivitiesPage() {
               onChange={(event) =>
                 setFormValues((current) => ({ ...current, zone: event.target.value }))
               }
+              fullWidth
+            />
+            <TextField
+              label="Costo en créditos"
+              type="number"
+              value={formValues.creditCost}
+              onChange={(event) =>
+                setFormValues((current) => ({ ...current, creditCost: event.target.value }))
+              }
+              error={Boolean(formErrors.creditCost)}
+              helperText={formErrors.creditCost ?? 'Vacío = hereda el general.'}
+              slotProps={{ htmlInput: { min: 1, max: 50, step: 1 } }}
               fullWidth
             />
           </Box>

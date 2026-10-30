@@ -43,6 +43,7 @@ const activities: Activity[] = [
     durationMinutes: 60,
     defaultCapacity: 10,
     defaultCoachId: null,
+    creditCost: null,
     isActive: true,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',

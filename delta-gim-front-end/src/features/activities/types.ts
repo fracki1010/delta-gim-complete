@@ -16,6 +16,8 @@ export interface Activity {
   zone?: string;
   color?: string;
   icon?: string;
+  /** Credits this activity costs per seat; `null` inherits the tenant default. */
+  creditCost: number | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -32,5 +34,7 @@ export interface ActivityInput {
   zone?: string;
   color?: string;
   icon?: string;
+  /** `null` explicitly inherits the tenant default; omit to leave untouched. */
+  creditCost?: number | null;
   isActive?: boolean;
 }

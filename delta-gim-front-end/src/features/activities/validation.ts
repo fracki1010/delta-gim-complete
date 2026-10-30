@@ -10,6 +10,8 @@ export interface ActivityFormValues {
   readonly location: string;
   readonly zone: string;
   readonly icon: string;
+  /** Blank inherits the tenant-wide credits-per-class setting. */
+  readonly creditCost: string;
 }
 
 export type ActivityFormErrors = Partial<Record<keyof ActivityFormValues, string>>;
@@ -35,6 +37,7 @@ export const EMPTY_ACTIVITY_FORM: ActivityFormValues = {
   location: '',
   zone: '',
   icon: '',
+  creditCost: '',
 };
 
 /** Seed the form from an existing template, keeping optional fields blank. */
@@ -48,6 +51,7 @@ export function toActivityFormValues(activity: Activity): ActivityFormValues {
     location: activity.location ?? '',
     zone: activity.zone ?? '',
     icon: activity.icon ?? '',
+    creditCost: activity.creditCost === null ? '' : String(activity.creditCost),
   };
 }
 
@@ -76,6 +80,13 @@ export function validateActivityForm(values: ActivityFormValues): ActivityFormEr
     errors.color = 'Usa un color #RRGGBB';
   }
 
+  if (values.creditCost.trim() !== '') {
+    const cost = Number(values.creditCost);
+    if (!Number.isInteger(cost) || cost < 1 || cost > 50) {
+      errors.creditCost = 'El costo en créditos debe ser un entero entre 1 y 50';
+    }
+  }
+
   return errors;
 }
 
@@ -85,6 +96,7 @@ export function toActivityInput(values: ActivityFormValues): ActivityInput {
   const location = values.location.trim();
   const zone = values.zone.trim();
   const icon = values.icon.trim();
+  const creditCost = values.creditCost.trim();
 
   return {
     name: values.name.trim(),
@@ -95,5 +107,7 @@ export function toActivityInput(values: ActivityFormValues): ActivityInput {
     ...(location ? { location } : {}),
     ...(zone ? { zone } : {}),
     ...(icon ? { icon } : {}),
+    // Always explicit: a blank field means "inherit the tenant default".
+    creditCost: creditCost === '' ? null : Number(creditCost),
   };
 }

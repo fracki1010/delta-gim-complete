@@ -35,6 +35,7 @@ function makeActivity(overrides: Partial<Activity> = {}): Activity {
     defaultCapacity: 12,
     defaultCoachId: null,
     color: '#FF6B00',
+    creditCost: null,
     isActive: true,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -368,6 +369,50 @@ describe('staff activity catalog', () => {
       durationMinutes: 45,
       defaultCapacity: 12,
     });
+  });
+
+  it('shows the explicit credit cost on the card when set', async () => {
+    stubCatalog([makeActivity({ id: 'a1', name: 'Pilates', creditCost: 2 })]);
+    renderActivities();
+
+    const card = await screen.findByRole('article', { name: 'Pilates' }, WAIT);
+    expect(within(card).getByText('2 créditos por clase')).toBeInTheDocument();
+  });
+
+  it('creates an activity with an explicit credit cost', async () => {
+    const { fetchMock } = stubCatalog([]);
+    const user = userEvent.setup();
+    renderActivities();
+
+    await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Pilates');
+    const creditCost = within(dialog).getByLabelText('Costo en créditos');
+    await user.type(creditCost, '3');
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
+
+    expect(await screen.findByRole('article', { name: 'Pilates' }, WAIT)).toBeInTheDocument();
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({ creditCost: 3 });
+  });
+
+  it('leaves the credit cost empty to inherit the tenant default', async () => {
+    const { fetchMock } = stubCatalog([]);
+    const user = userEvent.setup();
+    renderActivities();
+
+    await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Pilates');
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
+
+    await screen.findByRole('article', { name: 'Pilates' }, WAIT);
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({ creditCost: null });
   });
 
   it('blocks submission when duration is below one', async () => {

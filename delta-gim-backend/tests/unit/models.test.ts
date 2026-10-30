@@ -337,6 +337,16 @@ describe('TenantSettings model', () => {
     expect(settings.whatsappNumber).toBeNull();
     expect(settings.supportHours).toBeNull();
   });
+
+  it('defaults pricing to an unset cuota, one credit per class, and no packages', () => {
+    const settings = new TenantSettingsModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+    });
+
+    expect(settings.cuotaPrice).toBeNull();
+    expect(settings.creditsPerClass).toBe(1);
+    expect(settings.creditPackages).toEqual([]);
+  });
 });
 
 describe('WaitlistEntry model', () => {

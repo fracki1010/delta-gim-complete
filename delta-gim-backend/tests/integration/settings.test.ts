@@ -82,7 +82,13 @@ describe('GET /api/settings', () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
-      settings: { whatsappNumber: null, supportHours: null },
+      settings: {
+        whatsappNumber: null,
+        supportHours: null,
+        cuotaPrice: null,
+        creditsPerClass: 1,
+        creditPackages: [],
+      },
     });
     expect(await TenantSettingsModel.countDocuments({})).toBe(1);
   });
@@ -115,6 +121,9 @@ describe('PATCH /api/settings', () => {
       settings: {
         whatsappNumber: '+5491112345678',
         supportHours: 'Lunes a viernes de 8 a 22 h',
+        cuotaPrice: null,
+        creditsPerClass: 1,
+        creditPackages: [],
       },
     });
 
@@ -147,6 +156,9 @@ describe('PATCH /api/settings', () => {
     expect(response.body.settings).toEqual({
       whatsappNumber: null,
       supportHours: '9 a 18 h',
+      cuotaPrice: null,
+      creditsPerClass: 1,
+      creditPackages: [],
     });
   });
 
@@ -157,7 +169,13 @@ describe('PATCH /api/settings', () => {
       .send({ whatsappNumber: '   ', supportHours: '' });
 
     expect(response.status).toBe(200);
-    expect(response.body.settings).toEqual({ whatsappNumber: null, supportHours: null });
+    expect(response.body.settings).toEqual({
+      whatsappNumber: null,
+      supportHours: null,
+      cuotaPrice: null,
+      creditsPerClass: 1,
+      creditPackages: [],
+    });
   });
 
   it('is admin-only and lets super_admin through', async () => {
@@ -230,6 +248,134 @@ describe('PATCH /api/settings', () => {
   });
 });
 
+describe('pricing settings', () => {
+  it('upserts the cuota price, default credits, and the package catalog', async () => {
+    const response = await request(app).patch('/api/settings').set(writeHeaders(adminA)).send({
+      cuotaPrice: 45000,
+      creditsPerClass: 3,
+      creditPackages: [
+        { name: 'Pack 4', credits: 4, price: 12000, validityDays: 30 },
+        { name: 'Pack 10', credits: 10, price: 26000, validityDays: 60 },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.settings).toMatchObject({
+      cuotaPrice: 45000,
+      creditsPerClass: 3,
+      creditPackages: [
+        { name: 'Pack 4', credits: 4, price: 12000, validityDays: 30 },
+        { name: 'Pack 10', credits: 10, price: 26000, validityDays: 60 },
+      ],
+    });
+
+    const stored = await request(app).get('/api/settings').set(readHeaders(adminA));
+    expect(stored.body).toEqual(response.body);
+  });
+
+  it('replaces the package catalog wholesale and accepts an empty list', async () => {
+    await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ creditPackages: [{ name: 'Pack 4', credits: 4, price: 12000, validityDays: 30 }] });
+
+    const replaced = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ creditPackages: [{ name: 'Pack 8', credits: 8, price: 20000, validityDays: 45 }] });
+    expect(replaced.body.settings.creditPackages).toEqual([
+      { name: 'Pack 8', credits: 8, price: 20000, validityDays: 45 },
+    ]);
+
+    const cleared = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ creditPackages: [] });
+    expect(cleared.body.settings.creditPackages).toEqual([]);
+  });
+
+  it('clears the cuota price with null', async () => {
+    await request(app).patch('/api/settings').set(writeHeaders(adminA)).send({ cuotaPrice: 45000 });
+
+    const cleared = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ cuotaPrice: null });
+
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.settings.cuotaPrice).toBeNull();
+  });
+
+  it('rejects negative or non-integer pricing values', async () => {
+    const negativePrice = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ creditPackages: [{ name: 'Bad', credits: 1, price: -1, validityDays: 30 }] });
+    const zeroCredits = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ creditPackages: [{ name: 'Bad', credits: 0, price: 100, validityDays: 30 }] });
+    const zeroValidity = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ creditPackages: [{ name: 'Bad', credits: 1, price: 100, validityDays: 0 }] });
+    const fractionalCredits = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ creditsPerClass: 1.5 });
+    const negativeCuota = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ cuotaPrice: -10 });
+
+    for (const response of [
+      negativePrice,
+      zeroCredits,
+      zeroValidity,
+      fractionalCredits,
+      negativeCuota,
+    ]) {
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('rejects an overlong package name and more than 20 packages', async () => {
+    const longName = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({
+        creditPackages: [
+          { name: 'x'.repeat(41), credits: 1, price: 100, validityDays: 30 },
+        ],
+      });
+    const tooMany = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({
+        creditPackages: Array.from({ length: 21 }, (_, index) => ({
+          name: `Pack ${index}`,
+          credits: 1,
+          price: 100,
+          validityDays: 30,
+        })),
+      });
+
+    expect(longName.status).toBe(400);
+    expect(longName.body.error.code).toBe('VALIDATION_ERROR');
+    expect(tooMany.status).toBe(400);
+  });
+
+  it('is admin-only', async () => {
+    const response = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(memberA))
+      .send({ creditsPerClass: 2 });
+
+    expect(response.status).toBe(403);
+  });
+});
+
 describe('tenant isolation', () => {
   it('keeps each tenant settings separate', async () => {
     await request(app)
@@ -240,7 +386,13 @@ describe('tenant isolation', () => {
     const tenantB = await request(app).get('/api/settings').set(readHeaders(adminB));
 
     expect(tenantB.status).toBe(200);
-    expect(tenantB.body.settings).toEqual({ whatsappNumber: null, supportHours: null });
+    expect(tenantB.body.settings).toEqual({
+      whatsappNumber: null,
+      supportHours: null,
+      cuotaPrice: null,
+      creditsPerClass: 1,
+      creditPackages: [],
+    });
     expect(await TenantSettingsModel.countDocuments({})).toBe(2);
 
     const tenantA = await request(app).get('/api/settings').set(readHeaders(adminA));

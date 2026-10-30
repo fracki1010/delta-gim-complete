@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../src/app/router';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser, Role } from '../src/features/auth/types';
+import type { CreditPackage } from '../src/features/settings/types';
 import { staffDestinationsForRoles } from '../src/features/staff/nav';
 import { theme } from '../src/theme/theme';
 
@@ -22,11 +23,17 @@ const WAIT = { timeout: 5_000 } as const;
 interface Settings {
   whatsappNumber: string | null;
   supportHours: string | null;
+  cuotaPrice: number | null;
+  creditsPerClass: number;
+  creditPackages: CreditPackage[];
 }
 
 const DEFAULT_SETTINGS: Settings = {
   whatsappNumber: '+5491112345678',
   supportHours: 'Lunes a viernes de 8 a 22 h',
+  cuotaPrice: 8000,
+  creditsPerClass: 2,
+  creditPackages: [{ name: '8 clases', credits: 8, price: 32000, validityDays: 30 }],
 };
 
 /** In-memory settings stub: a PATCH mutates the document the GET returns. */
@@ -125,6 +132,47 @@ describe('admin settings page', () => {
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
       whatsappNumber: '+54 9 11 5555-4444',
       supportHours: 'Lunes a sábado de 9 a 20 h',
+      cuotaPrice: 8000,
+      creditsPerClass: 2,
+      creditPackages: [{ name: '8 clases', credits: 8, price: 32000, validityDays: 30 }],
+    });
+  });
+
+  it('saves the cuota price and the credit packages in one PATCH', async () => {
+    const { calls } = stubSettings({
+      ...DEFAULT_SETTINGS,
+      cuotaPrice: null,
+      creditPackages: [],
+    });
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const price = await screen.findByLabelText('Precio de la cuota');
+    await user.type(price, '9000');
+
+    const perClass = screen.getByLabelText('Créditos por clase');
+    await user.clear(perClass);
+    await user.type(perClass, '3');
+
+    await user.click(screen.getByRole('button', { name: 'Agregar paquete' }));
+    await user.type(screen.getByLabelText('Nombre del paquete'), '10 clases');
+    await user.clear(screen.getByLabelText('Créditos'));
+    await user.type(screen.getByLabelText('Créditos'), '10');
+    await user.clear(screen.getByLabelText('Precio'));
+    await user.type(screen.getByLabelText('Precio'), '40000');
+    await user.clear(screen.getByLabelText('Validez (días)'));
+    await user.type(screen.getByLabelText('Validez (días)'), '45');
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(patch?.path).toBe('/settings');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({
+      cuotaPrice: 9000,
+      creditsPerClass: 3,
+      creditPackages: [{ name: '10 clases', credits: 10, price: 40000, validityDays: 45 }],
     });
   });
 

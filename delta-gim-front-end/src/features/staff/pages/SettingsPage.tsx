@@ -5,16 +5,28 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import IconButton from '@mui/material/IconButton';
+import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
+import { formatCurrency } from '../../../lib/format';
 import { useSettings, useUpdateSettings } from '../../settings/hooks';
+import type { CreditPackage } from '../../settings/types';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 
 const WHATSAPP_FORMAT_MESSAGE = 'Usá solo números, espacios, guiones y un "+" al inicio.';
 const WHATSAPP_DIGITS_MESSAGE = 'El WhatsApp debe tener entre 8 y 15 dígitos.';
+const CUOTA_PRICE_MESSAGE = 'El precio de la cuota debe ser un número mayor o igual a 0.';
+const CREDITS_PER_CLASS_MESSAGE = 'Los créditos por clase deben ser un entero de al menos 1.';
+const PACKAGE_NAME_MESSAGE = 'El nombre del paquete es obligatorio.';
+const PACKAGE_CREDITS_MESSAGE = 'Los créditos deben ser un entero de al menos 1.';
+const PACKAGE_PRICE_MESSAGE = 'El precio debe ser un número mayor o igual a 0.';
+const PACKAGE_VALIDITY_MESSAGE = 'La validez debe ser un entero de al menos 1 día.';
+const MAX_PACKAGES = 20;
 
 /** Client-side mirror of the API rule so the form can fail fast. */
 function validateWhatsapp(value: string): string | null {
@@ -29,17 +41,132 @@ function validateWhatsapp(value: string): string | null {
   return digits.length >= 8 && digits.length <= 15 ? null : WHATSAPP_DIGITS_MESSAGE;
 }
 
+function isNonNegativeNumber(value: string): boolean {
+  if (value.trim() === '') {
+    return false;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0;
+}
+
+function isPositiveInteger(value: string): boolean {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1;
+}
+
+/** Raw string fields for one editable credit package. */
+interface PackageRowForm {
+  readonly id: string;
+  readonly name: string;
+  readonly credits: string;
+  readonly price: string;
+  readonly validityDays: string;
+}
+
+interface PackageRowErrors {
+  name?: string;
+  credits?: string;
+  price?: string;
+  validityDays?: string;
+}
+
+interface PricingErrors {
+  cuotaPrice?: string;
+  creditsPerClass?: string;
+  packages: Record<string, PackageRowErrors>;
+}
+
+let packageRowSequence = 0;
+
+function nextPackageRowId(): string {
+  packageRowSequence += 1;
+  return `package-${packageRowSequence}`;
+}
+
+function emptyPackageRow(): PackageRowForm {
+  return {
+    id: nextPackageRowId(),
+    name: '',
+    credits: '1',
+    price: '0',
+    validityDays: '30',
+  };
+}
+
+function toPackageRows(packages: readonly CreditPackage[]): PackageRowForm[] {
+  return packages.map((creditPackage) => ({
+    id: nextPackageRowId(),
+    name: creditPackage.name,
+    credits: String(creditPackage.credits),
+    price: String(creditPackage.price),
+    validityDays: String(creditPackage.validityDays),
+  }));
+}
+
+function validatePricing(
+  cuotaPrice: string,
+  creditsPerClass: string,
+  rows: readonly PackageRowForm[],
+): PricingErrors {
+  const errors: PricingErrors = { packages: {} };
+
+  if (cuotaPrice.trim() !== '' && !isNonNegativeNumber(cuotaPrice)) {
+    errors.cuotaPrice = CUOTA_PRICE_MESSAGE;
+  }
+
+  if (!isPositiveInteger(creditsPerClass)) {
+    errors.creditsPerClass = CREDITS_PER_CLASS_MESSAGE;
+  }
+
+  for (const row of rows) {
+    const rowErrors: PackageRowErrors = {};
+    if (row.name.trim() === '') {
+      rowErrors.name = PACKAGE_NAME_MESSAGE;
+    }
+    if (!isPositiveInteger(row.credits)) {
+      rowErrors.credits = PACKAGE_CREDITS_MESSAGE;
+    }
+    if (!isNonNegativeNumber(row.price)) {
+      rowErrors.price = PACKAGE_PRICE_MESSAGE;
+    }
+    if (!isPositiveInteger(row.validityDays)) {
+      rowErrors.validityDays = PACKAGE_VALIDITY_MESSAGE;
+    }
+    if (Object.keys(rowErrors).length > 0) {
+      errors.packages[row.id] = rowErrors;
+    }
+  }
+
+  return errors;
+}
+
+function hasPricingErrors(errors: PricingErrors): boolean {
+  return (
+    Boolean(errors.cuotaPrice) ||
+    Boolean(errors.creditsPerClass) ||
+    Object.keys(errors.packages).length > 0
+  );
+}
+
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-/** Admin settings: the tenant's support WhatsApp number and opening hours. */
+/**
+ * Admin settings: the tenant's support contact plus the pricing catalog used by
+ * the desk to charge the cuota and sell credit packages.
+ */
 export function SettingsPage() {
+  const theme = useTheme();
   const settingsQuery = useSettings();
   const updateMutation = useUpdateSettings();
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [supportHours, setSupportHours] = useState('');
+  const [cuotaPrice, setCuotaPrice] = useState('');
+  const [creditsPerClass, setCreditsPerClass] = useState('1');
+  const [packages, setPackages] = useState<PackageRowForm[]>([]);
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [pricingErrors, setPricingErrors] = useState<PricingErrors>({ packages: {} });
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   // The canonical settings seed the form; after a save the API-normalized
@@ -50,24 +177,79 @@ export function SettingsPage() {
     }
     setWhatsappNumber(settingsQuery.data.whatsappNumber ?? '');
     setSupportHours(settingsQuery.data.supportHours ?? '');
+    setCuotaPrice(
+      settingsQuery.data.cuotaPrice === null ? '' : String(settingsQuery.data.cuotaPrice),
+    );
+    setCreditsPerClass(String(settingsQuery.data.creditsPerClass));
+    setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
   }, [settingsQuery.data]);
+
+  const updatePackage = (id: string, field: keyof Omit<PackageRowForm, 'id'>, value: string) => {
+    setPackages((current) =>
+      current.map((row) => (row.id === id ? { ...row, [field]: value } : row)),
+    );
+    setPricingErrors((current) => {
+      const rows = { ...current.packages };
+      if (rows[id]) {
+        const row = { ...rows[id] };
+        delete row[field];
+        if (Object.keys(row).length === 0) {
+          delete rows[id];
+        } else {
+          rows[id] = row;
+        }
+      }
+      return { ...current, packages: rows };
+    });
+  };
+
+  const addPackage = () => {
+    setPackages((current) => {
+      if (current.length >= MAX_PACKAGES) {
+        return current;
+      }
+      return [...current, emptyPackageRow()];
+    });
+  };
+
+  const removePackage = (id: string) => {
+    setPackages((current) => current.filter((row) => row.id !== id));
+    setPricingErrors((current) => {
+      const rows = { ...current.packages };
+      delete rows[id];
+      return { ...current, packages: rows };
+    });
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const error = validateWhatsapp(whatsappNumber);
     setWhatsappError(error);
-    if (error) {
+
+    const nextPricingErrors = validatePricing(cuotaPrice, creditsPerClass, packages);
+    setPricingErrors(nextPricingErrors);
+
+    if (error || hasPricingErrors(nextPricingErrors)) {
       return;
     }
 
     const number = whatsappNumber.trim();
     const hours = supportHours.trim();
+    const price = cuotaPrice.trim() === '' ? null : Number(cuotaPrice);
 
     try {
       await updateMutation.mutateAsync({
         whatsappNumber: number === '' ? null : number,
         supportHours: hours === '' ? null : hours,
+        cuotaPrice: price,
+        creditsPerClass: Number(creditsPerClass),
+        creditPackages: packages.map((row) => ({
+          name: row.name.trim(),
+          credits: Number(row.credits),
+          price: Number(row.price),
+          validityDays: Number(row.validityDays),
+        })),
       });
       setToast({ message: 'Ajustes guardados.', severity: 'success' });
     } catch (failure) {
@@ -85,7 +267,7 @@ export function SettingsPage() {
           Ajustes
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          Definí cómo los socios se comunican con el gimnasio.
+          Definí cómo los socios se comunican con el gimnasio y cuánto cuesta la cuota.
         </Typography>
       </Box>
 
@@ -94,68 +276,279 @@ export function SettingsPage() {
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       >
-        <Card>
-          <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-            <Box component="form" noValidate onSubmit={(event) => void submit(event)}>
-              <Stack spacing={2.5}>
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                  <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
-                    <MaterialSymbol name="support_agent" size={22} />
+        <Box component="form" noValidate onSubmit={(event) => void submit(event)}>
+          <Stack spacing={3}>
+            <Card>
+              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                <Stack spacing={2.5}>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                      <MaterialSymbol name="support_agent" size={22} />
+                    </Box>
+                    <Box>
+                      <Typography variant="h6" component="h2">
+                        Contacto de soporte
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Este número recibe los mensajes de soporte de los socios desde la app.
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  <TextField
+                    label="WhatsApp de soporte"
+                    type="tel"
+                    value={whatsappNumber}
+                    onChange={(event) => {
+                      setWhatsappNumber(event.target.value);
+                      if (whatsappError) {
+                        setWhatsappError(null);
+                      }
+                    }}
+                    error={Boolean(whatsappError)}
+                    helperText={whatsappError ?? 'Por ejemplo: +54 9 11 1234-5678'}
+                    placeholder="+54 9 11 1234-5678"
+                    autoComplete="tel"
+                    fullWidth
+                  />
+
+                  <TextField
+                    label="Horario de atención"
+                    value={supportHours}
+                    onChange={(event) => setSupportHours(event.target.value)}
+                    helperText="Por ejemplo: Lunes a viernes de 8 a 22 h · Sábados de 9 a 13 h"
+                    slotProps={{ htmlInput: { maxLength: 120 } }}
+                    fullWidth
+                  />
+
+                  <Alert severity="info" icon={<MaterialSymbol name="info" size={20} />}>
+                    Si dejás un campo vacío, la app mostrará que el dato todavía no está
+                    configurado.
+                  </Alert>
+                </Stack>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                <Stack spacing={2.5}>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                      <MaterialSymbol name="payments" size={22} />
+                    </Box>
+                    <Box>
+                      <Typography variant="h6" component="h2">
+                        Precios
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Con la cuota al día el socio tiene sesiones ilimitadas. Los créditos son
+                        para quienes paguen clases sueltas o paquetes.
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gap: 2,
+                      gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+                    }}
+                  >
+                    <TextField
+                      label="Precio de la cuota"
+                      type="number"
+                      value={cuotaPrice}
+                      onChange={(event) => {
+                        setCuotaPrice(event.target.value);
+                        if (pricingErrors.cuotaPrice) {
+                          setPricingErrors((current) => ({ ...current, cuotaPrice: undefined }));
+                        }
+                      }}
+                      error={Boolean(pricingErrors.cuotaPrice)}
+                      helperText={pricingErrors.cuotaPrice ?? 'Vacío = todavía no configurado.'}
+                      slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+                      fullWidth
+                    />
+
+                    <TextField
+                      label="Créditos por clase"
+                      type="number"
+                      value={creditsPerClass}
+                      onChange={(event) => {
+                        setCreditsPerClass(event.target.value);
+                        if (pricingErrors.creditsPerClass) {
+                          setPricingErrors((current) => ({
+                            ...current,
+                            creditsPerClass: undefined,
+                          }));
+                        }
+                      }}
+                      error={Boolean(pricingErrors.creditsPerClass)}
+                      helperText={
+                        pricingErrors.creditsPerClass ?? 'Cuánto consume una reserva por clase.'
+                      }
+                      slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                      fullWidth
+                    />
                   </Box>
+
                   <Box>
-                    <Typography variant="h6" component="h2">
-                      Contacto de soporte
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Este número recibe los mensajes de soporte de los socios desde la app.
-                    </Typography>
+                    <Stack
+                      direction="row"
+                      sx={{
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 1,
+                        mb: 1.5,
+                      }}
+                    >
+                      <Box>
+                        <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>
+                          Paquetes de créditos
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          El recepcionista los elige al vender créditos.
+                        </Typography>
+                      </Box>
+                      <Button
+                        type="button"
+                        variant="outlined"
+                        size="small"
+                        onClick={addPackage}
+                        disabled={packages.length >= MAX_PACKAGES}
+                        startIcon={<MaterialSymbol name="add" size={18} />}
+                        sx={{ minHeight: 44 }}
+                      >
+                        Agregar paquete
+                      </Button>
+                    </Stack>
+
+                    {packages.length === 0 ? (
+                      <Alert severity="info">
+                        Todavía no hay paquetes cargados. Agregá el primero para vender créditos.
+                      </Alert>
+                    ) : (
+                      <Stack spacing={1.5}>
+                        {packages.map((row) => {
+                          const rowErrors = pricingErrors.packages[row.id] ?? {};
+                          return (
+                            <Paper
+                              key={row.id}
+                              elevation={0}
+                              sx={{
+                                p: 1.5,
+                                borderRadius: 2,
+                                border: 1,
+                                borderColor: 'divider',
+                                bgcolor: theme.tokens.color.surfaceContainerLow,
+                              }}
+                            >
+                              <Stack spacing={1.5}>
+                                <Stack
+                                  direction="row"
+                                  sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                                >
+                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                                    Paquete
+                                  </Typography>
+                                  <IconButton
+                                    aria-label={`Quitar ${row.name.trim() || 'paquete'}`}
+                                    onClick={() => removePackage(row.id)}
+                                    sx={{ minWidth: 44, minHeight: 44 }}
+                                  >
+                                    <MaterialSymbol name="delete" size={20} />
+                                  </IconButton>
+                                </Stack>
+
+                                <TextField
+                                  label="Nombre del paquete"
+                                  value={row.name}
+                                  onChange={(event) =>
+                                    updatePackage(row.id, 'name', event.target.value)
+                                  }
+                                  error={Boolean(rowErrors.name)}
+                                  helperText={rowErrors.name}
+                                  slotProps={{ htmlInput: { maxLength: 40 } }}
+                                  fullWidth
+                                />
+
+                                <Box
+                                  sx={{
+                                    display: 'grid',
+                                    gap: 1.5,
+                                    gridTemplateColumns: {
+                                      xs: '1fr',
+                                      sm: 'repeat(3, minmax(0, 1fr))',
+                                    },
+                                  }}
+                                >
+                                  <TextField
+                                    label="Créditos"
+                                    type="number"
+                                    value={row.credits}
+                                    onChange={(event) =>
+                                      updatePackage(row.id, 'credits', event.target.value)
+                                    }
+                                    error={Boolean(rowErrors.credits)}
+                                    helperText={rowErrors.credits}
+                                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                                    fullWidth
+                                  />
+                                  <TextField
+                                    label="Precio"
+                                    type="number"
+                                    value={row.price}
+                                    onChange={(event) =>
+                                      updatePackage(row.id, 'price', event.target.value)
+                                    }
+                                    error={Boolean(rowErrors.price)}
+                                    helperText={rowErrors.price}
+                                    slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+                                    fullWidth
+                                  />
+                                  <TextField
+                                    label="Validez (días)"
+                                    type="number"
+                                    value={row.validityDays}
+                                    onChange={(event) =>
+                                      updatePackage(row.id, 'validityDays', event.target.value)
+                                    }
+                                    error={Boolean(rowErrors.validityDays)}
+                                    helperText={rowErrors.validityDays}
+                                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                                    fullWidth
+                                  />
+                                </Box>
+
+                                {isNonNegativeNumber(row.price) ? (
+                                  <Typography variant="caption" color="text.secondary">
+                                    Se venderá por {formatCurrency(Number(row.price))}.
+                                  </Typography>
+                                ) : null}
+                              </Stack>
+                            </Paper>
+                          );
+                        })}
+                      </Stack>
+                    )}
                   </Box>
                 </Stack>
+              </CardContent>
+            </Card>
 
-                <TextField
-                  label="WhatsApp de soporte"
-                  type="tel"
-                  value={whatsappNumber}
-                  onChange={(event) => {
-                    setWhatsappNumber(event.target.value);
-                    if (whatsappError) {
-                      setWhatsappError(null);
-                    }
-                  }}
-                  error={Boolean(whatsappError)}
-                  helperText={whatsappError ?? 'Por ejemplo: +54 9 11 1234-5678'}
-                  placeholder="+54 9 11 1234-5678"
-                  autoComplete="tel"
-                  fullWidth
-                />
-
-                <TextField
-                  label="Horario de atención"
-                  value={supportHours}
-                  onChange={(event) => setSupportHours(event.target.value)}
-                  helperText="Por ejemplo: Lunes a viernes de 8 a 22 h · Sábados de 9 a 13 h"
-                  slotProps={{ htmlInput: { maxLength: 120 } }}
-                  fullWidth
-                />
-
-                <Alert severity="info" icon={<MaterialSymbol name="info" size={20} />}>
-                  Si dejás un campo vacío, la app mostrará que el dato todavía no está configurado.
-                </Alert>
-
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button
-                    type="submit"
-                    variant="contained"
-                    disabled={updateMutation.isPending}
-                    startIcon={<MaterialSymbol name="save" size={18} />}
-                  >
-                    {updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}
-                  </Button>
-                </Box>
-              </Stack>
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={updateMutation.isPending}
+                startIcon={<MaterialSymbol name="save" size={18} />}
+              >
+                {updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}
+              </Button>
             </Box>
-          </CardContent>
-        </Card>
+          </Stack>
+        </Box>
       </QueryStateBoundary>
 
       <Toast toast={toast} onClose={() => setToast(null)} />

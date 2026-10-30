@@ -262,6 +262,14 @@ describe('member detail screen', () => {
     expect(await screen.findByText('Pago de cuota registrado.', {}, WAIT)).toBeInTheDocument();
     expect(calls.payments).toEqual([{ amount: 5000, note: 'Efectivo' }]);
 
+    // Paying the cuota grants a period, so the membership history reloads too.
+    await waitFor(() => {
+      const historyReads = apiFetch.mock.calls.filter(
+        ([path]) => path === '/users/member-1/memberships',
+      );
+      expect(historyReads.length).toBeGreaterThanOrEqual(2);
+    });
+
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Registrar pago de Ada Lovelace' })).toBeNull(),
     );

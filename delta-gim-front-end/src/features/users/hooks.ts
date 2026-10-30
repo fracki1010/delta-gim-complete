@@ -84,7 +84,8 @@ export function useUpdateUser() {
 
 /**
  * Record a fee payment; the refreshed directory row replaces the stale copy,
- * the member's fee history reloads and the admin cash register is invalidated.
+ * the member's fee and membership histories reload, and the admin cash register
+ * is invalidated.
  */
 export function usePayMembership() {
   const queryClient = useQueryClient();
@@ -95,6 +96,7 @@ export function usePayMembership() {
     onSuccess: (_user, { id }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.payments(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memberships.user(id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.cash.all() });
     },
   });

@@ -3,10 +3,21 @@ import { Types } from 'mongoose';
 import { AppError } from '../../errors/app-error.js';
 import { FeePaymentModel } from '../../models/fee-payment.js';
 import { UserModel } from '../../models/user.js';
-import type { CashPaymentEntry, CashQuery, CashRegisterView } from './cash.schemas.js';
+import type {
+  CashConceptTotals,
+  CashPaymentEntry,
+  CashQuery,
+  CashRegisterView,
+  CashTotals,
+} from './cash.schemas.js';
 
 export interface CashService {
   getRegister(tenantId: string, query: CashQuery): Promise<CashRegisterView>;
+}
+
+/** Zeroed bucket for one concept in the register split. */
+function emptyTotals(): CashTotals {
+  return { count: 0, amount: 0 };
 }
 
 /** First instant of the current UTC month. */
@@ -43,7 +54,7 @@ export function createCashService(): CashService {
         paidAt: { $gte: from, $lt: to },
       })
         .sort({ paidAt: -1, _id: -1 })
-        .select('userId amount period paidAt')
+        .select('userId concept amount period paidAt')
         .lean();
 
       const userIds = [...new Set(payments.map((payment) => String(payment.userId)))];
@@ -63,6 +74,8 @@ export function createCashService(): CashService {
         id: String(payment._id),
         userId: String(payment.userId),
         userName: nameById.get(String(payment.userId)) ?? 'Usuario',
+        // Rows written before the ledger split carry no concept; they are cuotas.
+        concept: payment.concept ?? 'cuota',
         amount: payment.amount,
         period: payment.period,
         paidAt: payment.paidAt.toISOString(),
@@ -70,11 +83,22 @@ export function createCashService(): CashService {
 
       const amount = entries.reduce((sum, entry) => sum + entry.amount, 0);
 
+      const byConcept = entries.reduce<CashConceptTotals>(
+        (split, entry) => {
+          const bucket = split[entry.concept];
+          bucket.count += 1;
+          bucket.amount += entry.amount;
+          return split;
+        },
+        { cuota: emptyTotals(), credits: emptyTotals() },
+      );
+
       return {
         from: from.toISOString(),
         to: to.toISOString(),
         payments: entries,
         totals: { count: entries.length, amount },
+        byConcept,
       };
     },
   };

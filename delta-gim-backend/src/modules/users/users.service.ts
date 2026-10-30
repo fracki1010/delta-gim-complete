@@ -248,6 +248,7 @@ export function createUserService(deps: UserServiceDeps = {}): UserService {
       const payment = await FeePaymentModel.create({
         tenantId: tenant,
         userId: target._id,
+        concept: 'cuota',
         amount: input.amount,
         period: DateTime.fromJSDate(dueDate, { zone: 'utc' }).toFormat('yyyy-MM'),
         paidAt: now,

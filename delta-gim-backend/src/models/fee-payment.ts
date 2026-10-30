@@ -1,15 +1,22 @@
 import { Schema, model, type Types } from 'mongoose';
 
+/** What the money was collected for: the membership fee or a credit bundle. */
+export const FEE_PAYMENT_CONCEPTS = ['cuota', 'credits'] as const;
+
+export type FeePaymentConcept = (typeof FEE_PAYMENT_CONCEPTS)[number];
+
 /**
- * A tenant-scoped fee payment collected at the desk.
+ * A tenant-scoped payment collected at the desk.
  *
  * `period` is the billing month the payment covers (`YYYY-MM`), while `paidAt`
- * is the instant the money was received. Rows are append-only: a correction is
- * a new payment, never an edit, so the cash register can be audited.
+ * is the instant the money was received. `concept` tells a membership fee from
+ * a credit-package sale so one append-only ledger feeds the cash register.
+ * Rows are append-only: a correction is a new payment, never an edit.
  */
 export interface FeePayment {
   tenantId: Types.ObjectId;
   userId: Types.ObjectId;
+  concept: FeePaymentConcept;
   amount: number;
   period: string;
   paidAt: Date;
@@ -23,6 +30,12 @@ const feePaymentSchema = new Schema<FeePayment>(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    concept: {
+      type: String,
+      enum: [...FEE_PAYMENT_CONCEPTS],
+      required: true,
+      default: 'cuota',
+    },
     amount: { type: Number, required: true, min: 0 },
     period: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
     paidAt: { type: Date, required: true, default: Date.now },

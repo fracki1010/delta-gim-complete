@@ -219,6 +219,7 @@ describe('POST /api/users/:id/membership/pay with a fee', () => {
     expect(response.body.user.membership.status).toBe('active');
     expect(response.body.payment).toMatchObject({
       userId: ALICE_A,
+      concept: 'cuota',
       amount: 15000,
       receivedBy: receptionA.actor.userId,
       note: 'Efectivo',
@@ -298,6 +299,7 @@ describe('GET /api/users/:id/payments', () => {
     ]);
     expect(response.body.payments[0]).toMatchObject({
       userId: ALICE_A,
+      concept: 'cuota',
       amount: 3000,
       period: '2026-10',
       receivedBy: null,

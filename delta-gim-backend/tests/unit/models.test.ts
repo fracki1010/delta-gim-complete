@@ -225,6 +225,7 @@ describe('FeePayment model', () => {
     await expect(payment.validate()).resolves.toBeUndefined();
     expect(payment.paidAt).toBeInstanceOf(Date);
     expect(payment.receivedBy).toBeNull();
+    expect(payment.concept).toBe('cuota');
 
     payment.amount = -1;
     await expect(payment.validate()).rejects.toBeDefined();
@@ -232,6 +233,22 @@ describe('FeePayment model', () => {
     payment.amount = 0;
     payment.period = '2026-1';
     await expect(payment.validate()).rejects.toBeDefined();
+  });
+
+  it('accepts a credit-package sale and rejects an unknown concept', async () => {
+    const sale = new FeePaymentModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      userId: '64b7f0c2f1a2b3c4d5e6f702',
+      concept: 'credits',
+      amount: 20000,
+      period: '2026-10',
+    });
+
+    await expect(sale.validate()).resolves.toBeUndefined();
+    expect(sale.concept).toBe('credits');
+
+    sale.concept = 'unknown' as never;
+    await expect(sale.validate()).rejects.toBeDefined();
   });
 });
 

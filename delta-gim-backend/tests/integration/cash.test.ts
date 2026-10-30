@@ -109,10 +109,12 @@ async function seedPayment(
   amount: number,
   paidAt: Date,
   tenantId: string = TENANT_A,
+  concept: 'cuota' | 'credits' = 'cuota',
 ): Promise<string> {
   const payment = await FeePaymentModel.create({
     tenantId: new Types.ObjectId(tenantId),
     userId: new Types.ObjectId(userId),
+    concept,
     amount,
     period: paidAt.toISOString().slice(0, 7),
     paidAt,
@@ -182,10 +184,67 @@ describe('GET /api/cash', () => {
       id: expect.any(String),
       userId: MEMBER_A,
       userName: 'Alice A',
+      concept: 'cuota',
       amount: 15000,
       period: '2026-03',
       paidAt: paidAt.toISOString(),
     });
+  });
+
+  it('lists cuota payments and credit sales together, split by concept', async () => {
+    const cuota = await seedPayment(MEMBER_A, 12000, new Date('2026-03-05T12:00:00.000Z'));
+    const creditSale = await seedPayment(
+      MEMBER_A,
+      30000,
+      new Date('2026-03-06T12:00:00.000Z'),
+      TENANT_A,
+      'credits',
+    );
+    await seedPayment(MEMBER_B, 50000, new Date('2026-03-07T12:00:00.000Z'), TENANT_B, 'credits');
+
+    const response = await request(app)
+      .get('/api/cash')
+      .query({ from: '2026-03-01T00:00:00.000Z', to: '2026-04-01T00:00:00.000Z' })
+      .set(readHeaders(adminA));
+
+    expect(response.status).toBe(200);
+    expect(response.body.payments.map((payment: { id: string }) => payment.id)).toEqual([
+      creditSale,
+      cuota,
+    ]);
+    expect(response.body.payments.map((payment: { concept: string }) => payment.concept)).toEqual([
+      'credits',
+      'cuota',
+    ]);
+    expect(response.body.totals).toEqual({ count: 2, amount: 42000 });
+    expect(response.body.byConcept).toEqual({
+      cuota: { count: 1, amount: 12000 },
+      credits: { count: 1, amount: 30000 },
+    });
+    expect(JSON.stringify(response.body)).not.toContain('Bob B');
+  });
+
+  it('reads rows written before the ledger split as cuota', async () => {
+    const paidAt = new Date('2026-03-15T12:00:00.000Z');
+    await FeePaymentModel.collection.insertOne({
+      tenantId: new Types.ObjectId(TENANT_A),
+      userId: new Types.ObjectId(MEMBER_A),
+      amount: 8000,
+      period: '2026-03',
+      paidAt,
+      createdAt: paidAt,
+      updatedAt: paidAt,
+    });
+
+    const response = await request(app)
+      .get('/api/cash')
+      .query({ from: '2026-03-01T00:00:00.000Z', to: '2026-04-01T00:00:00.000Z' })
+      .set(readHeaders(adminA));
+
+    expect(response.status).toBe(200);
+    expect(response.body.payments[0]).toMatchObject({ concept: 'cuota', amount: 8000 });
+    expect(response.body.byConcept.cuota).toEqual({ count: 1, amount: 8000 });
+    expect(response.body.byConcept.credits).toEqual({ count: 0, amount: 0 });
   });
 
   it('is admin-only and lets super_admin through', async () => {

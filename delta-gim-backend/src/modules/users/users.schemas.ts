@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import { isRole, type Role, type UserStatus } from '../../auth/roles.js';
+import type { FeePaymentConcept } from '../../models/fee-payment.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 import type { AccessPlanView } from '../memberships/membership.schemas.js';
 
@@ -156,10 +157,12 @@ export interface UserDetail extends UserSummary {
   accessPlan: AccessPlanView;
 }
 
-/** Public shape of a recorded membership fee payment. */
+/** Public shape of a recorded desk payment. */
 export interface FeePaymentView {
   id: string;
   userId: string;
+  /** `cuota` for the membership fee, `credits` for a credit-package sale. */
+  concept: FeePaymentConcept;
   amount: number;
   /** Billing month in `YYYY-MM`, derived from the covered period. */
   period: string;
@@ -173,6 +176,8 @@ export interface FeePaymentView {
 export interface FeePaymentLike {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
+  /** Absent on rows written before the ledger split; read as `cuota`. */
+  concept?: FeePaymentConcept;
   amount: number;
   period: string;
   paidAt: Date;
@@ -230,6 +235,7 @@ export function toFeePaymentView(payment: FeePaymentLike): FeePaymentView {
   return {
     id: String(payment._id),
     userId: String(payment.userId),
+    concept: payment.concept ?? 'cuota',
     amount: payment.amount,
     period: payment.period,
     paidAt: payment.paidAt.toISOString(),

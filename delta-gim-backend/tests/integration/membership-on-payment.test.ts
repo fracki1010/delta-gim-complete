@@ -190,7 +190,12 @@ describe('POST /api/users/:id/membership/pay grants the paid period', () => {
     const register = await request(app).get('/api/cash').set(readHeaders(adminA));
     expect(register.status).toBe(200);
     expect(register.body.totals).toEqual({ count: 1, amount: 15000 });
-    expect(register.body.payments[0]).toMatchObject({ userId: MEMBER_A, amount: 15000 });
+    expect(register.body.payments[0]).toMatchObject({
+      userId: MEMBER_A,
+      concept: 'cuota',
+      amount: 15000,
+    });
+    expect(register.body.byConcept.credits).toEqual({ count: 0, amount: 0 });
   });
 
   it('does not fail the committed payment when the grant throws', async () => {

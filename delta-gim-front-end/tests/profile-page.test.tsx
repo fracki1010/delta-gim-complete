@@ -223,7 +223,7 @@ describe('ProfilePage', () => {
 });
 
 describe('Perfil navigation', () => {
-  it('navigates from the greeting pill to Perfil', async () => {
+  it('navigates from the greeting pill to the Perfil tab', async () => {
     stubProfile();
     const user = userEvent.setup();
 
@@ -233,6 +233,7 @@ describe('Perfil navigation', () => {
 
     expect(await screen.findByRole('heading', { name: 'Perfil' }, WAIT)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/member/perfil');
+    expect(screen.getByRole('button', { name: 'Perfil' })).toHaveClass('Mui-selected');
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
   });
 
@@ -242,10 +243,8 @@ describe('Perfil navigation', () => {
     const { router } = renderMemberAt('/member/perfil');
 
     expect(await screen.findByRole('heading', { name: 'Perfil' }, WAIT)).toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: 'Destinos del socio' });
-    expect(nav).toBeInTheDocument();
-    // Perfil is not a tab: the account avatar owns that destination.
-    expect(within(nav).queryByRole('button', { name: 'Perfil' })).toBeNull();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/member/perfil');
+    expect(screen.getByRole('button', { name: 'Perfil' })).toHaveClass('Mui-selected');
   });
 });

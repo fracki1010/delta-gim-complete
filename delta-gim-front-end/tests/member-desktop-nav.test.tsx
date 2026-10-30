@@ -70,8 +70,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('MemberLayout top navigation', () => {
-  it('renders the four destinations inside the app bar on desktop', async () => {
+describe('MemberLayout navigation', () => {
+  it('renders the five destinations in the app bar on desktop', async () => {
     stubDesktopViewport();
     renderMemberShell();
 
@@ -83,12 +83,10 @@ describe('MemberLayout top navigation', () => {
       'aria-current',
       'page',
     );
-    // Perfil is reached from the account avatar, not from the tab row.
-    expect(within(nav).queryByRole('button', { name: 'Perfil' })).toBeNull();
+    expect(within(nav).getByRole('button', { name: 'Perfil' })).toBeInTheDocument();
 
-    // The navigation lives in the single app bar; there is no bottom bar.
+    // The bottom bar is mobile-only, so the desktop shell keeps a single nav.
     expect(screen.getAllByRole('navigation')).toHaveLength(1);
-    expect(within(screen.getByRole('banner')).getByRole('navigation')).toBe(nav);
     expect(await screen.findByText('contenido de ayuda')).toBeInTheDocument();
   });
 
@@ -108,27 +106,13 @@ describe('MemberLayout top navigation', () => {
     expect(within(nav).getByRole('button', { name: 'Ayuda' })).not.toHaveAttribute('aria-current');
   });
 
-  it('renders the destinations in a scrollable second app-bar row on mobile', async () => {
-    const user = userEvent.setup();
+  it('keeps the bottom navigation when the viewport is mobile', async () => {
     renderMemberShell();
 
-    const nav = screen.getByRole('navigation', { name: 'Destinos del socio' });
-    // Same top nav on phones; there is no bottom navigation to fall back to.
-    expect(within(screen.getByRole('banner')).getByRole('navigation')).toBe(nav);
-    expect(screen.getAllByRole('navigation')).toHaveLength(1);
-    expect(within(nav).getByRole('button', { name: 'Ayuda' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(within(nav).queryByRole('button', { name: 'Perfil' })).toBeNull();
-
-    await user.click(within(nav).getByRole('button', { name: 'Mis Clases' }));
-
-    expect(await screen.findByText('contenido de mis clases')).toBeInTheDocument();
-    expect(within(nav).getByRole('button', { name: 'Mis Clases' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(screen.queryByRole('navigation', { name: 'Destinos del socio' })).toBeNull();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ayuda' })).toHaveClass('Mui-selected');
+    expect(await screen.findByText('contenido de ayuda')).toBeInTheDocument();
   });
 
   it('reaches Perfil through the account avatar', async () => {

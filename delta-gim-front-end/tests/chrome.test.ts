@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chromeSurface } from '../src/theme/chrome';
+import { BOTTOM_NAV_HEIGHT, chromeSurface } from '../src/theme/chrome';
 import { theme } from '../src/theme/theme';
 
 describe('chrome surface', () => {
@@ -11,6 +11,10 @@ describe('chrome surface', () => {
     expect(surface.WebkitBackdropFilter).toBe('blur(16px)');
     // The translucent brand surface keeps the 72% alpha of the darkest panel.
     expect(String(surface.bgcolor)).toContain('0.72');
+  });
+
+  it('reserves a fixed slot for the member bottom navigation', () => {
+    expect(BOTTOM_NAV_HEIGHT).toBe(80);
   });
 
   it('flattens cards to a hairline border in the theme', () => {

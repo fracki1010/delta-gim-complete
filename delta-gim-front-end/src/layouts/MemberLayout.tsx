@@ -190,7 +190,7 @@ export function MemberLayout() {
 
             <NotificationBell />
             <MemberQrButton />
-            <UserMenu />
+            <UserMenu profilePath="/member/perfil" />
           </Box>
 
           {isDesktop ? null : (

@@ -84,11 +84,11 @@ function renderAt(path: string, authProps: { readonly initialUser?: AuthUser | n
   };
 }
 
-/** Member app bar: the only banner that hosts the account menu. */
+/** Member app bar: the only banner that hosts the account shortcut. */
 function getMemberHeader(): HTMLElement {
   const header = screen
     .getAllByRole('banner')
-    .find((candidate) => within(candidate).queryByRole('button', { name: 'Menú de cuenta' }));
+    .find((candidate) => within(candidate).queryByRole('button', { name: 'Ir a mi perfil' }));
 
   if (!header) {
     throw new Error('Member app bar not found');

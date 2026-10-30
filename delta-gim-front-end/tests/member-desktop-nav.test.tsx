@@ -136,8 +136,7 @@ describe('MemberLayout top navigation', () => {
     const user = userEvent.setup();
     renderMemberShell();
 
-    await user.click(screen.getByRole('button', { name: 'Menú de cuenta' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Perfil' }));
+    await user.click(screen.getByRole('button', { name: 'Ir a mi perfil' }));
 
     expect(await screen.findByText('contenido de perfil')).toBeInTheDocument();
   });

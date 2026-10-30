@@ -81,4 +81,35 @@ describe('UserMenu', () => {
     expect(await screen.findByText('profile-screen')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/member/perfil');
   });
+
+  it('navigates straight to the profile when profilePath is set', async () => {
+    const router = createMemoryRouter(
+      [
+        { path: '/member', element: <UserMenu profilePath="/member/perfil" /> },
+        { path: '/member/perfil', element: <div>profile-screen</div> },
+      ],
+      { initialEntries: ['/member'] },
+    );
+    const events = userEvent.setup();
+
+    render(
+      <AuthContext.Provider
+        value={{
+          user,
+          roles: user.roles,
+          isAuthenticated: true,
+          isLoading: false,
+          login: async () => user,
+          logout: vi.fn().mockResolvedValue(undefined),
+        }}
+      >
+        <RouterProvider router={router} />
+      </AuthContext.Provider>,
+    );
+
+    await events.click(screen.getByRole('button', { name: 'Ir a mi perfil' }));
+
+    expect(await screen.findByText('profile-screen')).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
 });

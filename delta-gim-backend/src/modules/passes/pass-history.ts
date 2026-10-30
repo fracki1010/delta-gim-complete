@@ -15,6 +15,7 @@ export interface HistoryBookingLike {
   status: BookingStatus;
   bookedAt: Date;
   passId?: Types.ObjectId | null;
+  creditsUsed?: number;
   creditRefundedAt?: Date;
 }
 
@@ -57,7 +58,8 @@ export function toBookingMovements(
   const startsAt = session ? session.startAt.toISOString() : null;
 
   const base = {
-    credits: 1,
+    // Rows written before per-class pricing took exactly one credit.
+    credits: booking.creditsUsed ?? 1,
     bookingId,
     sessionId,
     activityName: activityName ?? null,

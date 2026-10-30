@@ -31,6 +31,11 @@ export interface Booking {
   passId?: Types.ObjectId | null;
   /** Period plan that covered the seat instead of a credit; `null` otherwise. */
   membershipId?: Types.ObjectId | null;
+  /**
+   * Credits this booking actually took from its pass. Persisted so a refund
+   * returns exactly that amount instead of re-deriving today's pricing.
+   */
+  creditsUsed?: number;
   /** Set once the consumed credit has been refunded, making refunds idempotent. */
   creditRefundedAt?: Date;
   createdAt: Date;
@@ -49,6 +54,11 @@ const bookingSchema = new Schema<Booking>(
     attendedAt: { type: Date },
     passId: { type: Schema.Types.ObjectId, ref: 'Pass', default: null },
     membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
+    creditsUsed: {
+      type: Number,
+      min: 0,
+      validate: { validator: Number.isInteger, message: 'creditsUsed must be an integer' },
+    },
     creditRefundedAt: { type: Date },
   },
   { timestamps: true },

@@ -165,6 +165,11 @@ async function assertCoach(
   }
 }
 
+/** Spanish label for the credits returned on a session cancellation. */
+function refundLabel(credits: number): string {
+  return `${credits} ${credits === 1 ? 'crédito' : 'créditos'}`;
+}
+
 function formatSessionStart(startAt: Date, timezone: string): string {
   try {
     return new Intl.DateTimeFormat('es-AR', {
@@ -456,7 +461,7 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         sessionId,
         status: 'booked',
       })
-        .select('_id userId passId')
+        .select('_id userId passId creditsUsed')
         .lean();
 
       const creditBookings = bookedBookings.filter((booking) => booking.passId !== null);
@@ -514,7 +519,9 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
               type: 'session_cancelled' as const,
               title: 'Clase cancelada',
               body: `La clase de ${activityName} del ${startLabel} fue cancelada. ${
-                booking.passId ? 'Te devolvimos 1 crédito.' : 'No se descontó ningún crédito.'
+                booking.passId
+                  ? `Te devolvimos ${refundLabel(booking.creditsUsed ?? 1)}.`
+                  : 'No se descontó ningún crédito.'
               }`,
               data: {
                 sessionId: id,

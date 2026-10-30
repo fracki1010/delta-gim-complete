@@ -10,6 +10,7 @@ import { UserModel } from '../../models/user.js';
 import { attendanceOpensAt } from './attendance-window.js';
 import { releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
+import { resolveCreditCost } from './credit-cost.js';
 import { refundBookingCredit } from './credit.js';
 import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
 import { noopNotificationPort, type NotificationPort } from './ports.js';
@@ -126,9 +127,10 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
     passId: Types.ObjectId,
     userId: Types.ObjectId,
     tenantId: Types.ObjectId,
+    credits: number,
   ): Promise<void> {
     try {
-      await passService.refundCredit(String(tenantId), passId, userId);
+      await passService.refundCredit(String(tenantId), passId, userId, credits);
     } catch (error) {
       logger.error(
         { err: error, passId: String(passId), userId: String(userId) },
@@ -141,8 +143,9 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
    * Book a seat for one concrete member inside a tenant.
    *
    * Self-booking and staff on-behalf booking share this pipeline so both enforce
-   * the same invariants: one row per `(sessionId, userId)`, one credit per seat,
-   * and a full compensation of every partially applied step.
+   * the same invariants: one row per `(sessionId, userId)`, the activity's
+   * resolved credit cost per seat, and a full compensation of every partially
+   * applied step.
    */
   async function bookForUser(
     tenantId: string,
@@ -161,6 +164,10 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
     if (session.startAt.getTime() <= now.getTime()) {
       throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
     }
+
+    // The activity override wins over the tenant default, so a 2-credit class
+    // costs 2 on every booking path.
+    const cost = await resolveCreditCost(tenant, session.activityId);
 
     const existing = await BookingModel.findOne({
       tenantId: tenant,
@@ -181,15 +188,15 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
     if (membership) {
       membershipId = new Types.ObjectId(membership.id);
     } else {
-      // Take the credit before claiming a seat. If the seat or the booking row
-      // cannot be secured, the orphan credit is released below; the reverse
+      // Take the credits before claiming a seat. If the seat or the booking row
+      // cannot be secured, the orphan credits are released below; the reverse
       // order could seat a member without ever charging the bundle.
-      credit = await passService.consumeCredit(tenantId, userId, now);
+      credit = await passService.consumeCredit(tenantId, userId, now, cost);
     }
 
     const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
     if (!reserved) {
-      if (credit) await refundOrphanCredit(credit.passId, user, tenant);
+      if (credit) await refundOrphanCredit(credit.passId, user, tenant, cost);
       const latest = await ScheduledSessionModel.findOne({
         _id: sessionObjectId,
         tenantId: tenant,
@@ -205,11 +212,14 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         userId: user,
         ...(credit ? { passId: credit.passId } : {}),
         ...(membershipId ? { membershipId } : {}),
+        // Persisting the amount here is what lets a later refund return exactly
+        // what this booking took, even if pricing changes in between.
+        creditsUsed: credit ? cost : 0,
         bookedAt: now,
       });
     } catch (error) {
       await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-      if (credit) await refundOrphanCredit(credit.passId, user, tenant);
+      if (credit) await refundOrphanCredit(credit.passId, user, tenant, cost);
       if (isDuplicateKeyError(error)) {
         throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
       }

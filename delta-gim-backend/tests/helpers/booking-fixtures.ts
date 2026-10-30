@@ -7,6 +7,7 @@ import { MembershipModel, type MembershipStatus } from '../../src/models/members
 import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel, type PassType } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { TenantSettingsModel } from '../../src/models/tenant-settings.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 
@@ -23,15 +24,41 @@ export function pastDate(offsetHours = 1): Date {
   return new Date(Date.now() - offsetHours * 3_600_000);
 }
 
-export async function seedActivity(tenantId: string): Promise<string> {
+export interface SeedActivityOptions {
+  /** Per-activity override; omit to keep the model default (`null` = inherit). */
+  creditCost?: number | null;
+}
+
+export async function seedActivity(
+  tenantId: string,
+  options: SeedActivityOptions = {},
+): Promise<string> {
   const activity = await ActivityModel.create({
     tenantId: new Types.ObjectId(tenantId),
     name: 'CrossFit',
     category: 'cross',
     durationMinutes: 60,
     defaultCapacity: 10,
+    ...(options.creditCost !== undefined ? { creditCost: options.creditCost } : {}),
   });
   return String(activity._id);
+}
+
+export interface SeedTenantSettingsOptions {
+  creditsPerClass?: number;
+  cuotaPrice?: number | null;
+}
+
+/** Persist tenant pricing overrides so cost resolution has something to read. */
+export async function seedTenantSettings(
+  tenantId: string,
+  options: SeedTenantSettingsOptions = {},
+): Promise<void> {
+  await TenantSettingsModel.create({
+    tenantId: new Types.ObjectId(tenantId),
+    ...(options.creditsPerClass !== undefined ? { creditsPerClass: options.creditsPerClass } : {}),
+    ...(options.cuotaPrice !== undefined ? { cuotaPrice: options.cuotaPrice } : {}),
+  });
 }
 
 export interface SeedSessionOptions {
@@ -162,6 +189,7 @@ export async function clearBookingData(): Promise<void> {
     WaitlistEntryModel.deleteMany({}),
     ScheduledSessionModel.deleteMany({}),
     ActivityModel.deleteMany({}),
+    TenantSettingsModel.deleteMany({}),
     UserModel.deleteMany({}),
     NotificationModel.deleteMany({}),
   ]);

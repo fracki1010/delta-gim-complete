@@ -50,8 +50,17 @@ export async function refundBookingCredit(input: RefundBookingCreditInput): Prom
 
   if (!claimed?.passId) return false;
 
+  // Rows written before per-class pricing lack `creditsUsed`; those always
+  // consumed exactly one credit, so the fallback keeps their refunds exact.
+  const creditsUsed = claimed.creditsUsed ?? 1;
+
   try {
-    await input.passService.refundCredit(String(input.tenantId), claimed.passId, claimed.userId);
+    await input.passService.refundCredit(
+      String(input.tenantId),
+      claimed.passId,
+      claimed.userId,
+      creditsUsed,
+    );
     return true;
   } catch (error) {
     logger.error(

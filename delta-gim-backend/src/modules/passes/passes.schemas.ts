@@ -93,7 +93,8 @@ export interface BookingMovementView {
   id: string;
   type: 'consume' | 'refund';
   at: string;
-  credits: 1;
+  /** Credits the booking took, and the amount a refund returns. */
+  credits: number;
   bookingId: string;
   sessionId: string;
   activityName: string | null;

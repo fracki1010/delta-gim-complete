@@ -44,11 +44,19 @@ export interface PassService {
     limit?: number,
   ): Promise<CreditMovementView[]>;
   findActivePass(tenantId: string, userId: string, now?: Date): Promise<PassLike | null>;
-  consumeCredit(tenantId: string, userId: string, now?: Date): Promise<ConsumedCredit>;
+  /** Take `cost` credits from the soonest-expiring usable pass. */
+  consumeCredit(
+    tenantId: string,
+    userId: string,
+    now?: Date,
+    cost?: number,
+  ): Promise<ConsumedCredit>;
+  /** Give back exactly the credits a booking consumed. */
   refundCredit(
     tenantId: string,
     passId: Types.ObjectId,
     userId: Types.ObjectId | string,
+    credits?: number,
   ): Promise<boolean>;
 }
 
@@ -313,22 +321,25 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
       return (pass as PassLike | null) ?? null;
     },
 
-    async consumeCredit(tenantId, userId, now = new Date()) {
+    async consumeCredit(tenantId, userId, now = new Date(), cost = 1) {
       const tenant = new Types.ObjectId(tenantId);
       const user = new Types.ObjectId(userId);
+      // Defensive clamp: callers supply a resolved, validated cost, never `0`
+      // or a fraction, so a bad value cannot mint credits or spend half of one.
+      const amount = Math.max(1, Math.trunc(cost));
 
       // Predicate and decrement are one atomic update. The `$expr` guard keeps
-      // `remaining` above zero and ignores expired passes, so concurrent
-      // bookings cannot overspend a bundle.
+      // `remaining` at or above the cost and ignores expired passes, so
+      // concurrent bookings cannot overspend a bundle.
       const updated = await PassModel.findOneAndUpdate(
         {
           tenantId: tenant,
           userId: user,
           $expr: {
-            $and: [{ $gt: ['$remaining', 0] }, { $gt: ['$expiresAt', now] }],
+            $and: [{ $gte: ['$remaining', amount] }, { $gt: ['$expiresAt', now] }],
           },
         },
-        { $inc: { remaining: -1 } },
+        { $inc: { remaining: -amount } },
         { sort: { expiresAt: 1, _id: 1 }, returnDocument: 'after' },
       ).lean();
 
@@ -337,19 +348,20 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
       return { passId: updated._id, remaining: updated.remaining };
     },
 
-    async refundCredit(tenantId, passId, userId) {
+    async refundCredit(tenantId, passId, userId, credits = 1) {
       const user = typeof userId === 'string' ? new Types.ObjectId(userId) : userId;
+      const amount = Math.max(1, Math.trunc(credits));
 
-      // A refund restores exactly one credit and is capped by the original
-      // grant, so retries and races can never mint extra credits.
+      // A refund restores exactly the consumed amount and is capped by the
+      // original grant, so retries and races can never mint extra credits.
       const updated = await PassModel.findOneAndUpdate(
         {
           _id: passId,
           tenantId: new Types.ObjectId(tenantId),
           userId: user,
-          $expr: { $lt: ['$remaining', '$granted'] },
+          $expr: { $lte: [{ $add: ['$remaining', amount] }, '$granted'] },
         },
-        { $inc: { remaining: 1 } },
+        { $inc: { remaining: amount } },
         { returnDocument: 'after' },
       ).lean();
 

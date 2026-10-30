@@ -213,6 +213,31 @@ describe('GET /api/passes/me/history', () => {
     expect(consume).toMatchObject({ type: 'consume', bookingId });
   });
 
+  it('records the resolved multi-credit cost on consume and refund rows', async () => {
+    const activityId = await seedActivity(TENANT_A, { creditCost: 2 });
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      capacity: 2,
+      startAt: futureDate(3),
+    });
+    await seedPass(TENANT_A, memberA1.actor.userId, { credits: 4 });
+
+    const booked = await bookRequest(memberA1, sessionId);
+    expect(booked.status).toBe(201);
+    const bookingId = booked.body.booking.id as string;
+
+    const consumed = await myHistory(memberA1);
+    expect(
+      (consumed.body.movements as Movement[]).find((movement) => movement.type === 'consume'),
+    ).toMatchObject({ credits: 2, bookingId });
+
+    await cancelRequest(memberA1, bookingId);
+
+    const afterCancel = await myHistory(memberA1);
+    expect(
+      (afterCancel.body.movements as Movement[]).find((movement) => movement.type === 'refund'),
+    ).toMatchObject({ credits: 2, bookingId });
+  });
+
   it('returns the newest movement first', async () => {
     const activityId = await seedActivity(TENANT_A);
     const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });

@@ -34,6 +34,11 @@ export interface Activity {
   zone?: string;
   color?: string;
   icon?: string;
+  /**
+   * Credits this activity costs per seat. `null` inherits the tenant default
+   * (`TenantSettings.creditsPerClass`) instead of freezing a value here.
+   */
+  creditCost?: number | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -52,6 +57,16 @@ const activitySchema = new Schema<Activity>(
     zone: { type: String, trim: true },
     color: { type: String, match: ACTIVITY_COLOR_PATTERN },
     icon: { type: String, trim: true },
+    creditCost: {
+      type: Number,
+      default: null,
+      min: 1,
+      max: 50,
+      validate: {
+        validator: (value: number | null) => value === null || Number.isInteger(value),
+        message: 'creditCost must be an integer',
+      },
+    },
     isActive: { type: Boolean, required: true, default: true },
   },
   { timestamps: true },

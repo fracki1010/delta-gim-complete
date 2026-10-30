@@ -112,6 +112,7 @@ describe('Activity model', () => {
     });
 
     expect(activity.isActive).toBe(true);
+    expect(activity.creditCost).toBeNull();
   });
 });
 

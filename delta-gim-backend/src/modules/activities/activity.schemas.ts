@@ -22,6 +22,18 @@ const baseActivityFields = {
   zone: z.string().trim().max(100).optional(),
   color: z.string().regex(ACTIVITY_COLOR_PATTERN, 'debe ser un color #RRGGBB').optional(),
   icon: z.string().trim().max(100).optional(),
+  // `null` explicitly inherits the tenant default, so a union keeps `null`
+  // from being coerced to `0` by `z.coerce.number()`.
+  creditCost: z
+    .union([
+      z.null(),
+      z.coerce
+        .number()
+        .int('El costo en créditos debe ser un número entero')
+        .min(1, 'El costo en créditos debe ser al menos 1')
+        .max(50, 'El costo en créditos no puede superar 50'),
+    ])
+    .optional(),
   isActive: z.boolean().optional(),
 };
 
@@ -64,6 +76,8 @@ export interface ActivityView {
   zone?: string;
   color?: string;
   icon?: string;
+  /** Credits per seat; `null` inherits the tenant default. */
+  creditCost: number | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -82,6 +96,7 @@ export interface ActivityLike {
   zone?: string;
   color?: string;
   icon?: string;
+  creditCost?: number | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -101,6 +116,7 @@ export function toActivityView(activity: ActivityLike): ActivityView {
     ...(activity.zone !== undefined ? { zone: activity.zone } : {}),
     ...(activity.color !== undefined ? { color: activity.color } : {}),
     ...(activity.icon !== undefined ? { icon: activity.icon } : {}),
+    creditCost: activity.creditCost ?? null,
     isActive: activity.isActive,
     createdAt: activity.createdAt.toISOString(),
     updatedAt: activity.updatedAt.toISOString(),

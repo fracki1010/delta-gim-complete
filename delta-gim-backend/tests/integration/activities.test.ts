@@ -105,8 +105,22 @@ describe('POST /api/activities', () => {
       durationMinutes: 60,
       defaultCapacity: 12,
       defaultCoachId: null,
+      creditCost: null,
       isActive: true,
     });
+  });
+
+  it('accepts a per-activity credit cost and rejects out-of-range values', async () => {
+    const priced = await postActivity(adminA, { creditCost: 3 });
+    const zero = await postActivity(adminA, { name: 'Free', creditCost: 0 });
+    const tooHigh = await postActivity(adminA, { name: 'Steep', creditCost: 51 });
+    const fractional = await postActivity(adminA, { name: 'Half', creditCost: 1.5 });
+
+    expect(priced.status).toBe(201);
+    expect(priced.body.activity.creditCost).toBe(3);
+    expect(zero.status).toBe(400);
+    expect(tooHigh.status).toBe(400);
+    expect(fractional.status).toBe(400);
   });
 
   it('accepts every catalog category', async () => {
@@ -192,7 +206,7 @@ describe('GET /api/activities', () => {
 
 describe('PATCH and DELETE /api/activities', () => {
   it('patches only the supplied fields', async () => {
-    const created = await postActivity(adminA, { color: '#112233' });
+    const created = await postActivity(adminA, { color: '#112233', creditCost: 2 });
     const activityId = created.body.activity.id as string;
 
     const response = await request(app)
@@ -206,8 +220,22 @@ describe('PATCH and DELETE /api/activities', () => {
       name: 'CrossFit Open',
       defaultCapacity: 12,
       color: '#112233',
+      creditCost: 2,
       isActive: true,
     });
+  });
+
+  it('clears a credit cost back to the tenant default with null', async () => {
+    const created = await postActivity(adminA, { creditCost: 4 });
+    const activityId = created.body.activity.id as string;
+
+    const response = await request(app)
+      .patch(`/api/activities/${activityId}`)
+      .set(writeHeaders(adminA))
+      .send({ creditCost: null });
+
+    expect(response.status).toBe(200);
+    expect(response.body.activity.creditCost).toBeNull();
   });
 
   it('soft-deletes, preserves the document, and is idempotent', async () => {

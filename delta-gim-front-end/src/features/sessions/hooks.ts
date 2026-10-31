@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '../../lib/api-client';
 import { queryKeys } from '../../lib/query-keys';
 import { FAST_INTERVAL_MS } from '../../lib/live';
 import {
@@ -8,6 +9,7 @@ import {
   deactivateSessionRule,
   generateSessions,
   getAgenda,
+  getSession,
   listSessionRules,
   suspendSessions,
   updateSession,
@@ -35,6 +37,30 @@ export function useAgenda(from: string, to: string, options: AgendaOptions = {})
     placeholderData: keepPreviousData,
     refetchInterval: FAST_INTERVAL_MS,
     enabled,
+  });
+}
+
+export interface SessionDetailOptions {
+  /** Hold the read until a real id is known, for example from a route param. */
+  readonly enabled?: boolean;
+}
+
+/**
+ * One occurrence for the member class detail. A `404` is a real answer (the
+ * session no longer exists), so it is not retried; other failures keep the
+ * default single retry.
+ */
+export function useSession(id: string, options: SessionDetailOptions = {}) {
+  const { enabled = true } = options;
+
+  return useQuery({
+    queryKey: queryKeys.sessions.detail(id),
+    queryFn: () => getSession(id),
+    staleTime: 30_000,
+    refetchInterval: FAST_INTERVAL_MS,
+    enabled: enabled && id.length > 0,
+    retry: (failureCount, error) =>
+      !(error instanceof ApiError && error.status === 404) && failureCount < 1,
   });
 }
 

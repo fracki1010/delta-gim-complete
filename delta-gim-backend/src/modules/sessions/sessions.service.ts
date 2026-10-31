@@ -5,6 +5,7 @@ import { logger } from '../../lib/logger.js';
 import { ActivityModel } from '../../models/activity.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
+import { SessionRuleModel } from '../../models/session-rule.js';
 import { UserModel } from '../../models/user.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import { refundBookingCredit } from '../bookings/credit.js';
@@ -13,6 +14,20 @@ import { createPassService, type PassService } from '../passes/passes.service.js
 import { resolveCoaches } from '../users/coach-lookup.js';
 import { generateOccurrences } from './recurrence.js';
 import { releasePoolSeats, resolvePools, syncPools, windowKey } from './session-pool.js';
+import {
+  dateOnlyToUtcDate,
+  endOfNextUtcMonth,
+  endOfUtcMonth,
+  ensureInfiniteRules,
+  materializeRuleOccurrences,
+  maxDate,
+  startOfUtcDay,
+  toSessionRuleView,
+  upsertSessionRule,
+  utcDateToDateOnly,
+  type SessionRuleRecord,
+  type SessionRuleView,
+} from './session-rules.js';
 import {
   toSessionView,
   type CreateSessionBody,
@@ -135,6 +150,10 @@ export interface SessionService {
   remove(tenantId: string, id: string, reason?: string): Promise<boolean>;
   /** Cancel every scheduled occurrence that matches a date range and filters. */
   suspend(tenantId: string, input: SuspendSessionsBody): Promise<SuspendSessionsResult>;
+  /** Active recurrence rules of the tenant. */
+  listRules(tenantId: string): Promise<SessionRuleView[]>;
+  /** Stop future materialization of a rule without touching existing sessions. */
+  deactivateRule(tenantId: string, id: string): Promise<void>;
 }
 
 function sessionNotFound(): AppError {
@@ -147,22 +166,6 @@ function isDuplicateKeyError(error: unknown): boolean {
     error !== null &&
     'code' in error &&
     (error as { code?: number }).code === 11000
-  );
-}
-
-/**
- * A concurrent generation may race the unique index. Unordered bulk writes
- * report only the duplicate slots as write errors; every other error must
- * surface unchanged.
- */
-function isBulkDuplicateKeyError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-
-  const writeErrors = (error as { writeErrors?: { code?: number }[] }).writeErrors;
-  return (
-    Array.isArray(writeErrors) &&
-    writeErrors.length > 0 &&
-    writeErrors.every((writeError) => writeError.code === 11000)
   );
 }
 
@@ -254,6 +257,11 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         );
       }
 
+      // Lazy rolling materialization: any agenda read guarantees that the
+      // current and next calendar month exist. Once a rule is caught up this is
+      // a single indexed query, so the hot path stays cheap.
+      await ensureInfiniteRules(tenantId, maxDate(query.to, endOfNextUtcMonth(new Date())));
+
       const filter: Record<string, unknown> = {
         tenantId: new Types.ObjectId(tenantId),
         startAt: { $gte: query.from, $lte: query.to },
@@ -325,76 +333,56 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       const durationMinutes = input.durationMinutes ?? activity.durationMinutes;
       const capacity = input.capacity ?? activity.defaultCapacity;
       const coachId = input.coachId ? new Types.ObjectId(input.coachId) : null;
+      const startsOn = dateOnlyToUtcDate(input.from);
+      const infinite = input.to == null;
 
-      // The generator owns the 112-day guard and throws RANGE_TOO_LARGE.
+      // An infinite recurrence may not start in the past: it is materialized
+      // from `from` forward and rolled over time.
+      if (infinite && startsOn.getTime() < startOfUtcDay(new Date()).getTime()) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          '`from` no puede ser anterior a hoy para una recurrencia sin fin',
+        );
+      }
+
+      // Infinite rules materialize the rest of the start month only; finite
+      // rules keep the existing `[from, to]` behaviour.
+      const endsOn = infinite ? null : dateOnlyToUtcDate(input.to as string);
+      const materializeTo = infinite ? endOfUtcMonth(startsOn) : (endsOn as Date);
+
+      // Validate the horizon before persisting anything, so a rejected grid
+      // never leaves a rule behind.
       const occurrences = generateOccurrences({
         weekdays: input.weekdays,
         startTime: input.startTime,
         timezone: input.timezone,
         from: input.from,
-        to: input.to,
+        to: utcDateToDateOnly(materializeTo),
         ...(input.exceptions !== undefined ? { exceptions: input.exceptions } : {}),
         durationMinutes,
       });
 
-      let created = 0;
+      const rule = await upsertSessionRule(tenant, {
+        activityId: activity._id,
+        coachId,
+        weekdays: input.weekdays,
+        startTime: input.startTime,
+        durationMinutes,
+        capacity,
+        timezone: input.timezone,
+        startsOn,
+        endsOn,
+        exceptions: input.exceptions ?? [],
+        ...(input.location !== undefined ? { location: input.location } : {}),
+        ...(input.zone !== undefined ? { zone: input.zone } : {}),
+      });
 
-      if (occurrences.length > 0) {
-        const now = new Date();
-        const generationKeyBase = `${input.activityId}:${input.startTime}:${input.timezone}`;
+      const created = await materializeRuleOccurrences(tenant, rule, occurrences);
 
-        const operations = occurrences.map((occurrence) => ({
-          updateOne: {
-            filter: {
-              tenantId: tenant,
-              activityId: activity._id,
-              coachId,
-              startAt: occurrence.startAt,
-            },
-            update: {
-              $setOnInsert: {
-                tenantId: tenant,
-                activityId: activity._id,
-                coachId,
-                startAt: occurrence.startAt,
-                endAt: occurrence.endAt,
-                timezone: input.timezone,
-                capacity,
-                bookedCount: 0,
-                status: 'scheduled',
-                source: 'generated',
-                generationKey: `${generationKeyBase}:${occurrence.localDate}`,
-                createdAt: now,
-                updatedAt: now,
-                ...(input.location !== undefined ? { location: input.location } : {}),
-                ...(input.zone !== undefined ? { zone: input.zone } : {}),
-              },
-            },
-            upsert: true,
-          },
-        }));
-
-        try {
-          // `timestamps: false` keeps `$setOnInsert` pure: a re-run never touches
-          // an existing (or cancelled) occurrence.
-          const result = await ScheduledSessionModel.bulkWrite(operations, {
-            ordered: false,
-            timestamps: false,
-          });
-          created = result.upsertedCount ?? 0;
-        } catch (error) {
-          if (!isBulkDuplicateKeyError(error)) throw error;
-          created = (error as { result?: { upsertedCount?: number } }).result?.upsertedCount ?? 0;
-        }
-      }
-
-      // Materialised occurrences join (or create) their window's shared pool.
-      await syncPools(
-        tenant,
-        occurrences.map((occurrence) => ({
-          startsAt: occurrence.startAt,
-          endsAt: occurrence.endAt,
-        })),
+      await SessionRuleModel.updateOne(
+        { _id: rule._id, tenantId: tenant },
+        { $set: { materializedThrough: materializeTo } },
       );
 
       const startAts = occurrences.map((occurrence) => occurrence.startAt);
@@ -655,6 +643,30 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       }
 
       return { suspended: sessionIds.length, sessionIds };
+    },
+
+    async listRules(tenantId) {
+      const rules = await SessionRuleModel.find({
+        tenantId: new Types.ObjectId(tenantId),
+        isActive: true,
+      })
+        .sort({ createdAt: 1 })
+        .lean<SessionRuleRecord[]>();
+
+      return rules.map(toSessionRuleView);
+    },
+
+    async deactivateRule(tenantId, id) {
+      const updated = await SessionRuleModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(id), tenantId: new Types.ObjectId(tenantId) },
+        { $set: { isActive: false } },
+        { returnDocument: 'after' },
+      ).lean();
+
+      // Deactivation is a soft stop: already materialized sessions stay.
+      if (!updated) {
+        throw new AppError(404, 'RULE_NOT_FOUND', 'Regla de recurrencia no encontrada');
+      }
     },
   };
 

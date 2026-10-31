@@ -45,6 +45,16 @@ export function createSessionRouter(
     controller.suspend,
   );
 
+  // Recurrence rules are an admin console surface. Deactivation only stops
+  // future materialization; already materialized sessions are kept.
+  router.get('/rules', requireRole('admin'), controller.listRules);
+  router.delete(
+    '/rules/:id',
+    requireRole('admin'),
+    validate({ params: sessionIdParams }),
+    controller.deactivateRule,
+  );
+
   router.get('/:id', validate({ params: sessionIdParams }), controller.get);
 
   router.post(

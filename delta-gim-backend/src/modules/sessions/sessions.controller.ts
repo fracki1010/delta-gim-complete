@@ -19,6 +19,8 @@ export interface SessionController {
   update: RequestHandler;
   remove: RequestHandler;
   suspend: RequestHandler;
+  listRules: RequestHandler;
+  deactivateRule: RequestHandler;
 }
 
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
@@ -79,6 +81,17 @@ export function createSessionController(service: SessionService): SessionControl
         req.validated.body as SuspendSessionsBody,
       );
       res.status(200).json(result);
+    },
+
+    listRules: async (req, res) => {
+      const rules = await service.listRules(tenantOf(req));
+      res.status(200).json({ rules });
+    },
+
+    deactivateRule: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      await service.deactivateRule(tenantOf(req), id);
+      res.status(204).end();
     },
   };
 }

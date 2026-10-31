@@ -74,7 +74,11 @@ export const createSessionBody = z.object({
 
 export type CreateSessionBody = z.infer<typeof createSessionBody>;
 
-/** Weekly grid to materialize. The 112-day horizon is enforced by the service. */
+/**
+ * Weekly grid to materialize. An absent or `null` `to` means the recurrence is
+ * infinite and is materialized lazily, month by month. The 112-day horizon is
+ * enforced by the service for finite grids.
+ */
 export const generateSessionsBody = z
   .object({
     activityId: objectId,
@@ -87,10 +91,10 @@ export const generateSessionsBody = z
     zone: z.string().trim().max(100).optional(),
     timezone,
     from: dateOnly,
-    to: dateOnly,
+    to: dateOnly.nullable().optional(),
     exceptions: z.array(dateOnly).max(366).optional(),
   })
-  .refine((value) => value.to >= value.from, {
+  .refine((value) => value.to == null || value.to >= value.from, {
     message: '`to` debe ser igual o posterior a `from`',
     path: ['to'],
   });
@@ -192,6 +196,8 @@ export interface SessionView {
   cancellationReason?: string;
   source: SessionSource;
   generationKey?: string;
+  /** Rule that produced this occurrence, when it was generated. */
+  ruleId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -220,6 +226,7 @@ export interface SessionLike {
   cancellationReason?: string;
   source: SessionSource;
   generationKey?: string;
+  ruleId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -258,6 +265,7 @@ export function toSessionView(
       : {}),
     source: session.source,
     ...(session.generationKey !== undefined ? { generationKey: session.generationKey } : {}),
+    ...(session.ruleId ? { ruleId: String(session.ruleId) } : {}),
     createdAt: session.createdAt.toISOString(),
     updatedAt: session.updatedAt.toISOString(),
   };

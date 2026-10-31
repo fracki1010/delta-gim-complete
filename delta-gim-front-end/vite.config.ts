@@ -13,8 +13,10 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
-        registerType: 'autoUpdate',
-        injectRegister: 'auto',
+        // A waiting worker only activates when the member accepts the reload;
+        // `PwaUpdatePrompt` registers it through the virtual module.
+        registerType: 'prompt',
+        injectRegister: false,
         manifest: {
           name: 'DELTA GIM',
           short_name: 'DELTA GIM',

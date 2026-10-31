@@ -6,6 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
+import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { SessionPoolModel } from '../../src/models/session-pool.js';
 import { UserModel } from '../../src/models/user.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 
@@ -22,6 +24,12 @@ let receptionA: TestSession;
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await connect(mongo.getUri());
+  await Promise.all([
+    ActivityModel.init(),
+    ScheduledSessionModel.init(),
+    SessionPoolModel.init(),
+    UserModel.init(),
+  ]);
 
   adminA = await createSession({
     userId: '64b7f0c2f1a2b3c4d5e6f711',
@@ -52,7 +60,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([ActivityModel.deleteMany({}), UserModel.deleteMany({})]);
+  await Promise.all([
+    ActivityModel.deleteMany({}),
+    ScheduledSessionModel.deleteMany({}),
+    SessionPoolModel.deleteMany({}),
+    UserModel.deleteMany({}),
+  ]);
 });
 
 const BASE_ACTIVITY = {
@@ -71,7 +84,7 @@ function postActivity(session: TestSession, body: Record<string, unknown> = {}) 
 
 async function seedActivity(
   tenantId: string,
-  overrides: { name?: string; isActive?: boolean } = {},
+  overrides: { name?: string; isActive?: boolean; defaultCoachId?: string } = {},
 ): Promise<string> {
   const activity = await ActivityModel.create({
     tenantId: new Types.ObjectId(tenantId),
@@ -91,6 +104,47 @@ async function seedCoach(tenantId: string, email: string): Promise<string> {
     status: 'active',
   });
   return String(coach._id);
+}
+
+interface SeedSessionOptions {
+  startAt: Date;
+  status?: 'scheduled' | 'cancelled';
+  capacity?: number;
+  bookedCount?: number;
+}
+
+async function seedSession(
+  tenantId: string,
+  activityId: string,
+  options: SeedSessionOptions,
+): Promise<string> {
+  const session = await ScheduledSessionModel.create({
+    tenantId: new Types.ObjectId(tenantId),
+    activityId: new Types.ObjectId(activityId),
+    coachId: null,
+    startAt: options.startAt,
+    endAt: new Date(options.startAt.getTime() + 60 * 60_000),
+    timezone: 'UTC',
+    capacity: options.capacity ?? 10,
+    bookedCount: options.bookedCount ?? 0,
+    status: options.status ?? 'scheduled',
+    ...(options.status === 'cancelled' ? { cancelledAt: new Date() } : {}),
+    source: 'manual',
+  });
+  return String(session._id);
+}
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+
+function future(offsetMs: number): Date {
+  return new Date(Date.now() + offsetMs);
+}
+
+function getSchedule(session: TestSession, activityId: string, query = '') {
+  return request(app)
+    .get(`/api/activities/${activityId}/schedule${query}`)
+    .set(readHeaders(session));
 }
 
 describe('POST /api/activities', () => {
@@ -268,5 +322,143 @@ describe('PATCH and DELETE /api/activities', () => {
     expect(accepted.body.activity.defaultCoachId).toBe(coachA);
     expect(rejected.status).toBe(404);
     expect(rejected.body.error.code).toBe('COACH_NOT_FOUND');
+  });
+});
+
+describe('GET /api/activities/:id/schedule', () => {
+  interface ScheduleResponse {
+    activity: { id: string; tenantId: string; name: string };
+    coach: { id: string; name: string } | null;
+    sessions: {
+      id: string;
+      activityId: string;
+      startAt: string;
+      status: string;
+      availableSpots: number;
+    }[];
+    nextSessionAt: string | null;
+  }
+
+  it('returns the activity, its coach, and upcoming sessions in start order', async () => {
+    const coachId = await seedCoach(TENANT_A, 'coach-schedule@tenant-a.test');
+    const activityId = await seedActivity(TENANT_A, {
+      name: 'CrossFit AM',
+      defaultCoachId: coachId,
+    });
+    const laterSession = await seedSession(TENANT_A, activityId, {
+      startAt: future(2 * DAY_MS),
+    });
+    const soonSession = await seedSession(TENANT_A, activityId, { startAt: future(HOUR_MS) });
+
+    const response = await getSchedule(memberA, activityId);
+    const body = response.body as ScheduleResponse;
+
+    expect(response.status).toBe(200);
+    expect(body.activity).toMatchObject({
+      id: activityId,
+      tenantId: TENANT_A,
+      name: 'CrossFit AM',
+    });
+    expect(body.coach).toEqual({ id: coachId, name: 'Coach' });
+    expect(body.sessions.map((session) => session.id)).toEqual([soonSession, laterSession]);
+    expect(body.sessions.every((session) => session.activityId === activityId)).toBe(true);
+    expect(body.sessions[0]?.availableSpots).toBe(10);
+    expect(body.nextSessionAt).toBe(body.sessions[0]?.startAt);
+  });
+
+  it('reports a null coach when the activity has no default coach', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const response = await getSchedule(memberA, activityId);
+    const body = response.body as ScheduleResponse;
+
+    expect(response.status).toBe(200);
+    expect(body.coach).toBeNull();
+  });
+
+  it('excludes past, cancelled, and other-activity sessions', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const otherActivityId = await seedActivity(TENANT_A, { name: 'Yoga' });
+    const upcoming = await seedSession(TENANT_A, activityId, { startAt: future(DAY_MS) });
+    await seedSession(TENANT_A, activityId, { startAt: future(-DAY_MS) });
+    await seedSession(TENANT_A, activityId, {
+      startAt: future(HOUR_MS),
+      status: 'cancelled',
+    });
+    await seedSession(TENANT_A, otherActivityId, { startAt: future(HOUR_MS) });
+
+    const response = await getSchedule(memberA, activityId);
+    const body = response.body as ScheduleResponse;
+
+    expect(response.status).toBe(200);
+    expect(body.sessions.map((session) => session.id)).toEqual([upcoming]);
+    expect(body.nextSessionAt).toBe(body.sessions[0]?.startAt);
+  });
+
+  it('returns a null nextSessionAt when nothing is upcoming', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    await seedSession(TENANT_A, activityId, { startAt: future(-HOUR_MS) });
+
+    const response = await getSchedule(memberA, activityId);
+    const body = response.body as ScheduleResponse;
+
+    expect(response.status).toBe(200);
+    expect(body.sessions).toEqual([]);
+    expect(body.nextSessionAt).toBeNull();
+  });
+
+  it('defaults to a 28-day window', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const inWindow = await seedSession(TENANT_A, activityId, { startAt: future(20 * DAY_MS) });
+    await seedSession(TENANT_A, activityId, { startAt: future(30 * DAY_MS) });
+
+    const response = await getSchedule(memberA, activityId);
+    const body = response.body as ScheduleResponse;
+
+    expect(response.status).toBe(200);
+    expect(body.sessions.map((session) => session.id)).toEqual([inWindow]);
+  });
+
+  it('rejects days outside 1..56 and accepts a custom window', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const zero = await getSchedule(memberA, activityId, '?days=0');
+    const tooLong = await getSchedule(memberA, activityId, '?days=57');
+    const fractional = await getSchedule(memberA, activityId, '?days=1.5');
+    const accepted = await getSchedule(memberA, activityId, '?days=42');
+
+    expect(zero.status).toBe(400);
+    expect(zero.body.error.code).toBe('VALIDATION_ERROR');
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.error.code).toBe('VALIDATION_ERROR');
+    expect(fractional.status).toBe(400);
+    expect(fractional.body.error.code).toBe('VALIDATION_ERROR');
+    expect(accepted.status).toBe(200);
+  });
+
+  it('serves every authenticated role in the token tenant', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const asAdmin = await getSchedule(adminA, activityId);
+    const asMember = await getSchedule(memberA, activityId);
+    const asReception = await getSchedule(receptionA, activityId);
+
+    expect(asAdmin.status).toBe(200);
+    expect(asMember.status).toBe(200);
+    expect(asReception.status).toBe(200);
+  });
+
+  it('returns 404 for an unknown or foreign-tenant activity', async () => {
+    const missingId = new Types.ObjectId().toString();
+    const foreignId = await seedActivity(TENANT_B);
+    await seedSession(TENANT_B, foreignId, { startAt: future(HOUR_MS) });
+
+    const missing = await getSchedule(memberA, missingId);
+    const foreign = await getSchedule(memberA, foreignId);
+
+    expect(missing.status).toBe(404);
+    expect(missing.body.error.code).toBe('ACTIVITY_NOT_FOUND');
+    expect(foreign.status).toBe(404);
+    expect(foreign.body.error.code).toBe('ACTIVITY_NOT_FOUND');
   });
 });

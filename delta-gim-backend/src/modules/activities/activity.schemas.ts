@@ -6,6 +6,7 @@ import {
   ACTIVITY_COLOR_PATTERN,
   type ActivityCategory,
 } from '../../models/activity.js';
+import type { SessionView } from '../sessions/sessions.schemas.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 
@@ -61,6 +62,35 @@ export const listActivitiesQuery = z.object({
 });
 
 export type ListActivitiesQuery = z.infer<typeof listActivitiesQuery>;
+
+/**
+ * Upcoming schedule window for one activity. `days` is bounded so a member can
+ * never ask the agenda for an unbounded horizon.
+ */
+export const activityScheduleQuery = z.object({
+  days: z.coerce
+    .number()
+    .int('Los días deben ser un número entero')
+    .min(1, 'La ventana debe ser de al menos 1 día')
+    .max(56, 'La ventana no puede superar los 56 días')
+    .default(28),
+});
+
+export type ActivityScheduleQuery = z.infer<typeof activityScheduleQuery>;
+
+/** Resolved default coach identity; `null` when the activity has no coach. */
+export interface ActivityScheduleCoach {
+  id: string;
+  name: string;
+}
+
+/** Activity detail plus its upcoming, pool-aware sessions. */
+export interface ActivityScheduleView {
+  activity: ActivityView;
+  coach: ActivityScheduleCoach | null;
+  sessions: SessionView[];
+  nextSessionAt: string | null;
+}
 
 /** Public activity shape: ids and timestamps are serialized for the API. */
 export interface ActivityView {

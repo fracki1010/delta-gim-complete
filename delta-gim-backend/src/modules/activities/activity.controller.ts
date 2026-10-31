@@ -2,7 +2,9 @@ import type { RequestHandler } from 'express';
 
 import type { Role } from '../../auth/roles.js';
 import { AppError } from '../../errors/app-error.js';
+import type { ActivityScheduleService } from './activity-schedule.service.js';
 import type {
+  ActivityScheduleQuery,
   CreateActivityBody,
   ListActivitiesQuery,
   UpdateActivityBody,
@@ -15,6 +17,7 @@ const STAFF_ROLES: ReadonlySet<Role> = new Set(['reception', 'coach', 'admin', '
 export interface ActivityController {
   list: RequestHandler;
   get: RequestHandler;
+  schedule: RequestHandler;
   create: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
@@ -33,7 +36,10 @@ function isStaff(req: Parameters<RequestHandler>[0]): boolean {
 }
 
 /** HTTP mapping for the tenant-scoped activity catalog. */
-export function createActivityController(service: ActivityService): ActivityController {
+export function createActivityController(
+  service: ActivityService,
+  scheduleService: ActivityScheduleService,
+): ActivityController {
   return {
     list: async (req, res) => {
       const { includeInactive } = req.validated.query as ListActivitiesQuery;
@@ -48,6 +54,13 @@ export function createActivityController(service: ActivityService): ActivityCont
       const { id } = req.validated.params as { id: string };
       const activity = await service.get(tenantOf(req), id);
       res.status(200).json({ activity });
+    },
+
+    schedule: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const { days } = req.validated.query as ActivityScheduleQuery;
+      const schedule = await scheduleService.get(tenantOf(req), id, days);
+      res.status(200).json(schedule);
     },
 
     create: async (req, res) => {

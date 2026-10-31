@@ -15,6 +15,7 @@ import { requestContext } from './middleware/request-context.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { createActivityController } from './modules/activities/activity.controller.js';
 import { createActivityRouter } from './modules/activities/activity.routes.js';
+import { createActivityScheduleService } from './modules/activities/activity-schedule.service.js';
 import { createActivityService } from './modules/activities/activity.service.js';
 import { createAnalyticsController } from './modules/analytics/analytics.controller.js';
 import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
@@ -106,12 +107,18 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const membershipService = createMembershipService();
 
   const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
-  const activityController = createActivityController(createActivityService());
+
+  // The activity schedule reuses the session agenda so shared-pool availability
+  // stays consistent with `GET /sessions`; both routers share the same instance.
+  const activityService = createActivityService();
+  const sessionService = createSessionService({ passService, notificationService });
+  const activityController = createActivityController(
+    activityService,
+    createActivityScheduleService({ activityService, sessionService }),
+  );
   const analyticsController = createAnalyticsController(createAnalyticsService());
   const passController = createPassController(passService);
-  const sessionController = createSessionController(
-    createSessionService({ passService, notificationService }),
-  );
+  const sessionController = createSessionController(sessionService);
   const bookingController = createBookingController(
     createBookingService({
       passService,

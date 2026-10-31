@@ -129,7 +129,7 @@ const SECTIONS: readonly HelpSection[] = [
       {
         question: '¿Qué necesito para entrenar?',
         answer:
-          'Cuota al día y apto médico vigente. Recepción registra ambos: si falta alguno, te avisan al escanear tu código y podés resolverlo antes de la clase.',
+          'Apto médico vigente y créditos disponibles para reservar. Recepción revisa ambos: si falta alguno, te avisan al escanear tu código y podés resolverlo antes de la clase.',
       },
       {
         question: '¿A quién contacto si tengo un problema?',

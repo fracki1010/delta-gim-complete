@@ -54,11 +54,6 @@ const MEMBER: UserSummary = {
   roles: ['member'],
   status: 'active',
   memberNumber: 42,
-  membership: {
-    status: 'active',
-    dueDate: '2026-11-30T00:00:00.000Z',
-    paidAt: '2026-11-01T10:00:00.000Z',
-  },
   medical: { status: 'valid', expiresAt: '2027-05-01T00:00:00.000Z' },
 };
 

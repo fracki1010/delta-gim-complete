@@ -5,7 +5,6 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../src/app/router';
 import type { AuthUser } from '../src/features/auth/types';
-import type { MembershipView } from '../src/features/memberships/types';
 import type { CreditMovement, Pass, PassSummary } from '../src/features/passes/types';
 import { ProfilePage } from '../src/features/profile/pages/ProfilePage';
 import { renderWithProviders, renderWithRouter } from './utils/renderWithProviders';
@@ -54,21 +53,6 @@ const movements: CreditMovement[] = [
   },
 ];
 
-const membership: MembershipView = {
-  id: 'membership-1',
-  tenantId: 'tenant-1',
-  userId: 'member-1',
-  plan: 'Mensual',
-  status: 'active',
-  startsAt: '2026-11-01T00:00:00.000Z',
-  endsAt: '2026-12-31T23:59:59.000Z',
-  grantedBy: 'user-reception',
-  note: null,
-  active: true,
-  createdAt: '2026-11-01T00:00:00.000Z',
-  updatedAt: '2026-11-01T00:00:00.000Z',
-};
-
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -81,8 +65,6 @@ interface StubOptions {
   readonly summary?: PassSummary;
   readonly history?: readonly CreditMovement[];
   readonly failPasses?: boolean;
-  /** Plan covering right now; `null` renders the "ask reception" hint. */
-  readonly activeMembership?: MembershipView | null;
 }
 
 /** Stub the profile reads; every other member endpoint answers empty. */
@@ -91,20 +73,11 @@ function stubProfile({
   summary: passSummary = summary,
   history = movements,
   failPasses = false,
-  activeMembership = membership,
 }: StubOptions = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
 
-    if (path.endsWith('/memberships/me')) {
-      return Promise.resolve(
-        json({
-          memberships: activeMembership ? [activeMembership] : [],
-          active: activeMembership,
-        }),
-      );
-    }
     if (path.endsWith('/passes/me/history')) return Promise.resolve(json({ movements: history }));
     if (path.endsWith('/passes/me')) {
       return failPasses
@@ -188,29 +161,14 @@ describe('ProfilePage', () => {
     ).toBe(true);
   });
 
-  it('shows the active cuota with unlimited sessions and its expiry', async () => {
+  it('shows credits only, without a cuota or membership card', async () => {
     renderProfile();
 
-    const card = await screen.findByTestId('profile-cuota', {}, WAIT);
-    expect(await within(card).findByText('Al día', {}, WAIT)).toBeInTheDocument();
-    expect(within(card).getByText(/sesiones ilimitadas hasta/i)).toBeInTheDocument();
-  });
-
-  it('invites the member to use credits when there is no active cuota', async () => {
-    renderProfile({ activeMembership: null });
-
-    const card = await screen.findByTestId('profile-cuota', {}, WAIT);
-    expect(await within(card).findByText('Sin cuota', {}, WAIT)).toBeInTheDocument();
-    expect(within(card).getByText('Usá tus créditos.')).toBeInTheDocument();
-  });
-
-  it('never labels the cuota card Membresía', async () => {
-    renderProfile();
-
-    const card = await screen.findByTestId('profile-cuota', {}, WAIT);
-    expect(within(card).getByRole('heading', { name: 'Cuota' })).toBeInTheDocument();
-    expect(within(card).queryByText(/Membresía/)).toBeNull();
+    await screen.findByTestId('profile-credits', {}, WAIT);
+    expect(screen.queryByTestId('profile-cuota')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Cuota' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Membresía' })).toBeNull();
+    expect(screen.queryByText(/sesiones ilimitadas/i)).toBeNull();
   });
 
   it('shows Spanish error states when the balance cannot load', async () => {

@@ -102,8 +102,15 @@ function stubApi({ members = SOCIOS }: StubOptions = {}) {
       return Promise.resolve({ user });
     }
 
-    if (url.pathname.endsWith('/payments')) {
-      return Promise.resolve({ payments: [] });
+    if (url.pathname === '/settings') {
+      return Promise.resolve({
+        settings: {
+          whatsappNumber: null,
+          supportHours: null,
+          creditsPerClass: 1,
+          creditPackages: [],
+        },
+      });
     }
 
     if (url.pathname.startsWith('/passes/user/')) {
@@ -210,7 +217,9 @@ describe('staff passes console', () => {
     await user.click(screen.getByRole('button', { name: 'Abrir ficha de Socio 01' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/staff/passes/member-01'));
-    expect(await screen.findByRole('heading', { name: 'Socio 01' }, WAIT)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Socio 01' }, { timeout: 10_000 }),
+    ).toBeInTheDocument();
   });
 
   it('opens the scanned member detail from the Escanear QR action', async () => {
@@ -226,7 +235,9 @@ describe('staff passes console', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Buscar' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/staff/passes/member-01'));
-    expect(await screen.findByRole('heading', { name: 'Socio 01' }, WAIT)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Socio 01' }, { timeout: 10_000 }),
+    ).toBeInTheDocument();
     expect(apiFetch.mock.calls.some(([path]) => String(path).startsWith('/users/by-qr/'))).toBe(
       true,
     );
@@ -238,7 +249,7 @@ describe('staff passes console', () => {
 
     const avatar = await screen.findByTestId('member-avatar', {}, WAIT);
     expect(avatar).toHaveAttribute('data-avatar-src', 'https://example.com/socio-01.png');
-    expect(screen.getByText('Sin cuota')).toBeInTheDocument();
     expect(screen.getByText('Sin apto')).toBeInTheDocument();
+    expect(screen.queryByText('Sin cuota')).toBeNull();
   });
 });

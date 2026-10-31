@@ -11,7 +11,7 @@ import type { AuthUser } from '../src/features/auth/types';
 import type { CreditMovement, Pass, PassSummary } from '../src/features/passes/types';
 import type { Session } from '../src/features/sessions/types';
 import type { TenantSettings } from '../src/features/settings/types';
-import type { FeePayment, UserDetail } from '../src/features/users/types';
+import type { UserDetail } from '../src/features/users/types';
 import { ApiError } from '../src/lib/api-client';
 import { theme } from '../src/theme/theme';
 
@@ -50,23 +50,12 @@ const ada: UserDetail = {
   roles: ['member'],
   status: 'active',
   memberNumber: 7,
-  membership: {
-    status: 'active',
-    dueDate: '2026-11-30T00:00:00.000Z',
-    paidAt: '2026-11-01T10:00:00.000Z',
-  },
   medical: { status: 'expired', expiresAt: '2026-01-15T00:00:00.000Z' },
-  accessPlan: {
-    status: 'active',
-    plan: 'Mensual',
-    endsAt: '2026-12-31T23:59:59.000Z',
-  },
 };
 
 const settings: TenantSettings = {
   whatsappNumber: null,
   supportHours: null,
-  cuotaPrice: 8000,
   creditsPerClass: 1,
   creditPackages: [{ name: 'Pack 8', credits: 8, price: 32000, validityDays: 30 }],
 };
@@ -91,15 +80,6 @@ const summary: PassSummary = {
   nextExpiresAt: '2030-01-01T00:00:00.000Z',
 };
 
-const payment: FeePayment = {
-  id: 'pay-1',
-  userId: 'member-1',
-  amount: 5000,
-  period: '2026-10',
-  paidAt: '2026-10-05T12:00:00.000Z',
-  note: 'Efectivo',
-};
-
 const movements: CreditMovement[] = [
   {
     id: 'pass:pass-1',
@@ -113,7 +93,6 @@ const movements: CreditMovement[] = [
 
 interface CapturedCalls {
   readonly grants: unknown[];
-  readonly payments: unknown[];
   readonly medical: unknown[];
   readonly onBehalf: unknown[];
 }
@@ -174,7 +153,7 @@ function stubDetail({
   sessions = [],
   activities = [ACTIVITY],
 }: StubOptions = {}): CapturedCalls {
-  const calls: CapturedCalls = { grants: [], payments: [], medical: [], onBehalf: [] };
+  const calls: CapturedCalls = { grants: [], medical: [], onBehalf: [] };
 
   apiFetch.mockImplementation((path: string, init?: RequestInit) => {
     const url = new URL(path, 'http://localhost');
@@ -189,10 +168,6 @@ function stubDetail({
 
     if (url.pathname === '/settings' && method === 'GET') {
       return Promise.resolve({ settings: tenantSettings });
-    }
-
-    if (url.pathname === '/users/member-1/payments') {
-      return Promise.resolve({ payments: [payment] });
     }
 
     if (url.pathname === '/passes/user/member-1/history') {
@@ -216,11 +191,6 @@ function stubDetail({
       return Promise.resolve({
         pass: { ...pass, id: 'pass-new', remaining: body.credits, granted: body.credits },
       });
-    }
-
-    if (url.pathname === '/users/member-1/membership/pay' && method === 'POST') {
-      calls.payments.push(JSON.parse(String(init?.body)));
-      return Promise.resolve({ user });
     }
 
     if (url.pathname === '/users/member-1/medical' && method === 'PATCH') {
@@ -289,71 +259,34 @@ afterEach(() => {
 });
 
 describe('member detail screen', () => {
-  it('renders identity, avatar, fee history and credit movements', async () => {
+  it('renders identity, avatar, passes and credit movements', async () => {
     stubDetail();
     renderDetail();
 
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT)).toBeInTheDocument();
     expect(screen.getByText('#7')).toBeInTheDocument();
-    expect(screen.getAllByText('Al día').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Vencido').length).toBeGreaterThan(0);
 
     const avatar = screen.getByTestId('member-avatar');
     expect(avatar).toHaveAttribute('data-avatar-src', 'https://example.com/ada.png');
 
-    expect(await screen.findByText('Efectivo', {}, WAIT)).toBeInTheDocument();
-    expect(screen.getByText(/Periodo oct/)).toBeInTheDocument();
-    expect(screen.getByText(/5\.000/)).toBeInTheDocument();
     expect(screen.getByText('Paquete')).toBeInTheDocument();
     expect(screen.getByText('Créditos otorgados')).toBeInTheDocument();
   });
 
-  it('shows the cuota card with the configured price and unlimited sessions hint', async () => {
+  it('shows credits and passes with no cuota section', async () => {
     stubDetail();
-    renderDetail();
-
-    const card = await screen.findByRole('region', { name: 'Cuota' }, WAIT);
-    expect(within(card).getByText('Al día')).toBeInTheDocument();
-    expect(within(card).getByText(/8\.000/)).toBeInTheDocument();
-    expect(within(card).getByText(/sesiones ilimitadas/i)).toBeInTheDocument();
-  });
-
-  it('never labels the section Membresía', async () => {
-    stubDetail();
-    renderDetail();
-
-    await screen.findByRole('heading', { name: 'Cuota' }, WAIT);
-    expect(screen.queryByRole('heading', { name: 'Membresía' })).toBeNull();
-    expect(screen.queryByText(/Membresía/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /membresía/i })).toBeNull();
-  });
-
-  it('pre-fills the fee payment with the configured cuota price', async () => {
-    const calls = stubDetail();
-    const user = userEvent.setup();
     renderDetail();
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
 
-    await user.click(screen.getByRole('button', { name: 'Registrar pago' }));
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Registrar pago de Ada Lovelace',
-    });
+    const credits = await screen.findByRole('region', { name: 'Créditos' }, WAIT);
+    expect(within(credits).getByText(/3 créditos disponibles/)).toBeInTheDocument();
 
-    const amount = within(dialog).getByLabelText(/^Monto/);
-    expect(amount).toHaveValue(8000);
-
-    await user.clear(amount);
-    await user.type(amount, '5000');
-    await user.type(within(dialog).getByLabelText(/^Nota/), 'Efectivo');
-    await user.click(within(dialog).getByRole('button', { name: 'Registrar pago' }));
-
-    expect(await screen.findByText('Pago de cuota registrado.', {}, WAIT)).toBeInTheDocument();
-    expect(calls.payments).toEqual([{ amount: 5000, note: 'Efectivo' }]);
-
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Registrar pago de Ada Lovelace' })).toBeNull(),
-    );
+    expect(screen.queryByRole('region', { name: 'Cuota' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Pagos de cuota' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registrar pago' })).toBeNull();
+    expect(screen.queryByText(/Membresía/)).toBeNull();
   });
 
   it('grants custom credits with the chosen days and no sale', async () => {

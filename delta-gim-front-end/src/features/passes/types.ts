@@ -1,7 +1,7 @@
 import type { BookingStatus } from '../bookings/types';
 
 /** Bundle families an operator can grant, mirroring the backend vocabulary. */
-export type PassType = 'single' | 'pack' | 'membership';
+export type PassType = 'single' | 'pack';
 
 /** One credit bundle owned by a member. Instants are ISO-8601 strings. */
 export interface Pass {

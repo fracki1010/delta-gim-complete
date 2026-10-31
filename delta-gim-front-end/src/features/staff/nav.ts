@@ -15,7 +15,7 @@ export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
   {
     path: '/staff/passes',
     label: 'Pases',
-    subtitle: 'Socios, ingresos y pases',
+    subtitle: 'Créditos y paquetes de los socios',
     icon: 'confirmation_number',
     allow: ['reception', 'admin'],
   },
@@ -50,7 +50,7 @@ export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
   {
     path: '/staff/cash',
     label: 'Caja',
-    subtitle: 'Pagos de cuota del período',
+    subtitle: 'Ventas de paquetes del período',
     icon: 'payments',
     allow: ['admin'],
   },

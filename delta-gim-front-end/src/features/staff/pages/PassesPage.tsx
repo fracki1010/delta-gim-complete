@@ -17,7 +17,7 @@ import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
 import { useUsersPage } from '../../users/hooks';
 import type { UserSummary } from '../../users/types';
-import { MEDICAL_STATUS_META, MEMBERSHIP_STATUS_META } from '../components/memberStatus';
+import { MEDICAL_STATUS_META } from '../components/memberStatus';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip } from '../components/StatusChip';
 
@@ -43,7 +43,6 @@ function useDebouncedValue<T>(value: T, delay: number): T {
 function MemberRow({ member, onOpen }: { member: UserSummary; onOpen: () => void }) {
   const theme = useTheme();
   const { color } = theme.tokens;
-  const membershipMeta = MEMBERSHIP_STATUS_META[member.membership.status];
   const medicalMeta = MEDICAL_STATUS_META[member.medical.status];
 
   return (
@@ -92,7 +91,6 @@ function MemberRow({ member, onOpen }: { member: UserSummary; onOpen: () => void
           </Typography>
 
           <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5, mt: 0.75 }}>
-            <StatusChip label={membershipMeta.label} tone={membershipMeta.tone} />
             <StatusChip label={medicalMeta.label} tone={medicalMeta.tone} />
           </Stack>
         </Box>
@@ -145,7 +143,7 @@ export function PassesPage() {
           Pases
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Busca o escanea un socio para registrar su cuota y otorgar créditos.
+          Busca o escanea un socio para venderle créditos y gestionar sus pases.
         </Typography>
       </Box>
 

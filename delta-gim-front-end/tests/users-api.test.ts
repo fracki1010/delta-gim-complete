@@ -9,7 +9,6 @@ vi.mock('../src/lib/api-client', () => ({ apiFetch }));
 import {
   getMyQr,
   listUsersPage,
-  payMembership,
   resolveUserByQr,
   rotateMyQr,
   updateMedical,
@@ -50,18 +49,9 @@ describe('users directory api', () => {
   });
 });
 
-describe('users membership api', () => {
+describe('users medical api', () => {
   beforeEach(() => {
     apiFetch.mockReset();
-  });
-
-  it('posts a payment and unwraps the refreshed user', async () => {
-    apiFetch.mockResolvedValueOnce({ user });
-
-    await expect(payMembership('member-1')).resolves.toEqual(user);
-    expect(apiFetch).toHaveBeenCalledWith('/users/member-1/membership/pay', {
-      method: 'POST',
-    });
   });
 
   it('patches a certificate expiry and can clear it', async () => {

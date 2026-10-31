@@ -8,7 +8,6 @@ import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import MenuItem from '@mui/material/MenuItem';
-import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -16,7 +15,7 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { useNavigate, useParams } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
-import { formatCalendarDate, formatCurrency, formatMonthPeriod } from '../../../lib/format';
+import { formatCalendarDate, formatCurrency } from '../../../lib/format';
 import { useAuth } from '../../auth/hooks';
 import { hasAnyRole, roleLabel } from '../../auth/roles';
 import { CreditHistory } from '../../passes/components/CreditHistory';
@@ -26,18 +25,18 @@ import { PASS_TYPE_LABELS } from '../../passes/lib/format';
 import type { PassType } from '../../passes/types';
 import { useSettings } from '../../settings/hooks';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
-import { usePayMembership, useUpdateMedical, useUser, useUserPayments } from '../../users/hooks';
-import type { FeePayment, UserSummary } from '../../users/types';
+import { useUpdateMedical, useUser } from '../../users/hooks';
+import type { UserSummary } from '../../users/types';
 import { BookMemberSessionDialog } from '../components/BookMemberSessionDialog';
 import { FormDialog } from '../components/FormDialog';
-import { MEDICAL_STATUS_META, MEMBERSHIP_STATUS_META } from '../components/memberStatus';
+import { MEDICAL_STATUS_META } from '../components/memberStatus';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip, type StatusTone } from '../components/StatusChip';
 
 const MAX_CREDITS = 1000;
 const DEFAULT_GRANT_DAYS = 30;
 
-/** Memberships are real now, so credits never grant the old `membership` type. */
+/** Every booking consumes credits, so bundles are only single passes or packs. */
 const GRANTABLE_PASS_TYPES: readonly PassType[] = ['single', 'pack'];
 
 const STATUS_LABELS: Record<UserSummary['status'], string> = {
@@ -100,54 +99,10 @@ function SectionCard({ title, icon, action, children }: SectionCardProps) {
   );
 }
 
-interface PaymentRowProps {
-  readonly payment: FeePayment;
-}
-
-/** One fee payment: amount leads, the covered period and note follow. */
-function PaymentRow({ payment }: PaymentRowProps) {
-  const theme = useTheme();
-
-  return (
-    <Paper
-      component="li"
-      elevation={0}
-      sx={{
-        p: 1.5,
-        borderRadius: 2,
-        border: 1,
-        borderColor: 'divider',
-        bgcolor: theme.tokens.color.surfaceContainerLow,
-      }}
-    >
-      <Stack
-        direction="row"
-        spacing={1}
-        sx={{ alignItems: 'baseline', justifyContent: 'space-between' }}
-      >
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          {formatCurrency(payment.amount)}
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          {formatCalendarDate(payment.paidAt)}
-        </Typography>
-      </Stack>
-      <Typography variant="caption" color="text.secondary" component="p">
-        Periodo {formatMonthPeriod(payment.period)}
-      </Typography>
-      {payment.note ? (
-        <Typography variant="caption" color="text.secondary" component="p">
-          {payment.note}
-        </Typography>
-      ) : null}
-    </Paper>
-  );
-}
-
 /**
- * Staff member profile. It is the single place where the desk records a fee,
- * updates the medical certificate and sells credits; it then shows the pass
- * ledger, the credit timeline and the fee history for the same member.
+ * Staff member profile. It is the single place where the desk updates the
+ * medical certificate and sells credits; it then shows the pass ledger and the
+ * credit timeline for the same member.
  */
 export function MemberDetailPage() {
   const theme = useTheme();
@@ -163,16 +118,9 @@ export function MemberDetailPage() {
   const userQuery = useUser(memberId);
   const passesQuery = useUserPasses(memberId);
   const historyQuery = useUserPassHistory(memberId);
-  const paymentsQuery = useUserPayments(memberId);
   const settingsQuery = useSettings();
-  const payMutation = usePayMembership();
   const medicalMutation = useUpdateMedical();
   const grantMutation = useGrantPass();
-
-  const [payOpen, setPayOpen] = useState(false);
-  const [payAmount, setPayAmount] = useState('');
-  const [payNote, setPayNote] = useState('');
-  const [payError, setPayError] = useState<string | null>(null);
 
   const [medicalOpen, setMedicalOpen] = useState(false);
   const [medicalDate, setMedicalDate] = useState('');
@@ -194,16 +142,10 @@ export function MemberDetailPage() {
   const passes = passesQuery.data?.passes ?? [];
   const passesSummary = passesQuery.data?.summary;
   const history = historyQuery.data ?? [];
-  const payments = paymentsQuery.data ?? [];
-  const cuotaPrice = settingsQuery.data?.cuotaPrice ?? null;
   const creditPackages = settingsQuery.data?.creditPackages ?? [];
 
   const selectedPackage =
     grantPackage === 'custom' ? null : (creditPackages[Number(grantPackage)] ?? null);
-
-  const payAmountValue = Number(payAmount);
-  const payAmountValid =
-    payAmount.trim().length > 0 && Number.isFinite(payAmountValue) && payAmountValue >= 0;
 
   const grantCreditsValue = Number(grantCredits);
   const grantCreditsValid =
@@ -213,35 +155,6 @@ export function MemberDetailPage() {
 
   const grantDaysValue = Number(grantDays);
   const grantDaysValid = Number.isInteger(grantDaysValue) && grantDaysValue >= 1;
-
-  const openPay = () => {
-    // Pre-fill the configured cuota price; the operator may still override it.
-    setPayAmount(cuotaPrice === null ? '' : String(cuotaPrice));
-    setPayNote('');
-    setPayError(null);
-    setPayOpen(true);
-  };
-
-  const submitPay = () => {
-    if (!memberId || !payAmountValid) {
-      return;
-    }
-
-    const note = payNote.trim();
-    payMutation.mutate(
-      {
-        id: memberId,
-        input: { amount: payAmountValue, ...(note ? { note } : {}) },
-      },
-      {
-        onSuccess: () => {
-          setPayOpen(false);
-          setToast({ severity: 'success', message: 'Pago de cuota registrado.' });
-        },
-        onError: (error) => setPayError(describeMutationError(error)),
-      },
-    );
-  };
 
   const openMedical = () => {
     setMedicalDate(toDateInputValue(user?.medical.expiresAt ?? null));
@@ -315,7 +228,6 @@ export function MemberDetailPage() {
     );
   };
 
-  const membershipMeta = user ? MEMBERSHIP_STATUS_META[user.membership.status] : null;
   const medicalMeta = user ? MEDICAL_STATUS_META[user.medical.status] : null;
 
   return (
@@ -337,7 +249,7 @@ export function MemberDetailPage() {
         emptyMessage="No encontramos a este socio."
         onRetry={() => void userQuery.refetch()}
       >
-        {user && membershipMeta && medicalMeta ? (
+        {user && medicalMeta ? (
           <Stack spacing={2}>
             <Card
               component="header"
@@ -394,17 +306,6 @@ export function MemberDetailPage() {
               <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
                 <Chip
                   size="small"
-                  color={membershipMeta.tone === 'default' ? 'default' : membershipMeta.tone}
-                  label={
-                    user.membership.dueDate
-                      ? `${membershipMeta.label} · vence ${formatCalendarDate(
-                          user.membership.dueDate,
-                        )}`
-                      : membershipMeta.label
-                  }
-                />
-                <Chip
-                  size="small"
                   color={medicalMeta.tone === 'default' ? 'default' : medicalMeta.tone}
                   label={
                     user.medical.expiresAt
@@ -437,42 +338,6 @@ export function MemberDetailPage() {
               }}
             >
               <Stack spacing={2}>
-                <SectionCard
-                  title="Cuota"
-                  icon="payments"
-                  action={
-                    <Button
-                      variant="contained"
-                      size="small"
-                      onClick={openPay}
-                      sx={{ minHeight: 44 }}
-                    >
-                      Registrar pago
-                    </Button>
-                  }
-                >
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-                  >
-                    <StatusChip label={membershipMeta.label} tone={membershipMeta.tone} />
-                    <Typography variant="body2" color="text.secondary">
-                      {user.membership.dueDate
-                        ? `Vence ${formatCalendarDate(user.membership.dueDate)}`
-                        : 'Sin período de cuota activo.'}
-                    </Typography>
-                  </Stack>
-                  <Typography variant="body2">
-                    {cuotaPrice === null
-                      ? 'La cuota todavía no tiene un precio configurado.'
-                      : `Precio de la cuota: ${formatCurrency(cuotaPrice)}`}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Con la cuota al día el socio tiene sesiones ilimitadas.
-                  </Typography>
-                </SectionCard>
-
                 {canBookMember ? (
                   <SectionCard
                     title="Clases"
@@ -562,22 +427,6 @@ export function MemberDetailPage() {
                   </QueryStateBoundary>
                 </SectionCard>
 
-                <SectionCard title="Pagos de cuota" icon="receipt_long">
-                  <QueryStateBoundary
-                    isLoading={paymentsQuery.isLoading}
-                    error={paymentsQuery.error}
-                    isEmpty={payments.length === 0}
-                    emptyMessage="Este socio todavía no tiene pagos registrados."
-                    onRetry={() => void paymentsQuery.refetch()}
-                  >
-                    <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                      {payments.map((payment) => (
-                        <PaymentRow key={payment.id} payment={payment} />
-                      ))}
-                    </Stack>
-                  </QueryStateBoundary>
-                </SectionCard>
-
                 <SectionCard title="Movimientos" icon="history">
                   <QueryStateBoundary
                     isLoading={historyQuery.isLoading}
@@ -606,40 +455,6 @@ export function MemberDetailPage() {
               onFeedback={setToast}
             />
           ) : null}
-
-          <FormDialog
-            open={payOpen}
-            title={`Registrar pago de ${user.name}`}
-            submitLabel="Registrar pago"
-            isSubmitting={payMutation.isPending}
-            submitDisabled={!payAmountValid}
-            error={payError}
-            onClose={() => setPayOpen(false)}
-            onSubmit={submitPay}
-          >
-            <Stack spacing={2} sx={{ pt: 1 }}>
-              <TextField
-                label="Monto"
-                type="number"
-                value={payAmount}
-                onChange={(event) => setPayAmount(event.target.value)}
-                error={payAmount.length > 0 && !payAmountValid}
-                helperText="Importe cobrado por la cuota."
-                slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
-                fullWidth
-                required
-              />
-              <TextField
-                label="Nota"
-                value={payNote}
-                onChange={(event) => setPayNote(event.target.value)}
-                helperText="Opcional. Se guarda junto al pago."
-                multiline
-                minRows={2}
-                fullWidth
-              />
-            </Stack>
-          </FormDialog>
 
           <FormDialog
             open={medicalOpen}

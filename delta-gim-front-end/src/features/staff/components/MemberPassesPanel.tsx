@@ -12,7 +12,7 @@ import { PassList } from '../../passes/components/PassList';
 import { useUserPassHistory, useUserPasses } from '../../passes/hooks';
 import { formatPassInstant } from '../../passes/lib/format';
 import type { UserSummary } from '../../users/types';
-import { MEDICAL_STATUS_META, MEMBERSHIP_STATUS_META } from './memberStatus';
+import { MEDICAL_STATUS_META } from './memberStatus';
 import { QueryStateBoundary } from './QueryStateBoundary';
 import { StatusChip } from './StatusChip';
 
@@ -26,8 +26,8 @@ export interface MemberPassesPanelProps {
 }
 
 /**
- * Credit ledger for one member: identity, derived membership/medical status,
- * the usable balance, the pass list and the movement timeline. Reused by the
+ * Credit ledger for one member: identity, derived medical status, the usable
+ * balance, the pass list and the movement timeline. Reused by the
  * desktop column and the mobile bottom sheet so both keep identical behavior.
  */
 export function MemberPassesPanel({ member, onGrant }: MemberPassesPanelProps) {
@@ -38,7 +38,6 @@ export function MemberPassesPanel({ member, onGrant }: MemberPassesPanelProps) {
 
   const passes = passesQuery.data?.passes ?? [];
   const summary = passesQuery.data?.summary;
-  const membershipMeta = MEMBERSHIP_STATUS_META[member.membership.status];
   const medicalMeta = MEDICAL_STATUS_META[member.medical.status];
 
   return (
@@ -87,7 +86,6 @@ export function MemberPassesPanel({ member, onGrant }: MemberPassesPanelProps) {
                   sx={{ fontWeight: 700 }}
                 />
               ) : null}
-              <StatusChip label={membershipMeta.label} tone={membershipMeta.tone} />
               {member.medical.status !== 'none' ? (
                 <StatusChip label={medicalMeta.label} tone={medicalMeta.tone} />
               ) : null}

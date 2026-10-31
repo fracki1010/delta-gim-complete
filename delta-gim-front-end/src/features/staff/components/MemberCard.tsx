@@ -16,10 +16,10 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
 import { roleLabel } from '../../auth/roles';
-import { usePayMembership, useUpdateMedical } from '../../users/hooks';
+import { useUpdateMedical } from '../../users/hooks';
 import type { UserSummary } from '../../users/types';
 import { FormDialog } from './FormDialog';
-import { MEDICAL_STATUS_META, MEMBERSHIP_STATUS_META } from './memberStatus';
+import { MEDICAL_STATUS_META } from './memberStatus';
 import { StatusChip, type StatusTone } from './StatusChip';
 
 const EXPIRY_FORMAT = new Intl.DateTimeFormat('es-AR', {
@@ -132,34 +132,18 @@ export interface MemberCardProps {
   readonly onFeedback: (toast: ToastMessage) => void;
 }
 
-/** Directory result: identity, fee and certificate state plus desk actions. */
+/** Directory result: identity and certificate state plus desk actions. */
 export function MemberCard({ user, featured = false, onFeedback }: MemberCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
   const active = user.status === 'active';
-  const pay = usePayMembership();
   const medical = useUpdateMedical();
   const [medicalOpen, setMedicalOpen] = useState(false);
 
-  const membershipMeta = MEMBERSHIP_STATUS_META[user.membership.status];
   const medicalMeta = MEDICAL_STATUS_META[user.medical.status];
-  const membershipDetail = user.membership.dueDate
-    ? `vence ${EXPIRY_FORMAT.format(new Date(user.membership.dueDate))}`
-    : null;
   const medicalDetail = user.medical.expiresAt
     ? `vence ${EXPIRY_FORMAT.format(new Date(user.medical.expiresAt))}`
     : null;
-
-  const handlePay = () => {
-    pay.mutate(
-      { id: user.id },
-      {
-        onSuccess: () => onFeedback({ message: 'Cuota registrada.', severity: 'success' }),
-        onError: (error) =>
-          onFeedback({ message: describeMutationError(error), severity: 'error' }),
-      },
-    );
-  };
 
   const openMedical = () => {
     medical.reset();
@@ -237,23 +221,6 @@ export function MemberCard({ user, featured = false, onFeedback }: MemberCardPro
           <Divider sx={{ my: 1.25 }} />
 
           <Stack spacing={0.75}>
-            <MemberStatusRow
-              label="Cuota"
-              chipLabel={membershipMeta.label}
-              tone={membershipMeta.tone}
-              detail={membershipDetail}
-              action={
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={pay.isPending}
-                  onClick={handlePay}
-                  startIcon={<MaterialSymbol name="payments" size={16} />}
-                >
-                  {pay.isPending ? 'Registrando…' : 'Marcar cuota pagada'}
-                </Button>
-              }
-            />
             <MemberStatusRow
               label="Apto médico"
               chipLabel={medicalMeta.label}

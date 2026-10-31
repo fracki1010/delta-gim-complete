@@ -4,10 +4,9 @@ import type { Pass, PassType } from '../types';
 export const PASS_TYPE_LABELS: Record<PassType, string> = {
   single: 'Pase individual',
   pack: 'Paquete',
-  membership: 'Cuota',
 };
 
-export const PASS_TYPES: readonly PassType[] = ['single', 'pack', 'membership'];
+export const PASS_TYPES: readonly PassType[] = ['single', 'pack'];
 
 export type PassStatus = 'active' | 'expired' | 'exhausted';
 

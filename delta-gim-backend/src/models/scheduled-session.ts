@@ -34,6 +34,8 @@ export interface ScheduledSession {
   cancellationReason?: string;
   source: SessionSource;
   generationKey?: string;
+  /** Rule that produced this occurrence, when it was generated. */
+  ruleId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,6 +61,7 @@ const scheduledSessionSchema = new Schema<ScheduledSession>(
     cancellationReason: { type: String, trim: true },
     source: { type: String, enum: [...SESSION_SOURCES], required: true, default: 'manual' },
     generationKey: { type: String, trim: true },
+    ruleId: { type: Schema.Types.ObjectId, ref: 'SessionRule', default: null },
   },
   { timestamps: true, collection: 'sessions' },
 );
@@ -68,6 +71,7 @@ scheduledSessionSchema.index({ tenantId: 1, startAt: 1 });
 scheduledSessionSchema.index({ tenantId: 1, status: 1, startAt: 1 });
 scheduledSessionSchema.index({ tenantId: 1, activityId: 1, startAt: 1 });
 scheduledSessionSchema.index({ tenantId: 1, coachId: 1, startAt: 1 });
+scheduledSessionSchema.index({ tenantId: 1, ruleId: 1 });
 
 // Authoritative dedupe key for materialized occurrences. Cancelled rows keep
 // occupying the slot, so regeneration can never revive them.

@@ -1,25 +1,18 @@
 import { Types } from 'mongoose';
 
-import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import { activateBooking } from '../bookings/booking-core.js';
 import { releaseSeat, reserveSeat } from '../bookings/capacity.js';
-import { resolveCreditCost } from '../bookings/credit-cost.js';
+import { chargeActivity, isNoCreditError } from '../bookings/credit-charge.js';
+import { resolveActivityPricing } from '../bookings/credit-cost.js';
 import type { NotificationPort } from '../bookings/ports.js';
-import type { ConsumedCredit, PassService } from '../passes/passes.service.js';
+import type { PassService } from '../passes/passes.service.js';
 
 /** A single freed seat should promote one waiter; the cap bounds poisoned queues. */
 export const MAX_PROMOTION_ATTEMPTS = 10;
-
-/** Domain codes that mean the candidate simply has no credit to spend. */
-const NO_CREDIT_CODES: ReadonlySet<string> = new Set([
-  'NO_ACTIVE_PASS',
-  'PASS_EXPIRED',
-  'PASS_EXHAUSTED',
-]);
 
 export interface PromoteNextWaiterInput {
   tenantId: Types.ObjectId;
@@ -37,10 +30,6 @@ function isDuplicateKeyError(error: unknown): boolean {
     'code' in error &&
     (error as { code?: number }).code === 11000
   );
-}
-
-function isNoCreditError(error: unknown): boolean {
-  return error instanceof AppError && NO_CREDIT_CODES.has(error.code);
 }
 
 async function expireEntry(
@@ -134,7 +123,7 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
   }
 
   // Promotion charges exactly what a direct booking of this activity would.
-  const cost = await resolveCreditCost(input.tenantId, session.activityId);
+  const pricing = await resolveActivityPricing(input.tenantId, session.activityId);
 
   // Entries already skipped for missing credit stay `waiting`, so exclude them
   // from later attempts to avoid cycling on the same candidate.
@@ -175,14 +164,15 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
     // before claiming the seat. A candidate without a usable pass is requeued
     // and skipped so they are never promoted for free and the next waiter can
     // take the seat.
-    let credit: ConsumedCredit;
+    let charge;
     try {
-      credit = await input.passService.consumeCredit(
-        String(input.tenantId),
-        String(entry.userId),
+      charge = await chargeActivity({
+        passService: input.passService,
+        tenantId: input.tenantId,
+        userId: entry.userId,
+        pricing,
         now,
-        cost,
-      );
+      });
     } catch (error) {
       if (isNoCreditError(error)) {
         await requeueEntrySafely(input.tenantId, entry._id);
@@ -203,9 +193,9 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
       await refundPromotedCredit(
         input.passService,
         input.tenantId,
-        credit.passId,
+        charge.credit.passId,
         entry.userId,
-        cost,
+        charge.cost,
       );
       await expireEntry(input.tenantId, entry._id, now);
       continue;
@@ -217,8 +207,8 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
         tenantId: input.tenantId,
         sessionId: input.sessionId,
         userId: entry.userId,
-        passId: credit.passId,
-        creditsUsed: cost,
+        passId: charge.credit.passId,
+        creditsUsed: charge.cost,
         bookedAt: now,
       });
     } catch (error) {
@@ -226,9 +216,9 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
       await refundPromotedCredit(
         input.passService,
         input.tenantId,
-        credit.passId,
+        charge.credit.passId,
         entry.userId,
-        cost,
+        charge.cost,
       );
       if (isDuplicateKeyError(error)) {
         await expireEntry(input.tenantId, entry._id, now);

@@ -10,7 +10,8 @@ import { UserModel } from '../../models/user.js';
 import { attendanceOpensAt } from './attendance-window.js';
 import { releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
-import { resolveCreditCost } from './credit-cost.js';
+import { chargeActivity } from './credit-charge.js';
+import { resolveActivityPricing } from './credit-cost.js';
 import { refundBookingCredit } from './credit.js';
 import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
 import { noopNotificationPort, type NotificationPort } from './ports.js';
@@ -155,9 +156,8 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
     }
 
-    // The activity override wins over the tenant default, so a 2-credit class
-    // costs 2 on every booking path.
-    const cost = await resolveCreditCost(tenant, session.activityId);
+    // The activity decides the credit family; the tenant supplies fallbacks.
+    const pricing = await resolveActivityPricing(tenant, session.activityId);
 
     const existing = await BookingModel.findOne({
       tenantId: tenant,
@@ -172,11 +172,17 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
     // A seat always costs credits. Take them before claiming a seat; if the
     // seat or the booking row cannot be secured, the orphan credits are
     // released below. The reverse order could seat a member without charging.
-    const credit = await passService.consumeCredit(tenantId, userId, now, cost);
+    const charge = await chargeActivity({
+      passService,
+      tenantId: tenant,
+      userId: user,
+      pricing,
+      now,
+    });
 
     const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
     if (!reserved) {
-      await refundOrphanCredit(credit.passId, user, tenant, cost);
+      await refundOrphanCredit(charge.credit.passId, user, tenant, charge.cost);
       const latest = await ScheduledSessionModel.findOne({
         _id: sessionObjectId,
         tenantId: tenant,
@@ -190,15 +196,15 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         tenantId: tenant,
         sessionId: sessionObjectId,
         userId: user,
-        passId: credit.passId,
+        passId: charge.credit.passId,
         // Persisting the amount here is what lets a later refund return exactly
         // what this booking took, even if pricing changes in between.
-        creditsUsed: cost,
+        creditsUsed: charge.cost,
         bookedAt: now,
       });
     } catch (error) {
       await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-      await refundOrphanCredit(credit.passId, user, tenant, cost);
+      await refundOrphanCredit(charge.credit.passId, user, tenant, charge.cost);
       if (isDuplicateKeyError(error)) {
         throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
       }

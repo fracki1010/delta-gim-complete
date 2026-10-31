@@ -1,22 +1,15 @@
 import { Schema, model, type Types } from 'mongoose';
 
-/** What the money was collected for: the membership fee or a credit bundle. */
-export const FEE_PAYMENT_CONCEPTS = ['cuota', 'credits'] as const;
-
-export type FeePaymentConcept = (typeof FEE_PAYMENT_CONCEPTS)[number];
-
 /**
- * A tenant-scoped payment collected at the desk.
+ * A tenant-scoped credit-package sale collected at the desk.
  *
- * `period` is the billing month the payment covers (`YYYY-MM`), while `paidAt`
- * is the instant the money was received. `concept` tells a membership fee from
- * a credit-package sale so one append-only ledger feeds the cash register.
- * Rows are append-only: a correction is a new payment, never an edit.
+ * Created when reception grants a priced pass bundle. `period` is the sale
+ * month (`YYYY-MM`), while `paidAt` is the instant the money was received.
+ * Rows are append-only: a correction is a new sale, never an edit.
  */
 export interface FeePayment {
   tenantId: Types.ObjectId;
   userId: Types.ObjectId;
-  concept: FeePaymentConcept;
   amount: number;
   period: string;
   paidAt: Date;
@@ -30,12 +23,6 @@ const feePaymentSchema = new Schema<FeePayment>(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    concept: {
-      type: String,
-      enum: [...FEE_PAYMENT_CONCEPTS],
-      required: true,
-      default: 'cuota',
-    },
     amount: { type: Number, required: true, min: 0 },
     period: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
     paidAt: { type: Date, required: true, default: Date.now },
@@ -45,9 +32,9 @@ const feePaymentSchema = new Schema<FeePayment>(
   { timestamps: true },
 );
 
-// Cash register: every payment of a tenant in a date window, newest first.
+// Cash register: every sale of a tenant in a date window, newest first.
 feePaymentSchema.index({ tenantId: 1, paidAt: -1 });
-// Member history: one member's payments, newest first.
+// Member history: one member's sales, newest first.
 feePaymentSchema.index({ tenantId: 1, userId: 1, paidAt: -1 });
 
 export const FeePaymentModel = model<FeePayment>('FeePayment', feePaymentSchema);

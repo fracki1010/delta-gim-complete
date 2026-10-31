@@ -6,7 +6,6 @@ import { validate } from '../../middleware/validate.js';
 import type { UserController } from './users.controller.js';
 import {
   listUsersQuery,
-  payMembershipBody,
   qrTokenParams,
   updateMedicalBody,
   updateUserBody,
@@ -59,20 +58,7 @@ export function createUserRouter(controller: UserController, authenticate: Reque
     validate({ params: userIdParams, body: updateUserBody }),
     controller.update,
   );
-  // Reception collects fees and certificates at the desk.
-  router.post(
-    '/:id/membership/pay',
-    requireRole('reception', 'admin'),
-    validate({ params: userIdParams, body: payMembershipBody }),
-    controller.payMembership,
-  );
-  // Fee history is a desk/admin concern, never member self-service.
-  router.get(
-    '/:id/payments',
-    requireRole('reception', 'admin'),
-    validate({ params: userIdParams }),
-    controller.listPayments,
-  );
+  // Reception records the medical certificate at the desk.
   router.patch(
     '/:id/medical',
     requireRole('reception', 'admin'),

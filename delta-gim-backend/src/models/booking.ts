@@ -29,8 +29,6 @@ export interface Booking {
   attendedAt?: Date;
   /** Pass the booking consumed; `null` for capacity-only rows. */
   passId?: Types.ObjectId | null;
-  /** Period plan that covered the seat instead of a credit; `null` otherwise. */
-  membershipId?: Types.ObjectId | null;
   /**
    * Credits this booking actually took from its pass. Persisted so a refund
    * returns exactly that amount instead of re-deriving today's pricing.
@@ -53,7 +51,6 @@ const bookingSchema = new Schema<Booking>(
     cancelledBy: { type: String, enum: [...BOOKING_CANCELLED_BY] },
     attendedAt: { type: Date },
     passId: { type: Schema.Types.ObjectId, ref: 'Pass', default: null },
-    membershipId: { type: Schema.Types.ObjectId, ref: 'Membership', default: null },
     creditsUsed: {
       type: Number,
       min: 0,

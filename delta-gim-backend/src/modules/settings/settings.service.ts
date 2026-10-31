@@ -10,14 +10,13 @@ export interface SettingsService {
 
 type ViewFields = Pick<
   TenantSettings,
-  'whatsappNumber' | 'supportHours' | 'cuotaPrice' | 'creditsPerClass' | 'creditPackages'
+  'whatsappNumber' | 'supportHours' | 'creditsPerClass' | 'creditPackages'
 >;
 
 function toView(settings: ViewFields): SettingsView {
   return {
     whatsappNumber: settings.whatsappNumber ?? null,
     supportHours: settings.supportHours ?? null,
-    cuotaPrice: settings.cuotaPrice ?? null,
     // Documents written before pricing existed lack the field, so the schema
     // default is mirrored here instead of relying on a read-time migration.
     creditsPerClass: settings.creditsPerClass ?? 1,
@@ -58,9 +57,6 @@ export function createSettingsService(): SettingsService {
     }
     if (input.supportHours !== undefined) {
       updates.supportHours = input.supportHours;
-    }
-    if (input.cuotaPrice !== undefined) {
-      updates.cuotaPrice = input.cuotaPrice;
     }
     if (input.creditsPerClass !== undefined) {
       updates.creditsPerClass = input.creditsPerClass;

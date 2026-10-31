@@ -26,7 +26,7 @@ function actorOf(req: Parameters<RequestHandler>[0]): string {
   return actorId;
 }
 
-/** HTTP mapping for FIFO waitlist membership and staff rosters. */
+/** HTTP mapping for FIFO waitlist entries and staff rosters. */
 export function createWaitlistController(service: WaitlistService): WaitlistController {
   return {
     join: async (req, res) => {

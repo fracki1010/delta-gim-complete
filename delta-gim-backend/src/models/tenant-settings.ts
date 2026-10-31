@@ -18,16 +18,14 @@ export interface CreditPackage {
  *
  * A tenant has at most one settings document, so support contact details and
  * pricing can be read with a single indexed lookup and updated by an upsert.
- * Contact fields and `cuotaPrice` are nullable: an unset value means "not
- * configured yet", never a placeholder invented by the app. `creditsPerClass`
- * always has a usable value so booking cost resolution never has to guess.
+ * Contact fields are nullable: an unset value means "not configured yet", never
+ * a placeholder invented by the app. `creditsPerClass` always has a usable value
+ * so booking cost resolution never has to guess.
  */
 export interface TenantSettings {
   tenantId: Types.ObjectId;
   whatsappNumber: string | null;
   supportHours: string | null;
-  /** Monthly fee a member pays when the cuota is charged; `null` when unset. */
-  cuotaPrice: number | null;
   /** Default credits a class costs when the activity does not override it. */
   creditsPerClass: number;
   /** Catalog of credit bundles the tenant sells. */
@@ -61,7 +59,6 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
     whatsappNumber: { type: String, default: null, trim: true },
     supportHours: { type: String, default: null, trim: true },
-    cuotaPrice: { type: Number, default: null, min: 0 },
     creditsPerClass: {
       type: Number,
       default: 1,

@@ -3,7 +3,6 @@ import { Types } from 'mongoose';
 import type { Role, UserStatus } from '../../src/auth/roles.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
-import { MembershipModel, type MembershipStatus } from '../../src/models/membership.js';
 import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel, type PassType } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
@@ -47,7 +46,6 @@ export async function seedActivity(
 
 export interface SeedTenantSettingsOptions {
   creditsPerClass?: number;
-  cuotaPrice?: number | null;
 }
 
 /** Persist tenant pricing overrides so cost resolution has something to read. */
@@ -58,7 +56,6 @@ export async function seedTenantSettings(
   await TenantSettingsModel.create({
     tenantId: new Types.ObjectId(tenantId),
     ...(options.creditsPerClass !== undefined ? { creditsPerClass: options.creditsPerClass } : {}),
-    ...(options.cuotaPrice !== undefined ? { cuotaPrice: options.cuotaPrice } : {}),
   });
 }
 
@@ -185,7 +182,6 @@ export async function seedPass(
 export async function clearBookingData(): Promise<void> {
   await Promise.all([
     PassModel.deleteMany({}),
-    MembershipModel.deleteMany({}),
     BookingModel.deleteMany({}),
     WaitlistEntryModel.deleteMany({}),
     ScheduledSessionModel.deleteMany({}),
@@ -195,32 +191,4 @@ export async function clearBookingData(): Promise<void> {
     UserModel.deleteMany({}),
     NotificationModel.deleteMany({}),
   ]);
-}
-
-export interface SeedMembershipOptions {
-  plan?: string;
-  status?: MembershipStatus;
-  startsAt?: Date;
-  endsAt?: Date;
-  grantedBy?: string;
-  note?: string;
-}
-
-/** Persist a period plan for a member; active for 30 days by default. */
-export async function seedMembership(
-  tenantId: string,
-  userId: string,
-  options: SeedMembershipOptions = {},
-): Promise<string> {
-  const membership = await MembershipModel.create({
-    tenantId: new Types.ObjectId(tenantId),
-    userId: new Types.ObjectId(userId),
-    plan: options.plan ?? 'monthly',
-    status: options.status ?? 'active',
-    startsAt: options.startsAt ?? pastDate(1),
-    endsAt: options.endsAt ?? futureDate(30),
-    grantedBy: new Types.ObjectId(options.grantedBy ?? new Types.ObjectId().toString()),
-    ...(options.note !== undefined ? { note: options.note } : {}),
-  });
-  return String(membership._id);
 }

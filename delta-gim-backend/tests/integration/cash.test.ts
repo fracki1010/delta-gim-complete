@@ -104,20 +104,21 @@ beforeEach(async () => {
   ]);
 });
 
-async function seedPayment(
+async function seedSale(
   userId: string,
   amount: number,
   paidAt: Date,
   tenantId: string = TENANT_A,
-  concept: 'cuota' | 'credits' = 'cuota',
+  options: { receivedBy?: string; note?: string } = {},
 ): Promise<string> {
   const payment = await FeePaymentModel.create({
     tenantId: new Types.ObjectId(tenantId),
     userId: new Types.ObjectId(userId),
-    concept,
     amount,
     period: paidAt.toISOString().slice(0, 7),
     paidAt,
+    ...(options.receivedBy ? { receivedBy: new Types.ObjectId(options.receivedBy) } : {}),
+    ...(options.note !== undefined ? { note: options.note } : {}),
   });
   return String(payment._id);
 }
@@ -128,8 +129,8 @@ describe('GET /api/cash', () => {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
-    const current = await seedPayment(MEMBER_A, 12000, new Date());
-    await seedPayment(
+    const current = await seedSale(MEMBER_A, 12000, new Date());
+    await seedSale(
       MEMBER_A,
       9000,
       new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15, 12)),
@@ -140,7 +141,7 @@ describe('GET /api/cash', () => {
     expect(response.status).toBe(200);
     expect(response.body.from).toBe(monthStart.toISOString());
     expect(response.body.to).toBe(nextMonth.toISOString());
-    expect(response.body.payments.map((payment: { id: string }) => payment.id)).toEqual([current]);
+    expect(response.body.sales.map((payment: { id: string }) => payment.id)).toEqual([current]);
     expect(response.body.totals).toEqual({ count: 1, amount: 12000 });
   });
 
@@ -148,11 +149,11 @@ describe('GET /api/cash', () => {
     const from = new Date('2026-03-01T00:00:00.000Z');
     const to = new Date('2026-04-01T00:00:00.000Z');
 
-    await seedPayment(MEMBER_A, 1000, new Date('2026-02-28T23:59:59.000Z'));
-    const atFrom = await seedPayment(MEMBER_A, 2000, new Date('2026-03-01T00:00:00.000Z'));
-    const inside = await seedPayment(MEMBER_A, 3000, new Date('2026-03-15T12:00:00.000Z'));
-    await seedPayment(MEMBER_A, 4000, new Date('2026-04-01T00:00:00.000Z'));
-    await seedPayment(MEMBER_A, 5000, new Date('2026-04-02T00:00:00.000Z'));
+    await seedSale(MEMBER_A, 1000, new Date('2026-02-28T23:59:59.000Z'));
+    const atFrom = await seedSale(MEMBER_A, 2000, new Date('2026-03-01T00:00:00.000Z'));
+    const inside = await seedSale(MEMBER_A, 3000, new Date('2026-03-15T12:00:00.000Z'));
+    await seedSale(MEMBER_A, 4000, new Date('2026-04-01T00:00:00.000Z'));
+    await seedSale(MEMBER_A, 5000, new Date('2026-04-02T00:00:00.000Z'));
 
     const response = await request(app)
       .get('/api/cash')
@@ -165,7 +166,7 @@ describe('GET /api/cash', () => {
       to: to.toISOString(),
       totals: { count: 2, amount: 5000 },
     });
-    expect(response.body.payments.map((payment: { id: string }) => payment.id)).toEqual([
+    expect(response.body.sales.map((payment: { id: string }) => payment.id)).toEqual([
       inside,
       atFrom,
     ]);
@@ -173,34 +174,48 @@ describe('GET /api/cash', () => {
 
   it('enriches each line with the member name and paid instant', async () => {
     const paidAt = new Date('2026-03-15T12:00:00.000Z');
-    await seedPayment(MEMBER_A, 15000, paidAt);
+    await seedSale(MEMBER_A, 15000, paidAt);
 
     const response = await request(app)
       .get('/api/cash')
       .query({ from: '2026-03-01T00:00:00.000Z', to: '2026-04-01T00:00:00.000Z' })
       .set(readHeaders(adminA));
 
-    expect(response.body.payments[0]).toEqual({
+    expect(response.body.sales[0]).toEqual({
       id: expect.any(String),
       userId: MEMBER_A,
       userName: 'Alice A',
-      concept: 'cuota',
       amount: 15000,
       period: '2026-03',
       paidAt: paidAt.toISOString(),
+      receivedBy: null,
+      note: null,
     });
   });
 
-  it('lists cuota payments and credit sales together, split by concept', async () => {
-    const cuota = await seedPayment(MEMBER_A, 12000, new Date('2026-03-05T12:00:00.000Z'));
-    const creditSale = await seedPayment(
+  it('lists only credit-package sales with their actor and note', async () => {
+    const cashSale = await seedSale(
+      MEMBER_A,
+      12000,
+      new Date('2026-03-05T12:00:00.000Z'),
+      TENANT_A,
+      {
+        receivedBy: adminA.actor.userId,
+        note: 'Pack 4',
+      },
+    );
+    const cardSale = await seedSale(
       MEMBER_A,
       30000,
       new Date('2026-03-06T12:00:00.000Z'),
       TENANT_A,
-      'credits',
+      {
+        note: 'Pack 10',
+      },
     );
-    await seedPayment(MEMBER_B, 50000, new Date('2026-03-07T12:00:00.000Z'), TENANT_B, 'credits');
+    await seedSale(MEMBER_B, 50000, new Date('2026-03-07T12:00:00.000Z'), TENANT_B, {
+      note: 'Pack 20',
+    });
 
     const response = await request(app)
       .get('/api/cash')
@@ -208,43 +223,19 @@ describe('GET /api/cash', () => {
       .set(readHeaders(adminA));
 
     expect(response.status).toBe(200);
-    expect(response.body.payments.map((payment: { id: string }) => payment.id)).toEqual([
-      creditSale,
-      cuota,
+    expect(response.body.sales.map((sale: { id: string }) => sale.id)).toEqual([
+      cardSale,
+      cashSale,
     ]);
-    expect(response.body.payments.map((payment: { concept: string }) => payment.concept)).toEqual([
-      'credits',
-      'cuota',
-    ]);
+    expect(response.body.sales[0]).toMatchObject({ amount: 30000, note: 'Pack 10' });
+    expect(response.body.sales[1]).toMatchObject({
+      amount: 12000,
+      receivedBy: adminA.actor.userId,
+      note: 'Pack 4',
+    });
     expect(response.body.totals).toEqual({ count: 2, amount: 42000 });
-    expect(response.body.byConcept).toEqual({
-      cuota: { count: 1, amount: 12000 },
-      credits: { count: 1, amount: 30000 },
-    });
+    expect(response.body).not.toHaveProperty('byConcept');
     expect(JSON.stringify(response.body)).not.toContain('Bob B');
-  });
-
-  it('reads rows written before the ledger split as cuota', async () => {
-    const paidAt = new Date('2026-03-15T12:00:00.000Z');
-    await FeePaymentModel.collection.insertOne({
-      tenantId: new Types.ObjectId(TENANT_A),
-      userId: new Types.ObjectId(MEMBER_A),
-      amount: 8000,
-      period: '2026-03',
-      paidAt,
-      createdAt: paidAt,
-      updatedAt: paidAt,
-    });
-
-    const response = await request(app)
-      .get('/api/cash')
-      .query({ from: '2026-03-01T00:00:00.000Z', to: '2026-04-01T00:00:00.000Z' })
-      .set(readHeaders(adminA));
-
-    expect(response.status).toBe(200);
-    expect(response.body.payments[0]).toMatchObject({ concept: 'cuota', amount: 8000 });
-    expect(response.body.byConcept.cuota).toEqual({ count: 1, amount: 8000 });
-    expect(response.body.byConcept.credits).toEqual({ count: 0, amount: 0 });
   });
 
   it('is admin-only and lets super_admin through', async () => {
@@ -262,8 +253,8 @@ describe('GET /api/cash', () => {
   });
 
   it('never shows another tenant money', async () => {
-    const tenantA = await seedPayment(MEMBER_A, 1000, new Date('2026-03-10T12:00:00.000Z'));
-    await seedPayment(MEMBER_B, 7000, new Date('2026-03-11T12:00:00.000Z'), TENANT_B);
+    const tenantA = await seedSale(MEMBER_A, 1000, new Date('2026-03-10T12:00:00.000Z'));
+    await seedSale(MEMBER_B, 7000, new Date('2026-03-11T12:00:00.000Z'), TENANT_B);
 
     const response = await request(app)
       .get('/api/cash')
@@ -275,7 +266,7 @@ describe('GET /api/cash', () => {
       .query({ from: '2026-03-01T00:00:00.000Z', to: '2026-04-01T00:00:00.000Z' })
       .set(readHeaders(adminB));
 
-    expect(response.body.payments.map((payment: { id: string }) => payment.id)).toEqual([tenantA]);
+    expect(response.body.sales.map((payment: { id: string }) => payment.id)).toEqual([tenantA]);
     expect(response.body.totals).toEqual({ count: 1, amount: 1000 });
     expect(JSON.stringify(response.body)).not.toContain('Bob B');
     expect(otherTenant.body.totals).toEqual({ count: 1, amount: 7000 });

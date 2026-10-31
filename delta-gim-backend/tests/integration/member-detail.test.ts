@@ -5,11 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
-import { FeePaymentModel } from '../../src/models/fee-payment.js';
-import { MembershipModel } from '../../src/models/membership.js';
 import { UserModel } from '../../src/models/user.js';
-import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
-import { futureDate, pastDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
+import { createSession, readHeaders, type TestSession } from '../helpers/session.js';
+import { futureDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
 
 const app = buildApp({ apiBasePath: '/api' });
 
@@ -81,11 +79,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([
-    UserModel.deleteMany({}),
-    MembershipModel.deleteMany({}),
-    FeePaymentModel.deleteMany({}),
-  ]);
+  await UserModel.deleteMany({});
 
   await Promise.all([
     UserModel.create({
@@ -99,8 +93,6 @@ beforeEach(async () => {
       roles: ['member'],
       status: 'active',
       memberNumber: 1,
-      membershipDueDate: futureDate(30),
-      membershipPaidAt: pastDate(1),
       medicalExpiresAt: futureDate(60),
     }),
     UserModel.create({
@@ -159,9 +151,10 @@ describe('GET /api/users/:id', () => {
         roles: ['member'],
         status: 'active',
         memberNumber: 1,
-        membership: { status: 'active' },
         medical: { status: 'valid' },
       });
+      expect(response.body.user).not.toHaveProperty('membership');
+      expect(response.body.user).not.toHaveProperty('accessPlan');
     }
   });
 
@@ -205,138 +198,5 @@ describe('GET /api/users/:id', () => {
     expect(member.body.error.code).toBe('FORBIDDEN');
     expect(tenantless.status).toBe(403);
     expect(tenantless.body.error.code).toBe('TENANT_REQUIRED');
-  });
-});
-
-describe('POST /api/users/:id/membership/pay with a fee', () => {
-  it('records a fee payment and returns it alongside the member', async () => {
-    const response = await request(app)
-      .post(`/api/users/${ALICE_A}/membership/pay`)
-      .set(writeHeaders(receptionA))
-      .send({ amount: 15000, note: 'Efectivo' });
-
-    expect(response.status).toBe(200);
-    expect(response.body.user.membership.status).toBe('active');
-    expect(response.body.payment).toMatchObject({
-      userId: ALICE_A,
-      concept: 'cuota',
-      amount: 15000,
-      receivedBy: receptionA.actor.userId,
-      note: 'Efectivo',
-    });
-    expect(response.body.payment.period).toMatch(/^\d{4}-\d{2}$/);
-    expect(response.body.payment.period).toBe(
-      (response.body.user.membership.dueDate as string).slice(0, 7),
-    );
-    expect(response.body.payment.paidAt).toEqual(expect.any(String));
-
-    const stored = await FeePaymentModel.findOne({ userId: ALICE_A }).lean();
-    expect(stored).toMatchObject({
-      amount: 15000,
-      period: response.body.payment.period,
-      note: 'Efectivo',
-    });
-  });
-
-  it('still extends the due date when no fee details are sent', async () => {
-    const response = await request(app)
-      .post(`/api/users/${ALICE_A}/membership/pay`)
-      .set(writeHeaders(receptionA));
-
-    expect(response.status).toBe(200);
-    expect(response.body.user.membership.status).toBe('active');
-    expect(response.body.payment).toBeUndefined();
-    expect(await FeePaymentModel.countDocuments({ userId: ALICE_A })).toBe(0);
-  });
-
-  it('rejects a negative amount without touching the membership', async () => {
-    const before = (await UserModel.findById(ALICE_A).lean())?.membershipDueDate as Date;
-
-    const response = await request(app)
-      .post(`/api/users/${ALICE_A}/membership/pay`)
-      .set(writeHeaders(receptionA))
-      .send({ amount: -1 });
-
-    expect(response.status).toBe(400);
-    expect(response.body.error.code).toBe('VALIDATION_ERROR');
-    expect(await FeePaymentModel.countDocuments({ userId: ALICE_A })).toBe(0);
-    expect((await UserModel.findById(ALICE_A).lean())?.membershipDueDate).toEqual(before);
-  });
-});
-
-describe('GET /api/users/:id/payments', () => {
-  async function seedPayment(
-    userId: string,
-    amount: number,
-    paidAt: Date,
-    tenantId: string = TENANT_A,
-  ): Promise<string> {
-    const payment = await FeePaymentModel.create({
-      tenantId: new Types.ObjectId(tenantId),
-      userId: new Types.ObjectId(userId),
-      amount,
-      period: '2026-10',
-      paidAt,
-    });
-    return String(payment._id);
-  }
-
-  it('returns the member payments newest first', async () => {
-    const oldest = await seedPayment(ALICE_A, 1000, pastDate(72));
-    const newest = await seedPayment(ALICE_A, 3000, pastDate(1));
-    const middle = await seedPayment(ALICE_A, 2000, pastDate(24));
-    await seedPayment(BOB_A, 9999, pastDate(1));
-
-    const response = await request(app)
-      .get(`/api/users/${ALICE_A}/payments`)
-      .set(readHeaders(receptionA));
-
-    expect(response.status).toBe(200);
-    expect(response.body.payments.map((payment: { id: string }) => payment.id)).toEqual([
-      newest,
-      middle,
-      oldest,
-    ]);
-    expect(response.body.payments[0]).toMatchObject({
-      userId: ALICE_A,
-      concept: 'cuota',
-      amount: 3000,
-      period: '2026-10',
-      receivedBy: null,
-      note: null,
-    });
-  });
-
-  it('lets an admin read the history and forbids members and coaches', async () => {
-    const admin = await request(app).get(`/api/users/${ALICE_A}/payments`).set(readHeaders(adminA));
-    const member = await request(app)
-      .get(`/api/users/${ALICE_A}/payments`)
-      .set(readHeaders(memberA));
-    const coach = await request(app).get(`/api/users/${ALICE_A}/payments`).set(readHeaders(coachA));
-
-    expect(admin.status).toBe(200);
-    expect(member.status).toBe(403);
-    expect(member.body.error.code).toBe('FORBIDDEN');
-    expect(coach.status).toBe(403);
-  });
-
-  it('hides another tenant member behind a 404', async () => {
-    await seedPayment(ALICE_B, 5000, pastDate(1), TENANT_B);
-
-    const response = await request(app)
-      .get(`/api/users/${ALICE_B}/payments`)
-      .set(readHeaders(receptionA));
-
-    expect(response.status).toBe(404);
-    expect(response.body.error.code).toBe('USER_NOT_FOUND');
-  });
-
-  it('returns an empty list for a member without payments', async () => {
-    const response = await request(app)
-      .get(`/api/users/${ALICE_A}/payments`)
-      .set(readHeaders(receptionA));
-
-    expect(response.status).toBe(200);
-    expect(response.body.payments).toEqual([]);
   });
 });

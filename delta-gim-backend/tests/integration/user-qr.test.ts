@@ -7,7 +7,7 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { UserModel } from '../../src/models/user.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
-import { futureDate, pastDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
+import { futureDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
 
 const app = buildApp({ apiBasePath: '/api' });
 
@@ -76,8 +76,6 @@ beforeEach(async () => {
       roles: ['member'],
       status: 'active',
       memberNumber: 7,
-      membershipDueDate: futureDate(30),
-      membershipPaidAt: pastDate(1),
       medicalExpiresAt: futureDate(60),
     }),
     UserModel.create({
@@ -192,9 +190,9 @@ describe('GET /api/users/by-qr/:token', () => {
       name: 'Alice Runner',
       email: 'alice@tenant-a.test',
       memberNumber: 7,
-      membership: { status: 'active' },
       medical: { status: 'valid' },
     });
+    expect(response.body.user).not.toHaveProperty('membership');
     expect(response.body.user).not.toHaveProperty('qrToken');
   });
 

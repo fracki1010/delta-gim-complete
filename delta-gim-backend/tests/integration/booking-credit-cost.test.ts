@@ -10,11 +10,8 @@ import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { createSession, writeHeaders, type TestSession } from '../helpers/session.js';
 import {
   clearBookingData,
-  futureDate,
-  pastDate,
   seedActivity,
   seedBooking,
-  seedMembership,
   seedPass,
   seedSession,
   seedTenantSettings,
@@ -149,21 +146,16 @@ describe('booking credit cost resolution', () => {
     expect(await BookingModel.countDocuments({ sessionId })).toBe(0);
   });
 
-  it('still covers a multi-credit class for free with an active membership', async () => {
+  it('never grants a free seat without a pass, even for a multi-credit class', async () => {
     const activityId = await seedActivity(TENANT_A, { creditCost: 2 });
-    const sessionId = await seedSession(TENANT_A, activityId);
-    const membershipId = await seedMembership(TENANT_A, memberA1.actor.userId, {
-      startsAt: pastDate(1),
-      endsAt: futureDate(30),
-    });
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 2 });
 
     const response = await bookRequest(memberA1, sessionId);
 
-    expect(response.status).toBe(201);
-    expect(response.body.booking.membershipId).toBe(membershipId);
-    expect(await PassModel.countDocuments({ userId: memberA1.actor.userId })).toBe(0);
-    const stored = await BookingModel.findOne({ sessionId }).lean();
-    expect(stored?.creditsUsed).toBe(0);
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('NO_ACTIVE_PASS');
+    expect(await BookingModel.countDocuments({ sessionId })).toBe(0);
+    expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
   });
 
   it('charges the target member the resolved cost on an on-behalf booking', async () => {

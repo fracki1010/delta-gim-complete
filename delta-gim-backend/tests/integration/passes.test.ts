@@ -189,7 +189,6 @@ describe('POST /api/passes', () => {
 
     expect(payment).not.toBeNull();
     expect(payment).toMatchObject({
-      concept: 'credits',
       amount: 25000,
       note: 'Pack 10 clases',
       period: new Date().toISOString().slice(0, 7),
@@ -211,7 +210,7 @@ describe('POST /api/passes', () => {
     const payment = await FeePaymentModel.findOne({
       userId: new Types.ObjectId(memberA1.actor.userId),
     }).lean();
-    expect(payment).toMatchObject({ concept: 'credits', note: 'Paquete de créditos' });
+    expect(payment).toMatchObject({ note: 'Paquete de créditos' });
   });
 
   it('records no sale when the price is omitted or zero', async () => {
@@ -249,6 +248,31 @@ describe('POST /api/passes', () => {
     expect(await FeePaymentModel.countDocuments({ tenantId: new Types.ObjectId(TENANT_B) })).toBe(
       0,
     );
+  });
+
+  it('shows a pass sale in the cash register', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 10,
+      expiresAt: futureDate(30).toISOString(),
+      price: 25000,
+      packageName: 'Pack 10 clases',
+    });
+
+    expect(response.status).toBe(201);
+
+    const register = await request(app).get('/api/cash').set(readHeaders(adminA));
+
+    expect(register.status).toBe(200);
+    expect(register.body.sales).toHaveLength(1);
+    expect(register.body.sales[0]).toMatchObject({
+      userId: memberA1.actor.userId,
+      userName: 'Member One',
+      amount: 25000,
+      receivedBy: receptionA.actor.userId,
+      note: 'Pack 10 clases',
+    });
+    expect(register.body.totals).toEqual({ count: 1, amount: 25000 });
   });
 
   it('still grants the pass when the ledger write fails', async () => {

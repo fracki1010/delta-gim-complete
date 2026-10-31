@@ -8,9 +8,7 @@ export interface ActivateBookingInput {
   userId: Types.ObjectId;
   /** Pass consumed by this activation; omitted for capacity-only bookings. */
   passId?: Types.ObjectId;
-  /** Membership that covered this activation instead of a credit. */
-  membershipId?: Types.ObjectId;
-  /** Credits consumed by this activation; `0` when a membership covered it. */
+  /** Credits consumed by this activation. */
   creditsUsed?: number;
   /** Reset on every activation; a reactivated row gets a fresh timestamp. */
   bookedAt?: Date;
@@ -28,7 +26,6 @@ export interface BookingRecord {
   cancelledBy?: BookingCancelledBy;
   attendedAt?: Date;
   passId?: Types.ObjectId | null;
-  membershipId?: Types.ObjectId | null;
   creditsUsed?: number;
   creditRefundedAt?: Date;
   createdAt: Date;
@@ -46,8 +43,7 @@ export interface BookingRecord {
  */
 export async function activateBooking(input: ActivateBookingInput): Promise<BookingRecord> {
   const bookedAt = input.bookedAt ?? new Date();
-  // Coverage is re-decided on every activation, so the consumed amount is too:
-  // a membership booking stores `0`, and a credit booking stores what it took.
+  // Every activation spends credits, so the amount taken is persisted here.
   const creditsUsed = input.creditsUsed ?? 0;
 
   const reactivated = await BookingModel.findOneAndUpdate(
@@ -61,11 +57,10 @@ export async function activateBooking(input: ActivateBookingInput): Promise<Book
       $set: {
         status: 'booked',
         bookedAt,
-        // Coverage is re-decided on every activation: a seat covered by a
-        // membership must not keep a stale pass (and vice versa), or a later
-        // cancellation could refund a credit that was never consumed.
+        // Re-decided on every activation: a reactivated seat must not keep a
+        // stale pass, or a later cancellation could refund a credit that was
+        // never consumed.
         passId: input.passId ?? null,
-        membershipId: input.membershipId ?? null,
         creditsUsed,
       },
       // A reactivation is a new booking, so a prior refund marker must not
@@ -84,7 +79,6 @@ export async function activateBooking(input: ActivateBookingInput): Promise<Book
     status: 'booked',
     bookedAt,
     ...(input.passId ? { passId: input.passId } : {}),
-    ...(input.membershipId ? { membershipId: input.membershipId } : {}),
     creditsUsed,
   });
 

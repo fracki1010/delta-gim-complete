@@ -5,7 +5,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
-import { MembershipModel } from '../../src/models/membership.js';
 import { UserModel } from '../../src/models/user.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import { futureDate, pastDate, TENANT_A, TENANT_B } from '../helpers/booking-fixtures.js';
@@ -73,7 +72,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([UserModel.deleteMany({}), MembershipModel.deleteMany({})]);
+  await UserModel.deleteMany({});
 
   await Promise.all([
     UserModel.create({
@@ -86,8 +85,6 @@ beforeEach(async () => {
       roles: ['member'],
       status: 'active',
       memberNumber: 1,
-      membershipDueDate: futureDate(30),
-      membershipPaidAt: pastDate(1),
       medicalExpiresAt: futureDate(60),
     }),
     UserModel.create({
@@ -110,7 +107,6 @@ beforeEach(async () => {
       roles: ['reception'],
       status: 'active',
       memberNumber: 2,
-      membershipDueDate: pastDate(24),
       medicalExpiresAt: pastDate(24),
     }),
     UserModel.create({
@@ -194,7 +190,6 @@ describe('GET /api/users', () => {
       'id',
       'medical',
       'memberNumber',
-      'membership',
       'name',
       'roles',
       'status',
@@ -296,7 +291,7 @@ describe('GET /api/users pagination', () => {
 });
 
 describe('member profile in the directory', () => {
-  it('exposes an active membership and a valid medical certificate', async () => {
+  it('exposes a valid medical certificate', async () => {
     const response = await request(app)
       .get('/api/users?search=alice&roles=member')
       .set(readHeaders(receptionA));
@@ -305,19 +300,18 @@ describe('member profile in the directory', () => {
     expect(user).toMatchObject({
       id: ALICE_A,
       memberNumber: 1,
-      membership: { status: 'active', dueDate: expect.any(String), paidAt: expect.any(String) },
       medical: { status: 'valid', expiresAt: expect.any(String) },
     });
+    expect(user).not.toHaveProperty('membership');
   });
 
-  it('derives expired membership and medical states', async () => {
+  it('derives an expired medical state', async () => {
     const response = await request(app).get('/api/users?search=carol').set(readHeaders(receptionA));
     const user = response.body.users[0];
 
     expect(user).toMatchObject({
       id: CAROL_A,
       memberNumber: 2,
-      membership: { status: 'expired' },
       medical: { status: 'expired' },
     });
   });
@@ -329,7 +323,6 @@ describe('member profile in the directory', () => {
     expect(user).toMatchObject({
       id: BOB_A,
       memberNumber: null,
-      membership: { status: 'none', dueDate: null, paidAt: null },
       medical: { status: 'none', expiresAt: null },
     });
   });
@@ -356,7 +349,6 @@ describe('PATCH /api/users/:id', () => {
       roles: ['coach', 'reception'],
       status: 'active',
       memberNumber: null,
-      membership: { status: 'none', dueDate: null, paidAt: null },
       medical: { status: 'none', expiresAt: null },
     });
 
@@ -459,89 +451,6 @@ describe('PATCH /api/users/:id', () => {
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
     expect((await UserModel.findById(BOB_A).lean())?.roles).toEqual(['coach']);
-  });
-});
-
-function addUtcMonths(date: Date, months: number): Date {
-  // Clamp the day like Luxon's `plus({ months })` so month-end references
-  // (for example Oct 31) resolve to the last valid day of the target month
-  // instead of rolling into the next one.
-  const copy = new Date(date);
-  const day = copy.getUTCDate();
-  copy.setUTCDate(1);
-  copy.setUTCMonth(copy.getUTCMonth() + months);
-  const daysInTargetMonth = new Date(
-    Date.UTC(copy.getUTCFullYear(), copy.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  copy.setUTCDate(Math.min(day, daysInTargetMonth));
-  return copy;
-}
-
-function expectDueWithinAMonth(dueDate: string | null, reference: Date): void {
-  expect(dueDate).not.toBeNull();
-  const actual = new Date(dueDate as string).getTime();
-  const expected = addUtcMonths(reference, 1).getTime();
-
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(5_000);
-}
-
-describe('POST /api/users/:id/membership/pay', () => {
-  function payMembership(actor: TestSession, id: string): Promise<SupertestResponse> {
-    return request(app).post(`/api/users/${id}/membership/pay`).set(writeHeaders(actor));
-  }
-
-  it('starts a one-month period when no fee is due', async () => {
-    const before = new Date();
-    const response = await payMembership(receptionA, BOB_A);
-
-    expect(response.status).toBe(200);
-    expect(response.body.user.membership).toMatchObject({
-      status: 'active',
-      paidAt: expect.any(String),
-    });
-    expectDueWithinAMonth(response.body.user.membership.dueDate, before);
-
-    const stored = await UserModel.findById(BOB_A).lean();
-    expect(stored?.membershipDueDate).toBeInstanceOf(Date);
-    expect(stored?.membershipPaidAt).toBeInstanceOf(Date);
-  });
-
-  it('extends an active period by one month', async () => {
-    const before = (await UserModel.findById(ALICE_A).lean())?.membershipDueDate as Date;
-
-    const response = await payMembership(receptionA, ALICE_A);
-
-    expect(response.status).toBe(200);
-    expect(response.body.user.membership.status).toBe('active');
-    expectDueWithinAMonth(response.body.user.membership.dueDate, before);
-  });
-
-  it('resets an expired period to one month from now', async () => {
-    const before = new Date();
-
-    const response = await payMembership(receptionA, CAROL_A);
-
-    expect(response.status).toBe(200);
-    expect(response.body.user.membership.status).toBe('active');
-    expectDueWithinAMonth(response.body.user.membership.dueDate, before);
-  });
-
-  it('lets an admin record a payment but forbids members', async () => {
-    const member = await payMembership(memberA, ALICE_A);
-    const admin = await payMembership(adminA, ALICE_A);
-    const superAdmin = await payMembership(superAdminA, ALICE_A);
-
-    expect(member.status).toBe(403);
-    expect(member.body.error.code).toBe('FORBIDDEN');
-    expect(admin.status).toBe(200);
-    expect(superAdmin.status).toBe(200);
-  });
-
-  it('hides members from another tenant behind a 404', async () => {
-    const response = await payMembership(receptionA, ALICE_B);
-
-    expect(response.status).toBe(404);
-    expect(response.body.error.code).toBe('USER_NOT_FOUND');
   });
 });
 

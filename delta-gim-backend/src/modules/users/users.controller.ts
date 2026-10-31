@@ -3,7 +3,6 @@ import type { RequestHandler } from 'express';
 import { AppError } from '../../errors/app-error.js';
 import type {
   ListUsersQuery,
-  PayMembershipBody,
   QrTokenParams,
   UpdateMedicalBody,
   UpdateUserBody,
@@ -14,8 +13,6 @@ export interface UserController {
   list: RequestHandler;
   detail: RequestHandler;
   update: RequestHandler;
-  payMembership: RequestHandler;
-  listPayments: RequestHandler;
   updateMedical: RequestHandler;
   myQr: RequestHandler;
   rotateMyQr: RequestHandler;
@@ -62,19 +59,6 @@ export function createUserController(service: UserService): UserController {
         req.validated.body as UpdateUserBody,
       );
       res.status(200).json({ user });
-    },
-
-    payMembership: async (req, res) => {
-      const { id } = req.validated.params as { id: string };
-      const input = (req.validated.body ?? {}) as PayMembershipBody;
-      const result = await service.payMembership(tenantOf(req), actorOf(req), id, input);
-      res.status(200).json(result);
-    },
-
-    listPayments: async (req, res) => {
-      const { id } = req.validated.params as { id: string };
-      const payments = await service.listPayments(tenantOf(req), id);
-      res.status(200).json({ payments });
     },
 
     updateMedical: async (req, res) => {

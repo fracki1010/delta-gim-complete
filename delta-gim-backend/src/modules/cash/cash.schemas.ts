@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-import type { FeePaymentConcept } from '../../models/fee-payment.js';
-
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 function isInstant(value: string): boolean {
@@ -24,32 +22,28 @@ export const cashQuery = z.object({
 
 export type CashQuery = z.infer<typeof cashQuery>;
 
-/** One payment line in the cash register. */
-export interface CashPaymentEntry {
+/** One credit-package sale line in the cash register. */
+export interface CashSaleEntry {
   id: string;
   userId: string;
   userName: string;
-  /** What the money was collected for. */
-  concept: FeePaymentConcept;
   amount: number;
   period: string;
   paidAt: string;
+  /** Actor that collected the money; `null` when unknown. */
+  receivedBy: string | null;
+  note: string | null;
 }
 
-/** Aggregate of the payments in the requested window. */
+/** Aggregate of the sales in the requested window. */
 export interface CashTotals {
   count: number;
   amount: number;
 }
 
-/** Money collected for one concept; the ledger split the cash page can show. */
-export type CashConceptTotals = Record<FeePaymentConcept, CashTotals>;
-
 export interface CashRegisterView {
   from: string;
   to: string;
-  payments: CashPaymentEntry[];
+  sales: CashSaleEntry[];
   totals: CashTotals;
-  /** Same window, split by what the money was collected for. */
-  byConcept: CashConceptTotals;
 }

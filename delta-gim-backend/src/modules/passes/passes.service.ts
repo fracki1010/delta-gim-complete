@@ -238,16 +238,15 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
         grantedBy: new Types.ObjectId(grantedBy),
       });
 
-      // A paid bundle is also a sale, so it lands in the same append-only ledger
-      // as the cuota. The credits are already persisted: a failed ledger write
-      // must never turn a successful grant into an error. `period` is the
-      // current UTC month, matching the cash register's month window.
+      // A paid bundle is a credit sale, so it lands in the append-only ledger
+      // that feeds the cash register. The credits are already persisted: a
+      // failed ledger write must never turn a successful grant into an error.
+      // `period` is the current UTC month, matching the register's month window.
       if (input.price !== undefined && input.price > 0) {
         try {
           await FeePaymentModel.create({
             tenantId: tenant,
             userId: user,
-            concept: 'credits',
             amount: input.price,
             period: now.toISOString().slice(0, 7),
             paidAt: now,

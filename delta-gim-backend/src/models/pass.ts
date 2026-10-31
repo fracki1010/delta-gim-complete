@@ -1,7 +1,7 @@
 import { Schema, model, type Types } from 'mongoose';
 
 /** Bundle families an operator can grant; they only differ in presentation. */
-export const PASS_TYPES = ['single', 'pack', 'membership'] as const;
+export const PASS_TYPES = ['single', 'pack'] as const;
 
 export type PassType = (typeof PASS_TYPES)[number];
 

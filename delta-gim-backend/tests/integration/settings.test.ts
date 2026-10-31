@@ -85,7 +85,6 @@ describe('GET /api/settings', () => {
       settings: {
         whatsappNumber: null,
         supportHours: null,
-        cuotaPrice: null,
         creditsPerClass: 1,
         creditPackages: [],
       },
@@ -121,7 +120,6 @@ describe('PATCH /api/settings', () => {
       settings: {
         whatsappNumber: '+5491112345678',
         supportHours: 'Lunes a viernes de 8 a 22 h',
-        cuotaPrice: null,
         creditsPerClass: 1,
         creditPackages: [],
       },
@@ -156,7 +154,6 @@ describe('PATCH /api/settings', () => {
     expect(response.body.settings).toEqual({
       whatsappNumber: null,
       supportHours: '9 a 18 h',
-      cuotaPrice: null,
       creditsPerClass: 1,
       creditPackages: [],
     });
@@ -172,7 +169,6 @@ describe('PATCH /api/settings', () => {
     expect(response.body.settings).toEqual({
       whatsappNumber: null,
       supportHours: null,
-      cuotaPrice: null,
       creditsPerClass: 1,
       creditPackages: [],
     });
@@ -249,12 +245,11 @@ describe('PATCH /api/settings', () => {
 });
 
 describe('pricing settings', () => {
-  it('upserts the cuota price, default credits, and the package catalog', async () => {
+  it('upserts the default credits and the package catalog', async () => {
     const response = await request(app)
       .patch('/api/settings')
       .set(writeHeaders(adminA))
       .send({
-        cuotaPrice: 45000,
         creditsPerClass: 3,
         creditPackages: [
           { name: 'Pack 4', credits: 4, price: 12000, validityDays: 30 },
@@ -264,7 +259,6 @@ describe('pricing settings', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.settings).toMatchObject({
-      cuotaPrice: 45000,
       creditsPerClass: 3,
       creditPackages: [
         { name: 'Pack 4', credits: 4, price: 12000, validityDays: 30 },
@@ -297,18 +291,6 @@ describe('pricing settings', () => {
     expect(cleared.body.settings.creditPackages).toEqual([]);
   });
 
-  it('clears the cuota price with null', async () => {
-    await request(app).patch('/api/settings').set(writeHeaders(adminA)).send({ cuotaPrice: 45000 });
-
-    const cleared = await request(app)
-      .patch('/api/settings')
-      .set(writeHeaders(adminA))
-      .send({ cuotaPrice: null });
-
-    expect(cleared.status).toBe(200);
-    expect(cleared.body.settings.cuotaPrice).toBeNull();
-  });
-
   it('rejects negative or non-integer pricing values', async () => {
     const negativePrice = await request(app)
       .patch('/api/settings')
@@ -326,18 +308,8 @@ describe('pricing settings', () => {
       .patch('/api/settings')
       .set(writeHeaders(adminA))
       .send({ creditsPerClass: 1.5 });
-    const negativeCuota = await request(app)
-      .patch('/api/settings')
-      .set(writeHeaders(adminA))
-      .send({ cuotaPrice: -10 });
 
-    for (const response of [
-      negativePrice,
-      zeroCredits,
-      zeroValidity,
-      fractionalCredits,
-      negativeCuota,
-    ]) {
+    for (const response of [negativePrice, zeroCredits, zeroValidity, fractionalCredits]) {
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_ERROR');
     }
@@ -390,7 +362,6 @@ describe('tenant isolation', () => {
     expect(tenantB.body.settings).toEqual({
       whatsappNumber: null,
       supportHours: null,
-      cuotaPrice: null,
       creditsPerClass: 1,
       creditPackages: [],
     });

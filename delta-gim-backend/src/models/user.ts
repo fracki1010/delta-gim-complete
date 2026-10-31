@@ -23,10 +23,6 @@ export interface User {
   lastLoginAt?: Date;
   /** Sequential member number, scoped to the tenant. */
   memberNumber?: number | null;
-  /** End of the currently paid membership period. */
-  membershipDueDate?: Date | null;
-  /** When the last membership payment was recorded. */
-  membershipPaidAt?: Date | null;
   /** Expiry of the medical certificate presented by the member. */
   medicalExpiresAt?: Date | null;
   /** Opaque, non-guessable token embedded in the member's identity QR. */
@@ -47,8 +43,6 @@ const userSchema = new Schema<User>(
     status: { type: String, enum: [...USER_STATUSES], default: 'pending', index: true },
     lastLoginAt: { type: Date },
     memberNumber: { type: Number, min: 1 },
-    membershipDueDate: { type: Date, default: null },
-    membershipPaidAt: { type: Date, default: null },
     medicalExpiresAt: { type: Date, default: null },
     qrToken: { type: String },
   },

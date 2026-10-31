@@ -5,7 +5,6 @@ import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { FeePaymentModel } from '../../src/models/fee-payment.js';
 import { InvitationModel } from '../../src/models/invitation.js';
-import { MembershipModel } from '../../src/models/membership.js';
 import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel } from '../../src/models/pass.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
@@ -204,7 +203,7 @@ describe('Booking model', () => {
 
     expect(booking.status).toBe('booked');
     expect(booking.bookedAt).toBeInstanceOf(Date);
-    expect(booking.membershipId).toBeNull();
+    expect(booking.passId).toBeNull();
   });
 });
 
@@ -225,7 +224,6 @@ describe('FeePayment model', () => {
     await expect(payment.validate()).resolves.toBeUndefined();
     expect(payment.paidAt).toBeInstanceOf(Date);
     expect(payment.receivedBy).toBeNull();
-    expect(payment.concept).toBe('cuota');
 
     payment.amount = -1;
     await expect(payment.validate()).rejects.toBeDefined();
@@ -235,20 +233,18 @@ describe('FeePayment model', () => {
     await expect(payment.validate()).rejects.toBeDefined();
   });
 
-  it('accepts a credit-package sale and rejects an unknown concept', async () => {
+  it('records a credit-package sale with its amount and note', async () => {
     const sale = new FeePaymentModel({
       tenantId: '64b7f0c2f1a2b3c4d5e6f701',
       userId: '64b7f0c2f1a2b3c4d5e6f702',
-      concept: 'credits',
       amount: 20000,
       period: '2026-10',
+      note: 'Pack 10',
     });
 
     await expect(sale.validate()).resolves.toBeUndefined();
-    expect(sale.concept).toBe('credits');
-
-    sale.concept = 'unknown' as never;
-    await expect(sale.validate()).rejects.toBeDefined();
+    expect(sale.amount).toBe(20000);
+    expect(sale.note).toBe('Pack 10');
   });
 });
 
@@ -273,26 +269,6 @@ describe('Pass model', () => {
 
     pass.remaining = -1;
     await expect(pass.validate()).rejects.toBeDefined();
-  });
-});
-
-describe('Membership model', () => {
-  it('declares the active-plan and status indexes', () => {
-    expect(findIndex(MembershipModel.schema, { tenantId: 1, userId: 1, endsAt: 1 })).toBeDefined();
-    expect(findIndex(MembershipModel.schema, { tenantId: 1, userId: 1, status: 1 })).toBeDefined();
-  });
-
-  it('defaults to a monthly active plan', () => {
-    const membership = new MembershipModel({
-      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
-      userId: '64b7f0c2f1a2b3c4d5e6f702',
-      startsAt: new Date('2026-10-01T00:00:00.000Z'),
-      endsAt: new Date('2026-11-01T00:00:00.000Z'),
-    });
-
-    expect(membership.plan).toBe('monthly');
-    expect(membership.status).toBe('active');
-    expect(membership.grantedBy).toBeNull();
   });
 });
 
@@ -356,12 +332,11 @@ describe('TenantSettings model', () => {
     expect(settings.supportHours).toBeNull();
   });
 
-  it('defaults pricing to an unset cuota, one credit per class, and no packages', () => {
+  it('defaults pricing to one credit per class and no packages', () => {
     const settings = new TenantSettingsModel({
       tenantId: '64b7f0c2f1a2b3c4d5e6f701',
     });
 
-    expect(settings.cuotaPrice).toBeNull();
     expect(settings.creditsPerClass).toBe(1);
     expect(settings.creditPackages).toEqual([]);
   });

@@ -77,8 +77,6 @@ export interface BookingView {
   cancelledAt?: string;
   cancelledBy?: BookingCancelledBy;
   attendedAt?: string;
-  /** Membership that covered the seat instead of a credit; `null` otherwise. */
-  membershipId?: string | null;
   /** Resolved roster identity; `null` when missing or owned by another tenant. */
   member: MemberSummary | null;
   createdAt: string;
@@ -96,7 +94,6 @@ export interface BookingLike {
   cancelledBy?: BookingCancelledBy;
   attendedAt?: Date;
   passId?: Types.ObjectId | null;
-  membershipId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -115,7 +112,6 @@ export function toBookingView(
     ...(booking.cancelledAt ? { cancelledAt: booking.cancelledAt.toISOString() } : {}),
     ...(booking.cancelledBy ? { cancelledBy: booking.cancelledBy } : {}),
     ...(booking.attendedAt ? { attendedAt: booking.attendedAt.toISOString() } : {}),
-    membershipId: booking.membershipId ? String(booking.membershipId) : null,
     member,
     createdAt: booking.createdAt.toISOString(),
     updatedAt: booking.updatedAt.toISOString(),

@@ -3,21 +3,10 @@ import { Types } from 'mongoose';
 import { AppError } from '../../errors/app-error.js';
 import { FeePaymentModel } from '../../models/fee-payment.js';
 import { UserModel } from '../../models/user.js';
-import type {
-  CashConceptTotals,
-  CashPaymentEntry,
-  CashQuery,
-  CashRegisterView,
-  CashTotals,
-} from './cash.schemas.js';
+import type { CashQuery, CashRegisterView, CashSaleEntry } from './cash.schemas.js';
 
 export interface CashService {
   getRegister(tenantId: string, query: CashQuery): Promise<CashRegisterView>;
-}
-
-/** Zeroed bucket for one concept in the register split. */
-function emptyTotals(): CashTotals {
-  return { count: 0, amount: 0 };
 }
 
 /** First instant of the current UTC month. */
@@ -33,9 +22,9 @@ function startOfNextMonthUtc(now: Date): Date {
 /**
  * Admin-only cash register.
  *
- * Reads every fee payment collected inside the requested window, enriches it
- * with the member name from the same tenant, and totals the money. The window
- * is `[from, to)` so adjacent months never count the same payment twice.
+ * Reads every credit-package sale collected inside the requested window,
+ * enriches it with the member name from the same tenant, and totals the money.
+ * The window is `[from, to)` so adjacent months never count the same sale twice.
  */
 export function createCashService(): CashService {
   return {
@@ -49,15 +38,15 @@ export function createCashService(): CashService {
       }
 
       const tenant = new Types.ObjectId(tenantId);
-      const payments = await FeePaymentModel.find({
+      const rows = await FeePaymentModel.find({
         tenantId: tenant,
         paidAt: { $gte: from, $lt: to },
       })
         .sort({ paidAt: -1, _id: -1 })
-        .select('userId concept amount period paidAt')
+        .select('userId amount period paidAt receivedBy note')
         .lean();
 
-      const userIds = [...new Set(payments.map((payment) => String(payment.userId)))];
+      const userIds = [...new Set(rows.map((row) => String(row.userId)))];
       const users =
         userIds.length > 0
           ? await UserModel.find({
@@ -70,35 +59,24 @@ export function createCashService(): CashService {
 
       const nameById = new Map(users.map((user) => [String(user._id), user.name]));
 
-      const entries: CashPaymentEntry[] = payments.map((payment) => ({
-        id: String(payment._id),
-        userId: String(payment.userId),
-        userName: nameById.get(String(payment.userId)) ?? 'Usuario',
-        // Rows written before the ledger split carry no concept; they are cuotas.
-        concept: payment.concept ?? 'cuota',
-        amount: payment.amount,
-        period: payment.period,
-        paidAt: payment.paidAt.toISOString(),
+      const sales: CashSaleEntry[] = rows.map((row) => ({
+        id: String(row._id),
+        userId: String(row.userId),
+        userName: nameById.get(String(row.userId)) ?? 'Usuario',
+        amount: row.amount,
+        period: row.period,
+        paidAt: row.paidAt.toISOString(),
+        receivedBy: row.receivedBy ? String(row.receivedBy) : null,
+        note: row.note ?? null,
       }));
 
-      const amount = entries.reduce((sum, entry) => sum + entry.amount, 0);
-
-      const byConcept = entries.reduce<CashConceptTotals>(
-        (split, entry) => {
-          const bucket = split[entry.concept];
-          bucket.count += 1;
-          bucket.amount += entry.amount;
-          return split;
-        },
-        { cuota: emptyTotals(), credits: emptyTotals() },
-      );
+      const amount = sales.reduce((sum, sale) => sum + sale.amount, 0);
 
       return {
         from: from.toISOString(),
         to: to.toISOString(),
-        payments: entries,
-        totals: { count: entries.length, amount },
-        byConcept,
+        sales,
+        totals: { count: sales.length, amount },
       };
     },
   };

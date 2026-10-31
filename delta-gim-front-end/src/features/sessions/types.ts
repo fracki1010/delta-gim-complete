@@ -83,3 +83,18 @@ export interface GenerationResult {
   skipped: number;
   sessions: Session[];
 }
+
+/** Admin bulk cancellation over an inclusive date-only range. */
+export interface SuspendSessionsInput {
+  readonly activityId?: string | null;
+  readonly coachId?: string | null;
+  readonly from: string;
+  readonly to: string;
+  readonly reason?: string;
+}
+
+/** Result of one idempotent bulk cancellation call. */
+export interface SuspendSessionsResult {
+  suspended: number;
+  sessionIds: string[];
+}

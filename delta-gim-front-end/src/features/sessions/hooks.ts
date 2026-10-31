@@ -6,6 +6,7 @@ import {
   createSession,
   generateSessions,
   getAgenda,
+  suspendSessions,
   updateSession,
   type AgendaFilters,
 } from './api';
@@ -72,4 +73,10 @@ export function useCancelSession() {
 export function useGenerateSessions() {
   const invalidate = useSessionInvalidation();
   return useMutation({ mutationFn: generateSessions, onSuccess: invalidate });
+}
+
+/** Bulk suspension touches many occurrences, so every agenda and roster reloads. */
+export function useSuspendSessions() {
+  const invalidate = useSessionInvalidation();
+  return useMutation({ mutationFn: suspendSessions, onSuccess: invalidate });
 }

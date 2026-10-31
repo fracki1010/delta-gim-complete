@@ -5,6 +5,8 @@ import type {
   Session,
   SessionInput,
   SessionUpdateInput,
+  SuspendSessionsInput,
+  SuspendSessionsResult,
 } from './types';
 
 /** The backend wraps the agenda in `{ sessions }`. */
@@ -82,5 +84,22 @@ export async function generateSessions(input: GenerationInput): Promise<Generati
   return apiFetch<GenerationResult>('/sessions/generate', {
     method: 'POST',
     body: JSON.stringify(input),
+  });
+}
+
+/**
+ * Admin bulk cancellation over an inclusive date-only window. `from` and `to`
+ * are calendar dates, so the backend expands each boundary to a whole UTC day.
+ */
+export async function suspendSessions(input: SuspendSessionsInput): Promise<SuspendSessionsResult> {
+  return apiFetch<SuspendSessionsResult>('/sessions/suspend', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...(input.activityId ? { activityId: input.activityId } : {}),
+      ...(input.coachId ? { coachId: input.coachId } : {}),
+      from: input.from,
+      to: input.to,
+      ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
+    }),
   });
 }

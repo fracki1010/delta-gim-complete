@@ -118,15 +118,16 @@ export function buildApp(options: BuildAppOptions = {}): Express {
     createActivityScheduleService({ activityService, sessionService }),
   );
   const analyticsController = createAnalyticsController(createAnalyticsService());
-  const passController = createPassController(passService);
-  const sessionController = createSessionController(sessionService);
+  const passController = createPassController(passService, eventBus);
+  const sessionController = createSessionController(sessionService, eventBus);
   const bookingController = createBookingController(
     createBookingService({
       passService,
       notificationPort: createNotificationPort(notificationService),
     }),
+    eventBus,
   );
-  const waitlistController = createWaitlistController(createWaitlistService());
+  const waitlistController = createWaitlistController(createWaitlistService(), eventBus);
   const invitationController = createInvitationController(createInvitationService());
   const registrationTokenController = createRegistrationTokenController(
     createRegistrationTokenService(tokens),

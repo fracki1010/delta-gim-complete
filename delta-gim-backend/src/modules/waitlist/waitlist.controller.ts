@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
+import type { EventBus } from '../../live/event-bus.js';
 import type { WaitlistService } from './waitlist.service.js';
 
 export interface WaitlistController {
@@ -27,17 +28,25 @@ function actorOf(req: Parameters<RequestHandler>[0]): string {
 }
 
 /** HTTP mapping for FIFO waitlist entries and staff rosters. */
-export function createWaitlistController(service: WaitlistService): WaitlistController {
+export function createWaitlistController(
+  service: WaitlistService,
+  bus: EventBus,
+): WaitlistController {
   return {
     join: async (req, res) => {
       const { sessionId } = req.validated.params as { sessionId: string };
-      const result = await service.join(tenantOf(req), actorOf(req), sessionId);
+      const tenantId = tenantOf(req);
+      const result = await service.join(tenantId, actorOf(req), sessionId);
+      // Queue depth is rendered next to the seat counters on the agenda.
+      bus.publish(tenantId, ['agenda', 'bookings', 'waitlist']);
       res.status(201).json(result);
     },
 
     leave: async (req, res) => {
       const { id } = req.validated.params as { id: string };
-      await service.leave(tenantOf(req), actorOf(req), req.context.roles, id);
+      const tenantId = tenantOf(req);
+      await service.leave(tenantId, actorOf(req), req.context.roles, id);
+      bus.publish(tenantId, ['agenda', 'bookings', 'waitlist']);
       res.status(204).end();
     },
 

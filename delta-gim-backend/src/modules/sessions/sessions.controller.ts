@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
+import type { EventBus } from '../../live/event-bus.js';
 import type {
   CancelSessionBody,
   CreateSessionBody,
@@ -32,7 +33,7 @@ function tenantOf(req: Parameters<RequestHandler>[0]): string {
 }
 
 /** HTTP mapping for the tenant-scoped session agenda and staff writes. */
-export function createSessionController(service: SessionService): SessionController {
+export function createSessionController(service: SessionService, bus: EventBus): SessionController {
   return {
     list: async (req, res) => {
       const sessions = await service.list(tenantOf(req), req.validated.query as ListSessionsQuery);
@@ -46,40 +47,43 @@ export function createSessionController(service: SessionService): SessionControl
     },
 
     create: async (req, res) => {
-      const session = await service.create(tenantOf(req), req.validated.body as CreateSessionBody);
+      const tenantId = tenantOf(req);
+      const session = await service.create(tenantId, req.validated.body as CreateSessionBody);
+      bus.publish(tenantId, ['agenda', 'sessions']);
       res.status(201).json({ session });
     },
 
     generate: async (req, res) => {
-      const result = await service.generate(
-        tenantOf(req),
-        req.validated.body as GenerateSessionsBody,
-      );
+      const tenantId = tenantOf(req);
+      const result = await service.generate(tenantId, req.validated.body as GenerateSessionsBody);
+      // Read-time materialization is deliberately silent; only an explicit
+      // generation request invalidates the agenda for connected clients.
+      bus.publish(tenantId, ['agenda', 'sessions']);
       res.status(200).json(result);
     },
 
     update: async (req, res) => {
       const { id } = req.validated.params as { id: string };
-      const session = await service.update(
-        tenantOf(req),
-        id,
-        req.validated.body as UpdateSessionBody,
-      );
+      const tenantId = tenantOf(req);
+      const session = await service.update(tenantId, id, req.validated.body as UpdateSessionBody);
+      bus.publish(tenantId, ['agenda', 'sessions']);
       res.status(200).json({ session });
     },
 
     remove: async (req, res) => {
       const { id } = req.validated.params as { id: string };
       const { cancellationReason } = req.validated.body as CancelSessionBody;
-      await service.remove(tenantOf(req), id, cancellationReason);
+      const tenantId = tenantOf(req);
+      await service.remove(tenantId, id, cancellationReason);
+      // The cancellation cascade notifies every booked member.
+      bus.publish(tenantId, ['agenda', 'sessions', 'notifications']);
       res.status(204).end();
     },
 
     suspend: async (req, res) => {
-      const result = await service.suspend(
-        tenantOf(req),
-        req.validated.body as SuspendSessionsBody,
-      );
+      const tenantId = tenantOf(req);
+      const result = await service.suspend(tenantId, req.validated.body as SuspendSessionsBody);
+      bus.publish(tenantId, ['agenda', 'sessions', 'notifications']);
       res.status(200).json(result);
     },
 

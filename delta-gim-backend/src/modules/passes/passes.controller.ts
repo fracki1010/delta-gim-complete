@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
+import type { EventBus } from '../../live/event-bus.js';
 import type { GrantPassBody, PassHistoryQuery } from './passes.schemas.js';
 import type { PassService } from './passes.service.js';
 
@@ -29,11 +30,14 @@ function actorOf(req: Parameters<RequestHandler>[0]): string {
 }
 
 /** HTTP mapping for staff grants and member/staff pass reads. */
-export function createPassController(service: PassService): PassController {
+export function createPassController(service: PassService, bus: EventBus): PassController {
   return {
     grant: async (req, res) => {
       const input = req.validated.body as GrantPassBody;
-      const pass = await service.grantPass(tenantOf(req), actorOf(req), input);
+      const tenantId = tenantOf(req);
+      const pass = await service.grantPass(tenantId, actorOf(req), input);
+      // A grant also writes the member's `pass_granted` notification.
+      bus.publish(tenantId, ['passes', 'notifications']);
       res.status(201).json({ pass });
     },
 

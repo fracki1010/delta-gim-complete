@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
+import type { EventBus } from '../../live/event-bus.js';
 import type {
   AttendanceBody,
   BookingOnBehalfBody,
@@ -34,24 +35,31 @@ function actorOf(req: Parameters<RequestHandler>[0]): string {
 }
 
 /** HTTP mapping for member bookings, staff rosters, and attendance. */
-export function createBookingController(service: BookingService): BookingController {
+export function createBookingController(service: BookingService, bus: EventBus): BookingController {
   return {
     book: async (req, res) => {
       const { sessionId } = req.validated.params as { sessionId: string };
-      const booking = await service.book(tenantOf(req), actorOf(req), sessionId);
+      const tenantId = tenantOf(req);
+      const booking = await service.book(tenantId, actorOf(req), sessionId);
+      bus.publish(tenantId, ['agenda', 'bookings']);
       res.status(201).json({ booking });
     },
 
     bookOnBehalf: async (req, res) => {
       const { sessionId } = req.validated.params as { sessionId: string };
       const { userId } = req.validated.body as BookingOnBehalfBody;
-      const booking = await service.bookOnBehalf(tenantOf(req), userId, sessionId);
+      const tenantId = tenantOf(req);
+      const booking = await service.bookOnBehalf(tenantId, userId, sessionId);
+      bus.publish(tenantId, ['agenda', 'bookings']);
       res.status(201).json({ booking });
     },
 
     cancel: async (req, res) => {
       const { id } = req.validated.params as { id: string };
-      await service.cancel(tenantOf(req), actorOf(req), req.context.roles, id);
+      const tenantId = tenantOf(req);
+      await service.cancel(tenantId, actorOf(req), req.context.roles, id);
+      // Cancelling can promote a waiter, which writes an in-app notification.
+      bus.publish(tenantId, ['agenda', 'bookings', 'notifications']);
       res.status(204).end();
     },
 

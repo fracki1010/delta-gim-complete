@@ -8,12 +8,7 @@ import { describeMutationError } from '../src/components/ui/Toast';
 import type { Activity } from '../src/features/activities/types';
 import type { AuthUser } from '../src/features/auth/types';
 import { BookingPage } from '../src/features/booking/pages/BookingPage';
-import {
-  addDaysToKey,
-  buildWeekDays,
-  formatDayAriaLabel,
-  startOfWeek,
-} from '../src/features/booking/lib/dates';
+import { addDaysToKey, formatDayAriaLabel, todayDateKey } from '../src/features/booking/lib/dates';
 import { useBookSession, useCancelBooking } from '../src/features/bookings/hooks';
 import type { Booking } from '../src/features/bookings/types';
 import type { Session } from '../src/features/sessions/types';
@@ -51,8 +46,6 @@ const activities: Activity[] = [
 ];
 
 const AGENDA_KEY = queryKeys.sessions.agenda('2026-10-19', '2026-10-25');
-const currentMonday = buildWeekDays(startOfWeek())[0] as string;
-const nextMonday = buildWeekDays(addDaysToKey(startOfWeek(), 7))[0] as string;
 
 function sessionFixture(
   id: string,
@@ -162,6 +155,7 @@ function stubBooking(options: StubOptions) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -285,11 +279,14 @@ describe('booking mutations', () => {
 
 describe('BookingPage actions', () => {
   it('hides actions for a session that already started', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    const today = todayDateKey();
     const user = userEvent.setup();
-    stubBooking({ sessions: [sessionFixture('started', currentMonday, 10, 5)] });
+    stubBooking({ sessions: [sessionFixture('started', today, 0, 5)] });
 
     renderWithRouter(<BookingPage />, { initialUser: member });
-    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(currentMonday) }));
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(today) }));
 
     expect(await screen.findByText('CrossFit')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
@@ -298,8 +295,9 @@ describe('BookingPage actions', () => {
 
   it('offers the waitlist for a sold-out session and confirms the position', async () => {
     const user = userEvent.setup();
+    const nextWeekStart = addDaysToKey(todayDateKey(), 7);
     stubBooking({
-      sessions: [sessionFixture('sold-out', nextMonday, 15, 0)],
+      sessions: [sessionFixture('sold-out', nextWeekStart, 15, 0)],
       onJoinWaitlist: () =>
         Promise.resolve(json({ waitlistEntry: { id: 'entry-1' }, position: 3 }, 201)),
     });
@@ -320,8 +318,9 @@ describe('BookingPage actions', () => {
   it('rolls back an optimistic booking and maps the server error', async () => {
     const user = userEvent.setup();
     const pending = deferred<Response>();
+    const nextWeekStart = addDaysToKey(todayDateKey(), 7);
     stubBooking({
-      sessions: [sessionFixture('free', nextMonday, 15, 5)],
+      sessions: [sessionFixture('free', nextWeekStart, 15, 5)],
       onBook: () => pending.promise,
     });
 

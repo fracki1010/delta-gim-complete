@@ -3,13 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BookingPage } from '../src/features/booking/pages/BookingPage';
-import {
-  addDaysToKey,
-  buildWeekDays,
-  formatDayAriaLabel,
-  startOfWeek,
-  todayDateKey,
-} from '../src/features/booking/lib/dates';
+import { addDaysToKey, formatDayAriaLabel, todayDateKey } from '../src/features/booking/lib/dates';
 import type { Activity } from '../src/features/activities/types';
 import type { AuthUser } from '../src/features/auth/types';
 import type { Session } from '../src/features/sessions/types';
@@ -82,15 +76,14 @@ function sessionFixture(
   };
 }
 
-const weekDays = buildWeekDays(startOfWeek());
-const monday = weekDays[0] as string;
-const tuesday = weekDays[1] as string;
+const todayKey = todayDateKey();
+const tomorrowKey = addDaysToKey(todayKey, 1);
 
 function agendaSessions(): Session[] {
   return [
-    sessionFixture('monday-cross', 'activity-cross', `${monday}T15:00:00.000Z`, 5),
-    sessionFixture('monday-cycle', 'activity-cycle', `${monday}T17:00:00.000Z`, 2),
-    sessionFixture('tuesday-cross', 'activity-cross', `${tuesday}T16:00:00.000Z`, 0),
+    sessionFixture('today-cross', 'activity-cross', `${todayKey}T15:00:00.000Z`, 5),
+    sessionFixture('today-cycle', 'activity-cycle', `${todayKey}T17:00:00.000Z`, 2),
+    sessionFixture('tomorrow-cross', 'activity-cross', `${tomorrowKey}T16:00:00.000Z`, 0),
   ];
 }
 
@@ -141,14 +134,14 @@ describe('BookingPage', () => {
     renderWithRouter(<BookingPage />, { initialUser: member });
 
     // Start from a known day; the default is now "today".
-    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(monday) }));
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(todayKey) }));
     expect(await screen.findAllByTestId('class-card')).toHaveLength(2);
 
-    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(tuesday) }));
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(tomorrowKey) }));
     await waitFor(() => expect(screen.getAllByTestId('class-card')).toHaveLength(1));
     expect(screen.queryByText('Cycling')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(monday) }));
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(todayKey) }));
     await waitFor(() => expect(screen.getAllByTestId('class-card')).toHaveLength(2));
 
     await user.click(screen.getByRole('button', { name: /Cycle/ }));
@@ -167,17 +160,53 @@ describe('BookingPage', () => {
     expect(await screen.findByText('No hay clases programadas')).toBeInTheDocument();
   });
 
+  it('starts the window today and blocks the previous week', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    const today = todayDateKey();
+    const yesterday = addDaysToKey(today, -1);
+    const lastVisibleDay = addDaysToKey(today, 6);
+    const firstHiddenDay = addDaysToKey(today, 7);
+    stubAgenda([]);
+    const user = userEvent.setup();
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    expect(await screen.findByText('No hay clases programadas')).toBeInTheDocument();
+    // The window is [today .. today + 6]; the past is never rendered.
+    expect(
+      screen.getByRole('button', { name: formatDayAriaLabel(lastVisibleDay) }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: formatDayAriaLabel(yesterday) })).toBeNull();
+    expect(screen.queryByRole('button', { name: formatDayAriaLabel(firstHiddenDay) })).toBeNull();
+
+    // At the start of the window there is nothing behind today.
+    expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Semana siguiente' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Semana siguiente' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeEnabled(),
+    );
+
+    // Returning to the today window disables it again.
+    await user.click(screen.getByRole('button', { name: 'Semana anterior' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled(),
+    );
+  });
+
   it('shows the resolved coach and the waitlist depth when sold out', async () => {
     const user = userEvent.setup();
     stubAgenda([
-      sessionFixture('monday-cross', 'activity-cross', `${monday}T15:00:00.000Z`, 0, {
+      sessionFixture('today-cross', 'activity-cross', `${todayKey}T15:00:00.000Z`, 0, {
         coach: { id: 'coach-1', name: 'Coach Ana', avatarUrl: null },
         waitingCount: 3,
       }),
     ]);
 
     renderWithRouter(<BookingPage />, { initialUser: member });
-    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(monday) }));
+    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(todayKey) }));
 
     expect(await screen.findByText('Coach Ana')).toBeInTheDocument();
     expect(await screen.findByText('Agotado · 3 en espera')).toBeInTheDocument();

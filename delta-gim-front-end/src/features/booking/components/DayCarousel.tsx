@@ -11,16 +11,22 @@ export interface DayCarouselProps {
   readonly selectedDay: string;
   /** Today's date key, highlighted so the current day is never ambiguous. */
   readonly today: string;
+  /**
+   * Whether the range can move to the previous week. The member agenda starts
+   * at today and disables it so past days are never reachable.
+   */
+  readonly canGoPrevious?: boolean;
   readonly onSelectDay: (day: string) => void;
   readonly onPreviousWeek: () => void;
   readonly onNextWeek: () => void;
 }
 
-/** Week switcher and Monday-to-Sunday day chips. */
+/** Week switcher and day chips for the visible seven-day range. */
 export function DayCarousel({
   days,
   selectedDay,
   today,
+  canGoPrevious = true,
   onSelectDay,
   onPreviousWeek,
   onNextWeek,
@@ -28,7 +34,12 @@ export function DayCarousel({
   return (
     <Box>
       <Stack direction="row" sx={{ mb: 1, alignItems: 'center', justifyContent: 'space-between' }}>
-        <IconButton aria-label="Semana anterior" onClick={onPreviousWeek} sx={{ flexShrink: 0 }}>
+        <IconButton
+          aria-label="Semana anterior"
+          onClick={onPreviousWeek}
+          disabled={!canGoPrevious}
+          sx={{ flexShrink: 0 }}
+        >
           <MaterialSymbol name="chevron_left" />
         </IconButton>
         <Typography variant="overline" color="text.secondary">

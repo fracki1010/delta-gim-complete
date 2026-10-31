@@ -29,7 +29,6 @@ import {
   formatMonthLabel,
   groupSessionsByDay,
   resolveAgendaTimeZone,
-  startOfWeek,
   todayDateKey,
 } from '../lib/dates';
 
@@ -40,9 +39,9 @@ export function BookingPage() {
   const theme = useTheme();
   const { user } = useAuth();
 
-  const [weekStart, setWeekStart] = useState(() => startOfWeek());
-  // Start on today, not Monday: earlier days in the week are already past and
-  // their sessions cannot be booked, which reads as "nothing available".
+  // The agenda is a rolling seven-day window from today. Past days cannot be
+  // booked, so showing them reads as "nothing available".
+  const [weekStart, setWeekStart] = useState(() => todayDateKey());
   const [selectedDay, setSelectedDay] = useState(() => todayDateKey());
   const [category, setCategory] = useState<ActivityFilter>('all');
   // Once the member picks a day, the agenda must never move it for them.
@@ -148,6 +147,11 @@ export function BookingPage() {
   };
 
   const shiftWeek = (direction: 1 | -1) => {
+    // The window can never move before today; the control is disabled anyway,
+    // but the guard keeps the invariant if it is ever called programmatically.
+    if (direction === -1 && weekStart <= today) {
+      return;
+    }
     const nextStart = addDaysToKey(weekStart, direction * 7);
     // Changing weeks re-opens the default-day choice for the new week.
     manualDaySelection.current = false;
@@ -178,6 +182,7 @@ export function BookingPage() {
         days={days}
         selectedDay={selectedDay}
         today={today}
+        canGoPrevious={weekStart !== today}
         onSelectDay={handleSelectDay}
         onPreviousWeek={() => shiftWeek(-1)}
         onNextWeek={() => shiftWeek(1)}

@@ -73,8 +73,27 @@ export interface GenerationInput {
   zone?: string;
   timezone: string;
   from: string;
-  to: string;
+  /** `null` or omitted means the recurrence is infinite and rolls month by month. */
+  to: string | null;
   exceptions?: string[];
+}
+
+/** A stored weekly recurrence rule; infinite rules carry `endsOn: null`. */
+export interface SessionRule {
+  id: string;
+  activityId: string;
+  coachId: string | null;
+  /** ISO weekdays, Monday `1` through Sunday `7`. */
+  weekdays: number[];
+  startTime: string;
+  durationMinutes: number;
+  capacity: number;
+  timezone: string;
+  /** First calendar date included in the recurrence. */
+  startsOn: string;
+  /** Last calendar date, or `null` for an infinite rule. */
+  endsOn: string | null;
+  isActive: boolean;
 }
 
 /** Result of one idempotent generation call. */

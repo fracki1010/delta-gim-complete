@@ -46,6 +46,8 @@ export const queryKeys = {
       ] as const,
     /** One occurrence, keyed for edit flows that need a fresh copy. */
     detail: (id: string) => [...root, 'sessions', 'detail', id] as const,
+    /** Active recurrence rules of the tenant (admin console). */
+    rules: () => [...root, 'sessions', 'rules'] as const,
   },
   bookings: {
     all: () => [...root, 'bookings'] as const,

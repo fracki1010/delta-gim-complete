@@ -4,6 +4,7 @@ import type {
   GenerationResult,
   Session,
   SessionInput,
+  SessionRule,
   SessionUpdateInput,
   SuspendSessionsInput,
   SuspendSessionsResult,
@@ -16,6 +17,11 @@ interface SessionsEnvelope {
 
 interface SessionEnvelope {
   session: Session;
+}
+
+/** The backend wraps the active recurrence rules in `{ rules }`. */
+interface SessionRulesEnvelope {
+  rules: SessionRule[];
 }
 
 export interface AgendaFilters {
@@ -102,4 +108,18 @@ export async function suspendSessions(input: SuspendSessionsInput): Promise<Susp
       ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
     }),
   });
+}
+
+/** Active recurrence rules of the tenant. Admin console only. */
+export async function listSessionRules(): Promise<SessionRule[]> {
+  const { rules } = await apiFetch<SessionRulesEnvelope>('/sessions/rules');
+  return rules;
+}
+
+/**
+ * Deactivate a rule: it stops materializing future sessions while the ones
+ * already generated stay in place.
+ */
+export async function deactivateSessionRule(id: string): Promise<void> {
+  await apiFetch<void>(`/sessions/rules/${id}`, { method: 'DELETE' });
 }

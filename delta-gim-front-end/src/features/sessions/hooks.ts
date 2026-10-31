@@ -4,8 +4,10 @@ import { queryKeys } from '../../lib/query-keys';
 import {
   cancelSession,
   createSession,
+  deactivateSessionRule,
   generateSessions,
   getAgenda,
+  listSessionRules,
   suspendSessions,
   updateSession,
   type AgendaFilters,
@@ -79,4 +81,30 @@ export function useGenerateSessions() {
 export function useSuspendSessions() {
   const invalidate = useSessionInvalidation();
   return useMutation({ mutationFn: suspendSessions, onSuccess: invalidate });
+}
+
+/** Active recurrence rules, admin console only. */
+export function useSessionRules(options: { readonly enabled?: boolean } = {}) {
+  const { enabled = true } = options;
+  return useQuery({
+    queryKey: queryKeys.sessions.rules(),
+    queryFn: listSessionRules,
+    staleTime: 60_000,
+    enabled,
+  });
+}
+
+/**
+ * Stopping a rule cancels future materialization only, so the agenda may still
+ * show the sessions already generated; both the rule list and agenda reload.
+ */
+export function useDeactivateSessionRule() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deactivateSessionRule,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.rules() });
+    },
+  });
 }

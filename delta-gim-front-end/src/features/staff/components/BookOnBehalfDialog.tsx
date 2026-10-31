@@ -33,7 +33,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   USER_NOT_FOUND: 'No se encontró el socio.',
 };
 
-function describeOnBehalfError(error: unknown): string {
+/** Shared by the session-first and member-first desk booking flows. */
+export function describeOnBehalfError(error: unknown): string {
   if (error instanceof ApiError) {
     return ERROR_MESSAGES[error.code] ?? error.message;
   }

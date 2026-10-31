@@ -17,7 +17,8 @@ import { useNavigate, useParams } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, describeMutationError, type ToastMessage } from '../../../components/ui/Toast';
 import { formatCalendarDate, formatCurrency, formatMonthPeriod } from '../../../lib/format';
-import { roleLabel } from '../../auth/roles';
+import { useAuth } from '../../auth/hooks';
+import { hasAnyRole, roleLabel } from '../../auth/roles';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useGrantPass, useUserPassHistory, useUserPasses } from '../../passes/hooks';
@@ -27,6 +28,7 @@ import { useSettings } from '../../settings/hooks';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
 import { usePayMembership, useUpdateMedical, useUser, useUserPayments } from '../../users/hooks';
 import type { FeePayment, UserSummary } from '../../users/types';
+import { BookMemberSessionDialog } from '../components/BookMemberSessionDialog';
 import { FormDialog } from '../components/FormDialog';
 import { MEDICAL_STATUS_META, MEMBERSHIP_STATUS_META } from '../components/memberStatus';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
@@ -151,8 +153,12 @@ export function MemberDetailPage() {
   const theme = useTheme();
   const { color } = theme.tokens;
   const navigate = useNavigate();
+  const { roles } = useAuth();
   const { userId } = useParams<{ userId: string }>();
   const memberId = userId ?? null;
+  // The route already restricts the screen; the action stays explicit so a
+  // coach-only actor never sees a desk-only booking shortcut.
+  const canBookMember = hasAnyRole(roles, ['reception', 'admin']);
 
   const userQuery = useUser(memberId);
   const passesQuery = useUserPasses(memberId);
@@ -172,6 +178,8 @@ export function MemberDetailPage() {
   const [medicalDate, setMedicalDate] = useState('');
   const [medicalNone, setMedicalNone] = useState(true);
   const [medicalError, setMedicalError] = useState<string | null>(null);
+
+  const [bookOpen, setBookOpen] = useState(false);
 
   const [grantOpen, setGrantOpen] = useState(false);
   const [grantPackage, setGrantPackage] = useState('custom');
@@ -465,6 +473,28 @@ export function MemberDetailPage() {
                   </Typography>
                 </SectionCard>
 
+                {canBookMember ? (
+                  <SectionCard
+                    title="Clases"
+                    icon="event_available"
+                    action={
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => setBookOpen(true)}
+                        startIcon={<MaterialSymbol name="event_available" size={18} />}
+                        sx={{ minHeight: 44 }}
+                      >
+                        Anotar en clase
+                      </Button>
+                    }
+                  >
+                    <Typography variant="body2" color="text.secondary">
+                      Anotá al socio en una clase de los próximos 7 días sin abrir la agenda.
+                    </Typography>
+                  </SectionCard>
+                ) : null}
+
                 <SectionCard
                   title="Apto médico"
                   icon="medical_information"
@@ -567,6 +597,16 @@ export function MemberDetailPage() {
 
       {user ? (
         <>
+          {canBookMember ? (
+            <BookMemberSessionDialog
+              open={bookOpen}
+              memberId={user.id}
+              memberName={user.name}
+              onClose={() => setBookOpen(false)}
+              onFeedback={setToast}
+            />
+          ) : null}
+
           <FormDialog
             open={payOpen}
             title={`Registrar pago de ${user.name}`}

@@ -5,9 +5,11 @@ import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../src/app/router';
+import type { Activity } from '../src/features/activities/types';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
 import type { CreditMovement, Pass, PassSummary } from '../src/features/passes/types';
+import type { Session } from '../src/features/sessions/types';
 import type { TenantSettings } from '../src/features/settings/types';
 import type { FeePayment, UserDetail } from '../src/features/users/types';
 import { ApiError } from '../src/lib/api-client';
@@ -30,6 +32,14 @@ const reception: AuthUser = {
   roles: ['reception'],
   tenantId: 'tenant-1',
   status: 'active',
+};
+
+const coach: AuthUser = {
+  ...reception,
+  id: 'user-coach',
+  email: 'coach@example.com',
+  displayName: 'Coach',
+  roles: ['coach'],
 };
 
 const ada: UserDetail = {
@@ -105,12 +115,55 @@ interface CapturedCalls {
   readonly grants: unknown[];
   readonly payments: unknown[];
   readonly medical: unknown[];
+  readonly onBehalf: unknown[];
+}
+
+/** Activity shown beside the desk-booking rows. */
+const ACTIVITY: Activity = {
+  id: 'activity-1',
+  tenantId: 'tenant-1',
+  name: 'CrossFit',
+  category: 'cross',
+  durationMinutes: 60,
+  defaultCapacity: 10,
+  defaultCoachId: null,
+  creditCost: null,
+  isActive: true,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+/** A scheduled class a few hours from now, so it always lands in the 7-day window. */
+function upcomingSession(id: string, hoursFromNow = 3, overrides: Partial<Session> = {}): Session {
+  const start = new Date(Date.now() + hoursFromNow * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  return {
+    id,
+    tenantId: 'tenant-1',
+    activityId: 'activity-1',
+    coachId: null,
+    coach: null,
+    startAt: start.toISOString(),
+    endAt: end.toISOString(),
+    timezone: 'UTC',
+    capacity: 10,
+    bookedCount: 4,
+    availableSpots: 6,
+    waitingCount: 0,
+    status: 'scheduled',
+    source: 'manual',
+    createdAt: start.toISOString(),
+    updatedAt: start.toISOString(),
+    ...overrides,
+  };
 }
 
 interface StubOptions {
   readonly forbidden?: boolean;
   readonly user?: UserDetail;
   readonly settings?: TenantSettings;
+  readonly sessions?: Session[];
+  readonly activities?: Activity[];
 }
 
 /** Member-detail stub: profile, passes, history, fee history and the mutations. */
@@ -118,8 +171,10 @@ function stubDetail({
   forbidden = false,
   user = ada,
   settings: tenantSettings = settings,
+  sessions = [],
+  activities = [ACTIVITY],
 }: StubOptions = {}): CapturedCalls {
-  const calls: CapturedCalls = { grants: [], payments: [], medical: [] };
+  const calls: CapturedCalls = { grants: [], payments: [], medical: [], onBehalf: [] };
 
   apiFetch.mockImplementation((path: string, init?: RequestInit) => {
     const url = new URL(path, 'http://localhost');
@@ -173,13 +228,37 @@ function stubDetail({
       return Promise.resolve({ user });
     }
 
+    if (url.pathname === '/activities' && method === 'GET') {
+      return Promise.resolve({ activities });
+    }
+
+    if (url.pathname === '/sessions' && method === 'GET') {
+      return Promise.resolve({ sessions });
+    }
+
+    if (url.pathname.endsWith('/bookings/on-behalf') && method === 'POST') {
+      calls.onBehalf.push({ path: url.pathname, body: JSON.parse(String(init?.body)) });
+      return Promise.resolve({
+        booking: {
+          id: 'booking-1',
+          tenantId: 'tenant-1',
+          sessionId: 'session-1',
+          userId: 'member-1',
+          status: 'booked',
+          bookedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      });
+    }
+
     return Promise.resolve({});
   });
 
   return calls;
 }
 
-function renderDetail() {
+function renderDetail(actor: AuthUser = reception) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: 0 } },
   });
@@ -192,7 +271,7 @@ function renderDetail() {
     ...render(
       <ThemeProvider theme={theme} defaultMode="dark">
         <QueryClientProvider client={queryClient}>
-          <AuthProvider initialUser={reception}>
+          <AuthProvider initialUser={actor}>
             <RouterProvider router={router} />
           </AuthProvider>
         </QueryClientProvider>
@@ -408,5 +487,73 @@ describe('member detail screen', () => {
     renderDetail();
 
     expect(await screen.findByText('Acceso denegado', {}, WAIT)).toBeInTheDocument();
+  });
+
+  it('opens the desk booking dialog with the upcoming week of classes', async () => {
+    stubDetail({ sessions: [upcomingSession('session-1')] });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Anotar en clase' }));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Anotar a Ada Lovelace en una clase',
+    });
+    expect(await within(dialog).findByText('CrossFit', {}, WAIT)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /CrossFit/ })).toBeInTheDocument();
+  });
+
+  it('books the member on their behalf from the member profile', async () => {
+    const calls = stubDetail({ sessions: [upcomingSession('session-1')] });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Anotar en clase' }));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Anotar a Ada Lovelace en una clase',
+    });
+    const row = await within(dialog).findByRole('button', { name: /CrossFit/ }, WAIT);
+    await user.click(row);
+
+    expect(
+      await screen.findByText('Ada Lovelace se anotó en la clase.', {}, WAIT),
+    ).toBeInTheDocument();
+    expect(calls.onBehalf).toEqual([
+      { path: '/sessions/session-1/bookings/on-behalf', body: { userId: 'member-1' } },
+    ]);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Anotar a Ada Lovelace en una clase' }),
+      ).toBeNull(),
+    );
+  });
+
+  it('offers no bookable row for a sold-out class', async () => {
+    const calls = stubDetail({
+      sessions: [upcomingSession('session-1', 3, { availableSpots: 0, bookedCount: 10 })],
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Anotar en clase' }));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Anotar a Ada Lovelace en una clase',
+    });
+    const row = await within(dialog).findByRole('button', { name: /Agotado/ }, WAIT);
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(calls.onBehalf).toHaveLength(0);
+  });
+
+  it('hides the desk booking action from a coach-only actor', async () => {
+    stubDetail();
+    renderDetail(coach);
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    expect(screen.queryByRole('button', { name: 'Anotar en clase' })).toBeNull();
   });
 });

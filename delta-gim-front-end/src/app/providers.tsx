@@ -5,6 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router';
 import { PwaUpdatePrompt } from '../components/pwa/PwaUpdatePrompt';
 import { AuthProvider } from '../features/auth/context';
+import { useLiveEvents } from '../features/live/useLiveEvents';
 import { queryClient } from '../lib/query-client';
 import { theme } from '../theme/theme';
 import { router } from './router';
@@ -16,6 +17,12 @@ import { router } from './router';
  */
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
 
+/** Headless subscriber: keeps TanStack Query in sync with tenant live events. */
+function LiveEvents() {
+  useLiveEvents();
+  return null;
+}
+
 /** Root composition: theme + baseline + query client + Google + auth + router. */
 export function AppProviders() {
   return (
@@ -24,6 +31,7 @@ export function AppProviders() {
       <QueryClientProvider client={queryClient}>
         <GoogleOAuthProvider clientId={googleClientId}>
           <AuthProvider>
+            <LiveEvents />
             <RouterProvider router={router} />
             <PwaUpdatePrompt />
           </AuthProvider>

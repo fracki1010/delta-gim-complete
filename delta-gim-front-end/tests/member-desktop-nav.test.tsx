@@ -110,9 +110,25 @@ describe('MemberLayout navigation', () => {
     renderMemberShell();
 
     expect(screen.queryByRole('navigation', { name: 'Destinos del socio' })).toBeNull();
-    expect(screen.getByRole('navigation')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ayuda' })).toHaveClass('Mui-selected');
+    const bottomNav = screen.getByRole('navigation');
+    expect(bottomNav).toBeInTheDocument();
+
+    // Phones expose four destinations; Perfil lives behind the avatar.
+    expect(within(bottomNav).getByRole('button', { name: 'Reservar' })).toBeInTheDocument();
+    expect(within(bottomNav).getByRole('button', { name: 'Mis Clases' })).toBeInTheDocument();
+    expect(within(bottomNav).getByRole('button', { name: 'Coach' })).toBeInTheDocument();
+    expect(within(bottomNav).getByRole('button', { name: 'Ayuda' })).toHaveClass('Mui-selected');
+    expect(within(bottomNav).queryByRole('button', { name: 'Perfil' })).toBeNull();
     expect(await screen.findByText('contenido de ayuda')).toBeInTheDocument();
+  });
+
+  it('leaves the bottom navigation without a selected action on Perfil', async () => {
+    renderMemberShell('/member/perfil');
+
+    const bottomNav = screen.getByRole('navigation');
+    expect(within(bottomNav).queryByRole('button', { name: 'Perfil' })).toBeNull();
+    expect(bottomNav.querySelector('.Mui-selected')).toBeNull();
+    expect(await screen.findByText('contenido de perfil')).toBeInTheDocument();
   });
 
   it('reaches Perfil through the account avatar', async () => {

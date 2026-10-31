@@ -233,7 +233,9 @@ describe('Perfil navigation', () => {
 
     expect(await screen.findByRole('heading', { name: 'Perfil' }, WAIT)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/member/perfil');
-    expect(screen.getByRole('button', { name: 'Perfil' })).toHaveClass('Mui-selected');
+    // Perfil is not a bottom-nav action; the bar simply has no selected item.
+    expect(screen.queryByRole('button', { name: 'Perfil' })).toBeNull();
+    expect(screen.getByRole('navigation').querySelector('.Mui-selected')).toBeNull();
     expect(await screen.findByText('Ada Lovelace', {}, WAIT)).toBeInTheDocument();
   });
 
@@ -245,6 +247,6 @@ describe('Perfil navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Perfil' }, WAIT)).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/member/perfil');
-    expect(screen.getByRole('button', { name: 'Perfil' })).toHaveClass('Mui-selected');
+    expect(screen.queryByRole('button', { name: 'Perfil' })).toBeNull();
   });
 });

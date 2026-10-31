@@ -28,6 +28,9 @@ const HELP = { path: '/member/ayuda', label: 'Ayuda', icon: 'help' } as const;
 const PROFILE = { path: '/member/perfil', label: 'Perfil', icon: 'person' } as const;
 
 const DESTINATIONS = [BOOKING, MY_CLASSES, COACH, HELP, PROFILE] as const;
+// The bottom bar keeps four thumb-friendly destinations; Perfil lives behind
+// the app-bar avatar so it does not compete for the narrow phone width.
+const BOTTOM_NAV_DESTINATIONS = [BOOKING, MY_CLASSES, COACH, HELP] as const;
 
 function resolveDestination(pathname: string) {
   if (pathname.startsWith(MY_CLASSES.path)) return MY_CLASSES;
@@ -176,7 +179,7 @@ export function MemberLayout() {
             onChange={(_event, value) => navigate(String(value))}
             sx={{
               bgcolor: 'transparent',
-              // Five destinations must fit a 320px screen: MUI's default 80px
+              // Four destinations must fit a 320px screen: MUI's default 80px
               // minimum per action would overflow the bar.
               '& .MuiBottomNavigationAction-root': {
                 color: 'text.secondary',
@@ -196,7 +199,7 @@ export function MemberLayout() {
               '& .MuiBottomNavigationAction-label.Mui-selected': { fontWeight: 600 },
             }}
           >
-            {DESTINATIONS.map((destination) => (
+            {BOTTOM_NAV_DESTINATIONS.map((destination) => (
               <BottomNavigationAction
                 key={destination.path}
                 value={destination.path}

@@ -14,6 +14,8 @@ interface PassEnvelope {
 
 const EMPTY_SUMMARY: PassSummary = {
   availableCredits: 0,
+  generalCredits: 0,
+  personalCredits: 0,
   activePasses: 0,
   nextExpiresAt: null,
 };

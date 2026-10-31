@@ -1,3 +1,4 @@
+import type { CreditKind } from '../passes/types';
 import type { Session } from '../sessions/types';
 
 /** Activity families exposed by `GET /activities`. */
@@ -20,6 +21,8 @@ export interface Activity {
   icon?: string;
   /** Credits this activity costs per seat; `null` inherits the tenant default. */
   creditCost: number | null;
+  /** Credit family this activity spends; `general` for group classes. */
+  creditKind: CreditKind;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -55,5 +58,7 @@ export interface ActivityInput {
   icon?: string;
   /** `null` explicitly inherits the tenant default; omit to leave untouched. */
   creditCost?: number | null;
+  /** Credit family this activity spends; omit to keep the stored value. */
+  creditKind?: CreditKind;
   isActive?: boolean;
 }

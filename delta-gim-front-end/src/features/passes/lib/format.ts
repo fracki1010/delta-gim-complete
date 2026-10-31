@@ -1,4 +1,4 @@
-import type { Pass, PassType } from '../types';
+import type { CreditKind, Pass, PassType } from '../types';
 
 /** Spanish labels for the bundle families the backend exposes. */
 export const PASS_TYPE_LABELS: Record<PassType, string> = {
@@ -7,6 +7,12 @@ export const PASS_TYPE_LABELS: Record<PassType, string> = {
 };
 
 export const PASS_TYPES: readonly PassType[] = ['single', 'pack'];
+
+/** Spanish labels for the two credit families. */
+export const CREDIT_KIND_LABELS: Record<CreditKind, string> = {
+  general: 'General',
+  personal: 'Personalizado',
+};
 
 export type PassStatus = 'active' | 'expired' | 'exhausted';
 

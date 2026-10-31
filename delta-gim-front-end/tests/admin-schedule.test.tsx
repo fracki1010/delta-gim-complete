@@ -67,6 +67,7 @@ const ACTIVITY: Activity = {
   defaultCapacity: 12,
   defaultCoachId: null,
   creditCost: null,
+  creditKind: 'general',
   isActive: true,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',

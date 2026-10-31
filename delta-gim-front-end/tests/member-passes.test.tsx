@@ -27,6 +27,7 @@ function makePass(overrides: Partial<Pass> = {}): Pass {
     remaining: 3,
     granted: 5,
     type: 'pack',
+    creditKind: 'general',
     expiresAt: '2030-01-01T00:00:00.000Z',
     grantedBy: 'user-reception',
     active: true,
@@ -39,6 +40,8 @@ function makePass(overrides: Partial<Pass> = {}): Pass {
 function makeSummary(overrides: Partial<PassSummary> = {}): PassSummary {
   return {
     availableCredits: 3,
+    generalCredits: 3,
+    personalCredits: 0,
     activePasses: 1,
     nextExpiresAt: '2030-01-01T00:00:00.000Z',
     ...overrides,
@@ -148,7 +151,13 @@ describe('passes query wiring', () => {
 
     await expect(listMyPasses()).resolves.toEqual({
       passes: [],
-      summary: { availableCredits: 0, activePasses: 0, nextExpiresAt: null },
+      summary: {
+        availableCredits: 0,
+        generalCredits: 0,
+        personalCredits: 0,
+        activePasses: 0,
+        nextExpiresAt: null,
+      },
     });
 
     const result = await listUserPasses('member-1');

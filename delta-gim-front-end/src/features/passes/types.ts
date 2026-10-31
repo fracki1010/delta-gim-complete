@@ -3,6 +3,15 @@ import type { BookingStatus } from '../bookings/types';
 /** Bundle families an operator can grant, mirroring the backend vocabulary. */
 export type PassType = 'single' | 'pack';
 
+/**
+ * Credit families a pass can hold. Group activities spend `general` credits;
+ * personalized activities prefer `personal` credits and fall back to general.
+ */
+export type CreditKind = 'general' | 'personal';
+
+/** Selectable families, in display order. */
+export const CREDIT_KINDS: readonly CreditKind[] = ['general', 'personal'];
+
 /** One credit bundle owned by a member. Instants are ISO-8601 strings. */
 export interface Pass {
   id: string;
@@ -11,6 +20,7 @@ export interface Pass {
   remaining: number;
   granted: number;
   type: PassType;
+  creditKind: CreditKind;
   expiresAt: string;
   grantedBy: string;
   /** Whether the pass can be consumed right now (credits left and unexpired). */
@@ -21,7 +31,12 @@ export interface Pass {
 
 /** Aggregate the UI needs to show a member's usable balance. */
 export interface PassSummary {
+  /** Total usable credits across every family. */
   availableCredits: number;
+  /** Usable general credits (group classes). */
+  generalCredits: number;
+  /** Usable personal credits (personalized classes). */
+  personalCredits: number;
   activePasses: number;
   /** Soonest expiry among usable passes; `null` when none are usable. */
   nextExpiresAt: string | null;
@@ -40,6 +55,8 @@ export interface GrantPassInput {
   /** ISO-8601 instant with an explicit timezone. */
   expiresAt: string;
   type?: PassType;
+  /** Credit family the bundle grants; defaults to `general`. */
+  creditKind?: CreditKind;
   /** Money collected for the bundle; omitted for a courtesy grant. */
   price?: number;
   /** Bundle label shown on the cash-register line. */

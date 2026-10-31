@@ -50,6 +50,7 @@ function makePass(overrides: Partial<Pass> = {}): Pass {
     remaining: 3,
     granted: 5,
     type: 'pack',
+    creditKind: 'general',
     expiresAt: '2030-01-01T00:00:00.000Z',
     grantedBy: 'user-reception',
     active: true,
@@ -61,6 +62,8 @@ function makePass(overrides: Partial<Pass> = {}): Pass {
 
 const summary: PassSummary = {
   availableCredits: 3,
+  generalCredits: 3,
+  personalCredits: 0,
   activePasses: 1,
   nextExpiresAt: '2030-01-01T00:00:00.000Z',
 };

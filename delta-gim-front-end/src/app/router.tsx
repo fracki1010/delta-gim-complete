@@ -58,9 +58,6 @@ const ActivitiesPage = lazy(() =>
     default: module.ActivitiesPage,
   })),
 );
-const DeskPage = lazy(() =>
-  import('../features/staff/pages/DeskPage').then((module) => ({ default: module.DeskPage })),
-);
 const PassesPage = lazy(() =>
   import('../features/staff/pages/PassesPage').then((module) => ({ default: module.PassesPage })),
 );
@@ -234,12 +231,9 @@ export const routes: RouteObject[] = [
             element: <StaffHomeRedirect />,
           },
           {
+            // The desk merged into the passes console; keep old links working.
             path: 'desk',
-            element: (
-              <StaffRoute allow={['reception', 'admin']}>
-                <DeskPage />
-              </StaffRoute>
-            ),
+            element: <Navigate to="/staff/passes" replace />,
           },
           {
             path: 'passes',

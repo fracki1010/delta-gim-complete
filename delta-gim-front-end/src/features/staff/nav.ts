@@ -13,16 +13,9 @@ export interface StaffDestination {
 /** Destinations in drawer order. `super_admin` satisfies every `allow` list. */
 export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
   {
-    path: '/staff/desk',
-    label: 'Recepción',
-    subtitle: 'Registra el ingreso de socios y revisa el día',
-    icon: 'point_of_sale',
-    allow: ['reception', 'admin'],
-  },
-  {
     path: '/staff/passes',
     label: 'Pases',
-    subtitle: 'Créditos y pases de los socios',
+    subtitle: 'Socios, ingresos y pases',
     icon: 'confirmation_number',
     allow: ['reception', 'admin'],
   },
@@ -93,8 +86,8 @@ export function resolveStaffDestination(pathname: string): StaffDestination | nu
 
 /**
  * First destination the actor may access. Admins start on the catalog, coaches
- * on their schedule and reception on the desk; `/staff` never renders an
- * overview page.
+ * on their schedule and reception on the passes console; `/staff` never renders
+ * an overview page.
  */
 export function staffHomeForRoles(roles: readonly Role[]): string {
   if (hasAnyRole(roles, ['admin'])) {
@@ -104,7 +97,7 @@ export function staffHomeForRoles(roles: readonly Role[]): string {
     return '/staff/schedule';
   }
   if (hasAnyRole(roles, ['reception'])) {
-    return '/staff/desk';
+    return '/staff/passes';
   }
   return '/login';
 }

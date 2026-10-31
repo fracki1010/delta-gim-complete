@@ -110,7 +110,6 @@ describe('staff shell', () => {
 
     const navigation = await screen.findByRole('navigation', { name: 'Destinos del personal' });
     for (const label of [
-      'Recepción',
       'Pases',
       'Horario',
       'Actividades',
@@ -121,6 +120,7 @@ describe('staff shell', () => {
     ]) {
       expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
     }
+    expect(within(navigation).queryByRole('link', { name: 'Recepción' })).toBeNull();
     expect(within(navigation).queryByRole('link', { name: 'Mis sesiones' })).toBeNull();
   });
 
@@ -144,15 +144,25 @@ describe('staff shell', () => {
     expect(String(sessionCall?.[0])).toContain('coachId=user-coach');
   });
 
-  it('lands reception on the desk with only the desk destination', async () => {
+  it('lands reception on the passes page with only the passes destination', async () => {
+    stubStaffData();
     renderStaff('/staff', 'reception');
 
-    expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Pases' })).toBeInTheDocument();
 
     const navigation = await screen.findByRole('navigation', { name: 'Destinos del personal' });
-    expect(within(navigation).getAllByRole('link')).toHaveLength(2);
-    expect(within(navigation).getByRole('link', { name: 'Recepción' })).toBeInTheDocument();
+    expect(within(navigation).getAllByRole('link')).toHaveLength(1);
     expect(within(navigation).getByRole('link', { name: 'Pases' })).toBeInTheDocument();
+    expect(within(navigation).queryByRole('link', { name: 'Recepción' })).toBeNull();
+  });
+
+  it('redirects the legacy desk URL to the passes console', async () => {
+    stubStaffData();
+    const { router } = renderStaff('/staff/desk', 'reception');
+
+    expect(await screen.findByRole('heading', { name: 'Pases' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/staff/passes');
+    expect(screen.queryByRole('heading', { name: 'Recepción' })).toBeNull();
   });
 
   it('redirects a coach away from the admin catalog', async () => {
@@ -228,15 +238,15 @@ describe('staff shell', () => {
     expect(await screen.findByRole('heading', { name: 'Actividades' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Abrir navegación' }));
 
-    const deskLinks = await screen.findAllByRole('link', { name: 'Recepción' });
-    const mobileDeskLink = deskLinks[deskLinks.length - 1];
-    if (!mobileDeskLink) {
-      throw new Error('Mobile desk destination not found');
+    const passesLinks = await screen.findAllByRole('link', { name: 'Pases' });
+    const mobilePassesLink = passesLinks[passesLinks.length - 1];
+    if (!mobilePassesLink) {
+      throw new Error('Mobile passes destination not found');
     }
-    await user.click(mobileDeskLink);
+    await user.click(mobilePassesLink);
 
-    expect(await screen.findByRole('heading', { name: 'Recepción' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/staff/desk');
+    expect(await screen.findByRole('heading', { name: 'Pases' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/staff/passes');
   });
 
   it('renders the permanent desktop sidebar with the role-filtered destinations', async () => {
@@ -253,7 +263,7 @@ describe('staff shell', () => {
     expect(within(navigation).getByRole('link', { name: 'Actividades' })).toHaveClass(
       'Mui-selected',
     );
-    for (const label of ['Recepción', 'Pases', 'Horario', 'Equipo', 'Analítica']) {
+    for (const label of ['Pases', 'Horario', 'Equipo', 'Analítica']) {
       expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
     }
     expect(screen.getByTestId('staff-content')).toBeInTheDocument();

@@ -42,6 +42,7 @@ function formatWhen(session: Session): string {
   const time = new Intl.DateTimeFormat('es-AR', {
     hour: 'numeric',
     minute: '2-digit',
+    hourCycle: 'h23',
     timeZone: session.timezone,
   });
   return `${day} · ${time.format(start)} – ${time.format(end)}`;

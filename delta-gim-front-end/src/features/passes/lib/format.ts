@@ -41,8 +41,12 @@ export function formatPassBalance(pass: Pass): string {
 /** Short Spanish instant for expiry rows. */
 export function formatPassInstant(iso: string): string {
   return new Intl.DateTimeFormat('es-AR', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
   }).format(new Date(iso));
 }
 

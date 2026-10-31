@@ -34,6 +34,7 @@ function timeFormatter(timeZone: string): Intl.DateTimeFormat {
     formatter = new Intl.DateTimeFormat('es-AR', {
       hour: 'numeric',
       minute: '2-digit',
+      hourCycle: 'h23',
       timeZone,
     });
     timeFormatters.set(timeZone, formatter);

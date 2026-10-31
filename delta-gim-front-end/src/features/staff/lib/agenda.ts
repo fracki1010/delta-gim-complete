@@ -119,6 +119,7 @@ export function formatSessionTime(iso: string, timeZone: string): string {
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
+    hourCycle: 'h23',
     timeZone,
   }).format(new Date(iso));
 }
@@ -128,6 +129,7 @@ export function formatSessionClock(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat('es-AR', {
     hour: 'numeric',
     minute: '2-digit',
+    hourCycle: 'h23',
     timeZone,
   }).format(new Date(iso));
 }

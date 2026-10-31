@@ -89,6 +89,7 @@ function formatNextClass(summary: CoachSummary): string {
   const time = new Intl.DateTimeFormat('es-AR', {
     hour: 'numeric',
     minute: '2-digit',
+    hourCycle: 'h23',
     timeZone: summary.timezone,
   }).format(start);
   return `${day} · ${time}`;

@@ -152,6 +152,18 @@ describe('BookingPage', () => {
     expect(sessionsCalls(fetchMock)).toBe(1);
   });
 
+  it('renders class times in 24-hour format', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    const today = todayDateKey();
+    stubAgenda([sessionFixture('today-cross', 'activity-cross', `${today}T14:00:00.000Z`, 5)]);
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    expect(await screen.findByText(/14:00 – 15:00/)).toBeInTheDocument();
+    expect(screen.queryByText(/2:00/)).toBeNull();
+  });
+
   it('renders an empty state for a classless day', async () => {
     stubAgenda([]);
 

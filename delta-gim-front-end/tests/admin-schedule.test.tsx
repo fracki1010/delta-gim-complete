@@ -140,6 +140,28 @@ function stubSchedule(
       return Promise.resolve(json({ ...result, weekdays: body.weekdays }));
     }
 
+    if (path.endsWith('/sessions/suspend') && method === 'POST') {
+      const body = JSON.parse(String(init?.body)) as {
+        activityId?: string;
+        from: string;
+        to: string;
+      };
+      const affected = sessions.filter(
+        (session) =>
+          session.status === 'scheduled' &&
+          (!body.activityId || session.activityId === body.activityId) &&
+          session.startAt.slice(0, 10) >= body.from &&
+          session.startAt.slice(0, 10) <= body.to,
+      );
+      for (const session of affected) {
+        const index = sessions.findIndex((candidate) => candidate.id === session.id);
+        if (index >= 0) sessions[index] = { ...session, status: 'cancelled' };
+      }
+      return Promise.resolve(
+        json({ suspended: affected.length, sessionIds: affected.map((session) => session.id) }),
+      );
+    }
+
     if (path.endsWith('/sessions') && method === 'POST') {
       const body = JSON.parse(String(init?.body)) as Partial<Session>;
       const created = makeSession({
@@ -467,7 +489,7 @@ describe('admin weekly schedule', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ userId: 'member-9' });
   });
 
-  it('keeps the coach roster free of the add-member action', async () => {
+  it('keeps the coach roster free of the add-member and suspend actions', async () => {
     stubSchedule();
     const user = userEvent.setup();
     renderSchedule(coachUser);
@@ -477,6 +499,49 @@ describe('admin weekly schedule', () => {
 
     const rosterDialog = await screen.findByRole('dialog', { name: /Inscriptos — Pilates/ });
     expect(within(rosterDialog).queryByRole('button', { name: 'Anotar' })).toBeNull();
+    expect(within(rosterDialog).queryByRole('button', { name: 'Suspender clase' })).toBeNull();
+  });
+
+  it('suspends every class of an activity over the prefilled date range', async () => {
+    const second = makeSession({
+      id: 'session-3',
+      startAt: `${WEEK_START}T11:00:00.000Z`,
+      endAt: `${WEEK_START}T11:45:00.000Z`,
+    });
+    const { fetchMock } = stubSchedule({ sessions: [makeSession(), second] });
+    const user = userEvent.setup();
+    renderSchedule(admin);
+
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Ver inscriptos \(4\)/ }));
+
+    const rosterDialog = await screen.findByRole('dialog', { name: /Inscriptos — Pilates/ });
+    await user.click(within(rosterDialog).getByRole('button', { name: 'Suspender clase' }));
+
+    const suspendDialog = await screen.findByRole('dialog', { name: 'Suspender clase' });
+    expect(within(suspendDialog).getByLabelText('Actividad')).toHaveValue('Pilates');
+    expect(within(suspendDialog).getByLabelText('Desde')).toHaveValue(WEEK_START);
+    expect(within(suspendDialog).getByLabelText('Hasta')).toHaveValue(WEEK_START);
+    expect(
+      await within(suspendDialog).findByText('Se suspenderán 2 clases', {}, WAIT),
+    ).toBeInTheDocument();
+
+    await user.type(within(suspendDialog).getByLabelText('Motivo (opcional)'), 'Feriado');
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Suspender clases' }));
+
+    expect(await screen.findByText('2 clases suspendidas.', {}, WAIT)).toBeInTheDocument();
+
+    const suspendCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith('/sessions/suspend') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(JSON.parse(String(suspendCall?.[1]?.body))).toEqual({
+      activityId: 'activity-1',
+      from: WEEK_START,
+      to: WEEK_START,
+      reason: 'Feriado',
+    });
   });
 
   it('opens the recurrence dialog from the bottom banner', async () => {

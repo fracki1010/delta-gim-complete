@@ -38,6 +38,7 @@ import {
   useCancelSession,
   useCreateSession,
   useGenerateSessions,
+  useSuspendSessions,
   useUpdateSession,
 } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
@@ -540,6 +541,11 @@ export function SchedulePage() {
   const [cancelTarget, setCancelTarget] = useState<Session | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<Session | null>(null);
+  const [suspendFrom, setSuspendFrom] = useState('');
+  const [suspendTo, setSuspendTo] = useState('');
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendError, setSuspendError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const { from, to } = agendaRange('week', anchor);
@@ -548,12 +554,21 @@ export function SchedulePage() {
     includeCancelled,
     enabled: canManage || coachId !== null,
   });
+  // The suspension dialog previews the affected occurrences for one activity.
+  // An empty or inverted range keeps the query idle until both dates are valid.
+  const suspendRangeValid = Boolean(suspendFrom && suspendTo && suspendFrom <= suspendTo);
+  const suspendRangeInvalid = Boolean(suspendFrom && suspendTo && suspendTo < suspendFrom);
+  const suspendPreviewQuery = useAgenda(suspendFrom, suspendTo, {
+    activityId: suspendTarget?.activityId ?? null,
+    enabled: suspendTarget !== null && suspendRangeValid,
+  });
   const activitiesQuery = useActivities(true);
   const coachesQuery = useUsers({ roles: ['coach'], limit: 50 });
   const createMutation = useCreateSession();
   const updateMutation = useUpdateSession();
   const cancelMutation = useCancelSession();
   const generateMutation = useGenerateSessions();
+  const suspendMutation = useSuspendSessions();
 
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
   const days = useMemo(() => buildWeekDays(from), [from]);
@@ -627,6 +642,12 @@ export function SchedulePage() {
       .sort((left, right) => Date.parse(left.startAt) - Date.parse(right.startAt));
     return upcoming[0]?.id ?? null;
   }, [sessions]);
+
+  const suspendPreviewCount = useMemo(
+    () =>
+      (suspendPreviewQuery.data ?? []).filter((session) => session.status === 'scheduled').length,
+    [suspendPreviewQuery.data],
+  );
 
   if (isForbidden(sessionsQuery.error)) {
     return <ForbiddenState onRetry={() => void sessionsQuery.refetch()} />;
@@ -713,6 +734,46 @@ export function SchedulePage() {
       setToast({ message: 'Sesión cancelada.', severity: 'success' });
     } catch (error) {
       setCancelError(messageOf(error, 'No se pudo cancelar la sesión.'));
+    }
+  };
+
+  /** Prefill both bounds with the roster's own date: one confirm suspends just it. */
+  const openSuspend = (session: Session) => {
+    const date = toDateKey(session.startAt, session.timezone);
+    setSuspendFrom(date);
+    setSuspendTo(date);
+    setSuspendReason('');
+    setSuspendError(null);
+    setSuspendTarget(session);
+  };
+
+  const closeSuspend = () => {
+    setSuspendTarget(null);
+    setSuspendError(null);
+  };
+
+  const submitSuspend = async () => {
+    if (!suspendTarget || !suspendRangeValid) return;
+
+    setSuspendError(null);
+    try {
+      const result = await suspendMutation.mutateAsync({
+        activityId: suspendTarget.activityId,
+        from: suspendFrom,
+        to: suspendTo,
+        reason: suspendReason,
+      });
+      setSuspendTarget(null);
+      setRosterSession(null);
+      setToast({
+        message:
+          result.suspended > 0
+            ? `${result.suspended} clases suspendidas.`
+            : 'No había clases en ese rango.',
+        severity: result.suspended > 0 ? 'success' : 'info',
+      });
+    } catch (error) {
+      setSuspendError(messageOf(error, 'No se pudieron suspender las clases.'));
     }
   };
 
@@ -940,8 +1001,23 @@ export function SchedulePage() {
           setAddMemberOpen(false);
         }}
         footer={
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button onClick={() => setRosterSession(null)}>Cerrar</Button>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
+            {canManage ? (
+              <Button
+                color="error"
+                variant="outlined"
+                onClick={() => {
+                  if (rosterSession) openSuspend(rosterSession);
+                }}
+                startIcon={<MaterialSymbol name="event_busy" size={18} />}
+                sx={{ minHeight: 44 }}
+              >
+                Suspender clase
+              </Button>
+            ) : null}
+            <Button onClick={() => setRosterSession(null)} sx={{ minHeight: 44 }}>
+              Cerrar
+            </Button>
           </Box>
         }
       >
@@ -1262,6 +1338,78 @@ export function SchedulePage() {
             minRows={2}
             fullWidth
           />
+        </Stack>
+      </FormDialog>
+
+      <FormDialog
+        open={suspendTarget !== null}
+        title="Suspender clase"
+        submitLabel="Suspender clases"
+        isSubmitting={suspendMutation.isPending}
+        submitDisabled={
+          !suspendRangeValid || suspendPreviewQuery.isLoading || suspendPreviewCount === 0
+        }
+        error={suspendError}
+        onClose={closeSuspend}
+        onSubmit={() => void submitSuspend()}
+      >
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <TextField
+            label="Actividad"
+            value={
+              suspendTarget
+                ? (activities.get(suspendTarget.activityId)?.name ?? 'Actividad sin nombre')
+                : ''
+            }
+            slotProps={{ input: { readOnly: true } }}
+            fullWidth
+          />
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+            <TextField
+              label="Desde"
+              type="date"
+              value={suspendFrom}
+              onChange={(event) => setSuspendFrom(event.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+            />
+            <TextField
+              label="Hasta"
+              type="date"
+              value={suspendTo}
+              onChange={(event) => setSuspendTo(event.target.value)}
+              error={suspendRangeInvalid}
+              helperText={
+                suspendRangeInvalid
+                  ? 'La fecha final debe ser igual o posterior a la inicial.'
+                  : undefined
+              }
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+            />
+          </Box>
+          <TextField
+            label="Motivo (opcional)"
+            value={suspendReason}
+            onChange={(event) => setSuspendReason(event.target.value)}
+            multiline
+            minRows={2}
+            fullWidth
+          />
+          <Alert severity="warning">
+            Se cancelarán las reservas y se devolverán los créditos de las clases suspendidas.
+          </Alert>
+          {suspendRangeValid ? (
+            <Typography variant="subtitle1" role="status" sx={{ fontWeight: 700 }}>
+              {suspendPreviewQuery.isLoading
+                ? 'Contando clases…'
+                : suspendPreviewCount > 0
+                  ? suspendPreviewCount === 1
+                    ? 'Se suspenderá 1 clase'
+                    : `Se suspenderán ${suspendPreviewCount} clases`
+                  : 'No hay clases en ese rango.'}
+            </Typography>
+          ) : null}
         </Stack>
       </FormDialog>
 

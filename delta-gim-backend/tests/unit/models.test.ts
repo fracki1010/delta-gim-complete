@@ -112,6 +112,7 @@ describe('Activity model', () => {
 
     expect(activity.isActive).toBe(true);
     expect(activity.creditCost).toBeNull();
+    expect(activity.creditKind).toBe('general');
   });
 });
 
@@ -265,6 +266,7 @@ describe('Pass model', () => {
     });
 
     expect(pass.type).toBe('pack');
+    expect(pass.creditKind).toBe('general');
     await expect(pass.validate()).resolves.toBeUndefined();
 
     pass.remaining = -1;
@@ -338,7 +340,18 @@ describe('TenantSettings model', () => {
     });
 
     expect(settings.creditsPerClass).toBe(1);
+    expect(settings.generalCreditsForPersonal).toBe(3);
     expect(settings.creditPackages).toEqual([]);
+  });
+
+  it('defaults credit packages to the general family', async () => {
+    const settings = new TenantSettingsModel({
+      tenantId: '64b7f0c2f1a2b3c4d5e6f701',
+      creditPackages: [{ name: 'Pack 10', credits: 10, price: 20000, validityDays: 30 }],
+    });
+
+    await expect(settings.validate()).resolves.toBeUndefined();
+    expect(settings.creditPackages[0]?.kind).toBe('general');
   });
 });
 

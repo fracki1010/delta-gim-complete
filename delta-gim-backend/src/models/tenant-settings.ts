@@ -1,16 +1,20 @@
 import { Schema, model, type Types } from 'mongoose';
 
+import { CREDIT_KINDS, type CreditKind } from './pass.js';
+
 /**
  * A sellable bundle of class credits configured by the tenant.
  *
  * Packages are display/pricing metadata only: buying one is out of scope, but
- * the catalog tells the frontend what an operator offers.
+ * the catalog tells the frontend what an operator offers. `kind` mirrors the
+ * pass family the bundle grants; legacy packages read as `general`.
  */
 export interface CreditPackage {
   name: string;
   credits: number;
   price: number;
   validityDays: number;
+  kind: CreditKind;
 }
 
 /**
@@ -28,6 +32,8 @@ export interface TenantSettings {
   supportHours: string | null;
   /** Default credits a class costs when the activity does not override it. */
   creditsPerClass: number;
+  /** General credits a personalized class costs without a personal pass. */
+  generalCreditsForPersonal: number;
   /** Catalog of credit bundles the tenant sells. */
   creditPackages: CreditPackage[];
   createdAt: Date;
@@ -50,6 +56,7 @@ const creditPackageSchema = new Schema<CreditPackage>(
       min: 1,
       validate: { validator: Number.isInteger, message: 'validityDays must be an integer' },
     },
+    kind: { type: String, enum: [...CREDIT_KINDS], required: true, default: 'general' },
   },
   { _id: false },
 );
@@ -64,6 +71,15 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
       default: 1,
       min: 1,
       validate: { validator: Number.isInteger, message: 'creditsPerClass must be an integer' },
+    },
+    generalCreditsForPersonal: {
+      type: Number,
+      default: 3,
+      min: 1,
+      validate: {
+        validator: Number.isInteger,
+        message: 'generalCreditsForPersonal must be an integer',
+      },
     },
     creditPackages: { type: [creditPackageSchema], default: [] },
   },

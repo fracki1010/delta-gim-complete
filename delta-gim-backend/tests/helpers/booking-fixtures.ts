@@ -4,7 +4,7 @@ import type { Role, UserStatus } from '../../src/auth/roles.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { NotificationModel } from '../../src/models/notification.js';
-import { PassModel, type PassType } from '../../src/models/pass.js';
+import { PassModel, type CreditKind, type PassType } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { SessionPoolModel } from '../../src/models/session-pool.js';
 import { TenantSettingsModel } from '../../src/models/tenant-settings.js';
@@ -27,6 +27,8 @@ export function pastDate(offsetHours = 1): Date {
 export interface SeedActivityOptions {
   /** Per-activity override; omit to keep the model default (`null` = inherit). */
   creditCost?: number | null;
+  /** Credit family; omit to keep the model default (`general`). */
+  creditKind?: CreditKind;
 }
 
 export async function seedActivity(
@@ -40,12 +42,14 @@ export async function seedActivity(
     durationMinutes: 60,
     defaultCapacity: 10,
     ...(options.creditCost !== undefined ? { creditCost: options.creditCost } : {}),
+    ...(options.creditKind !== undefined ? { creditKind: options.creditKind } : {}),
   });
   return String(activity._id);
 }
 
 export interface SeedTenantSettingsOptions {
   creditsPerClass?: number;
+  generalCreditsForPersonal?: number;
 }
 
 /** Persist tenant pricing overrides so cost resolution has something to read. */
@@ -56,6 +60,9 @@ export async function seedTenantSettings(
   await TenantSettingsModel.create({
     tenantId: new Types.ObjectId(tenantId),
     ...(options.creditsPerClass !== undefined ? { creditsPerClass: options.creditsPerClass } : {}),
+    ...(options.generalCreditsForPersonal !== undefined
+      ? { generalCreditsForPersonal: options.generalCreditsForPersonal }
+      : {}),
   });
 }
 
@@ -156,6 +163,7 @@ export interface SeedPassOptions {
   credits?: number;
   expiresAt?: Date;
   type?: PassType;
+  creditKind?: CreditKind;
   grantedBy?: string;
 }
 
@@ -172,6 +180,7 @@ export async function seedPass(
     remaining: credits,
     granted: credits,
     type: options.type ?? 'pack',
+    ...(options.creditKind !== undefined ? { creditKind: options.creditKind } : {}),
     expiresAt: options.expiresAt ?? futureDate(30),
     grantedBy: new Types.ObjectId(options.grantedBy ?? new Types.ObjectId().toString()),
   });

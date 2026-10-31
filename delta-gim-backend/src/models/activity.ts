@@ -1,5 +1,7 @@
 import { Schema, model, type Types } from 'mongoose';
 
+import { CREDIT_KINDS, type CreditKind } from './pass.js';
+
 /** Activity families used by scheduling filters and catalog grouping. */
 export const ACTIVITY_CATEGORIES = [
   'cross',
@@ -39,6 +41,11 @@ export interface Activity {
    * (`TenantSettings.creditsPerClass`) instead of freezing a value here.
    */
   creditCost?: number | null;
+  /**
+   * Credit family this activity spends. `general` consumes group credits;
+   * `personal` prefers a personal pass and falls back to general credits.
+   */
+  creditKind: CreditKind;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -67,6 +74,7 @@ const activitySchema = new Schema<Activity>(
         message: 'creditCost must be an integer',
       },
     },
+    creditKind: { type: String, enum: [...CREDIT_KINDS], required: true, default: 'general' },
     isActive: { type: Boolean, required: true, default: true },
   },
   { timestamps: true },

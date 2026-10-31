@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
+import { FAST_INTERVAL_MS, LIVE_INTERVAL_MS } from '../../lib/live';
 import type { Session } from '../sessions/types';
 import {
   bookOnBehalf,
@@ -105,6 +106,7 @@ export function useMyBookings() {
     queryKey: queryKeys.bookings.mine(),
     queryFn: listMyBookings,
     staleTime: 30_000,
+    refetchInterval: FAST_INTERVAL_MS,
   });
 }
 
@@ -160,6 +162,7 @@ export function useSessionRoster(sessionId: string) {
     queryKey: queryKeys.bookings.roster(sessionId),
     queryFn: () => getSessionRoster(sessionId),
     staleTime: 15_000,
+    refetchInterval: LIVE_INTERVAL_MS,
   });
 }
 

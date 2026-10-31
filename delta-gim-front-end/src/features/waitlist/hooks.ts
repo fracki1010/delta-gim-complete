@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
+import { FAST_INTERVAL_MS } from '../../lib/live';
 import { getSessionWaitlist, joinWaitlist, leaveWaitlist, listMyWaitlist } from './api';
 
 /** Staff roster of one session queue; positions are server-derived. */
@@ -8,6 +9,7 @@ export function useSessionWaitlist(sessionId: string) {
     queryKey: queryKeys.waitlist.roster(sessionId),
     queryFn: () => getSessionWaitlist(sessionId),
     staleTime: 15_000,
+    refetchInterval: FAST_INTERVAL_MS,
   });
 }
 
@@ -17,6 +19,7 @@ export function useMyWaitlist() {
     queryKey: queryKeys.waitlist.mine(),
     queryFn: listMyWaitlist,
     staleTime: 30_000,
+    refetchInterval: FAST_INTERVAL_MS,
   });
 }
 

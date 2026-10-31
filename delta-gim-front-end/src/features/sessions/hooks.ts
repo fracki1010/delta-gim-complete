@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
+import { FAST_INTERVAL_MS } from '../../lib/live';
 import {
   cancelSession,
   createSession,
@@ -32,6 +33,7 @@ export function useAgenda(from: string, to: string, options: AgendaOptions = {})
     queryFn: () => getAgenda(from, to, { activityId, coachId, includeCancelled }),
     staleTime: 30_000,
     placeholderData: keepPreviousData,
+    refetchInterval: FAST_INTERVAL_MS,
     enabled,
   });
 }

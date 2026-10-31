@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
+import { SLOW_INTERVAL_MS } from '../../lib/live';
 import {
   getMyQr,
   getUser,
@@ -27,6 +28,7 @@ export function useUsers(filters: UserListFilters = {}, enabled = true) {
     queryKey: queryKeys.users.list({ search: search || undefined, roles, limit }),
     queryFn: () => listUsers({ search: search || undefined, roles, limit }),
     staleTime: 60_000,
+    refetchInterval: SLOW_INTERVAL_MS,
     enabled,
   });
 }
@@ -46,6 +48,7 @@ export function useUsersPage(filters: UserListFilters = {}, enabled = true) {
     queryFn: () => listUsersPage({ search: search || undefined, roles, limit, page }),
     staleTime: 60_000,
     placeholderData: keepPreviousData,
+    refetchInterval: SLOW_INTERVAL_MS,
     enabled,
   });
 }
@@ -56,6 +59,7 @@ export function useUser(id: string | null) {
     queryKey: queryKeys.users.detail(id ?? ''),
     queryFn: () => getUser(id as string),
     enabled: Boolean(id),
+    refetchInterval: SLOW_INTERVAL_MS,
   });
 }
 

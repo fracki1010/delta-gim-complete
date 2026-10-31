@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
+import { SLOW_INTERVAL_MS } from '../../lib/live';
 import {
   grantPass,
   listMyPassHistory,
@@ -14,6 +15,7 @@ export function useMyPasses() {
   return useQuery({
     queryKey: queryKeys.passes.mine(),
     queryFn: listMyPasses,
+    refetchInterval: SLOW_INTERVAL_MS,
   });
 }
 
@@ -23,6 +25,7 @@ export function useUserPasses(userId: string | null) {
     queryKey: queryKeys.passes.user(userId ?? ''),
     queryFn: () => listUserPasses(userId as string),
     enabled: userId !== null,
+    refetchInterval: SLOW_INTERVAL_MS,
   });
 }
 

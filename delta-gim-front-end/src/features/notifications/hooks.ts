@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
+import { SLOW_INTERVAL_MS } from '../../lib/live';
 import { listMyNotifications, markAllNotificationsRead, markNotificationRead } from './api';
 
 /** Inbox size the bell renders; the badge count comes from the same payload. */
@@ -10,7 +11,7 @@ export function useMyNotifications() {
   return useQuery({
     queryKey: queryKeys.notifications.mine(),
     queryFn: () => listMyNotifications({ limit: INBOX_LIMIT }),
-    refetchInterval: 60_000,
+    refetchInterval: SLOW_INTERVAL_MS,
   });
 }
 

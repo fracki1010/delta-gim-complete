@@ -13,20 +13,15 @@ import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { formatCalendarDate, formatCurrency, formatMonthPeriod } from '../../../lib/format';
 import { useCash } from '../../cash/hooks';
 import { CASH_PRESETS, CASH_PRESET_LABELS, cashRangeForPreset } from '../../cash/lib/range';
-import type { CashConcept, CashPaymentEntry, CashPreset } from '../../cash/types';
+import type { CashPreset, CashSaleEntry } from '../../cash/types';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 
-const CONCEPT_LABELS: Record<CashConcept, string> = {
-  cuota: 'Cuota',
-  credits: 'Créditos',
-};
-
-interface CashPaymentRowProps {
-  readonly payment: CashPaymentEntry;
+interface CashSaleRowProps {
+  readonly sale: CashSaleEntry;
 }
 
-/** One register line: who paid, what for, how much, which period and when. */
-function CashPaymentRow({ payment }: CashPaymentRowProps) {
+/** One register line: who bought, the package, how much, which period and when. */
+function CashSaleRow({ sale }: CashSaleRowProps) {
   const theme = useTheme();
 
   return (
@@ -48,12 +43,12 @@ function CashPaymentRow({ payment }: CashPaymentRowProps) {
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 700, minWidth: 0 }} noWrap>
-            {payment.userName}
+            {sale.userName}
           </Typography>
           <Chip
             size="small"
             variant="outlined"
-            label={CONCEPT_LABELS[payment.concept] ?? CONCEPT_LABELS.cuota}
+            label="Paquete"
             sx={{ height: 22, flexShrink: 0 }}
           />
         </Stack>
@@ -61,28 +56,38 @@ function CashPaymentRow({ payment }: CashPaymentRowProps) {
           variant="subtitle2"
           sx={{ fontWeight: 700, color: 'primary.main', whiteSpace: 'nowrap' }}
         >
-          {formatCurrency(payment.amount)}
+          {formatCurrency(sale.amount)}
         </Typography>
       </Stack>
+      {sale.note ? (
+        <Typography variant="body2" color="text.secondary" component="p" sx={{ mt: 0.25 }}>
+          {sale.note}
+        </Typography>
+      ) : null}
       <Stack
         direction="row"
         spacing={1}
         sx={{ alignItems: 'baseline', justifyContent: 'space-between', mt: 0.25 }}
       >
         <Typography variant="caption" color="text.secondary">
-          Periodo {formatMonthPeriod(payment.period)}
+          Periodo {formatMonthPeriod(sale.period)}
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          {formatCalendarDate(payment.paidAt)}
+          {formatCalendarDate(sale.paidAt)}
         </Typography>
       </Stack>
+      {sale.receivedBy ? (
+        <Typography variant="caption" color="text.secondary" component="p" noWrap>
+          {`Cobrado por ${sale.receivedBy}`}
+        </Typography>
+      ) : null}
     </Paper>
   );
 }
 
 /**
  * Admin cash register. The operator picks a window, reads the money collected
- * and audits the individual fee payments behind the total.
+ * and audits the individual credit-package sales behind the total.
  */
 export function CashPage() {
   const theme = useTheme();
@@ -93,9 +98,8 @@ export function CashPage() {
   const range = useMemo(() => cashRangeForPreset(preset), [preset]);
   const cashQuery = useCash(range);
 
-  const payments = cashQuery.data?.payments ?? [];
+  const sales = cashQuery.data?.sales ?? [];
   const totals = cashQuery.data?.totals ?? { count: 0, amount: 0 };
-  const byConcept = cashQuery.data?.byConcept;
 
   return (
     <Stack spacing={2}>
@@ -116,7 +120,7 @@ export function CashPage() {
           Caja
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Cobros de cuota y créditos en el período seleccionado.
+          Ventas de paquetes de créditos en el período seleccionado.
         </Typography>
       </Box>
 
@@ -206,51 +210,17 @@ export function CashPage() {
                 {totals.count}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                {totals.count === 1 ? 'pago' : 'pagos'}
+                {totals.count === 1 ? 'venta' : 'ventas'}
               </Typography>
             </Box>
           </Card>
 
-          {byConcept ? (
-            <Card
-              component="section"
-              aria-label="Desglose por concepto"
-              sx={{
-                p: 2,
-                display: 'grid',
-                gap: 2,
-                gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-              }}
-            >
-              {(['cuota', 'credits'] as const).map((concept) => {
-                const bucket = byConcept[concept] ?? { count: 0, amount: 0 };
-                return (
-                  <Box key={concept} sx={{ minWidth: 0 }}>
-                    <Typography variant="overline" color="text.secondary" component="p">
-                      {CONCEPT_LABELS[concept]}
-                    </Typography>
-                    <Typography
-                      variant="h5"
-                      component="p"
-                      sx={{ fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {formatCurrency(bucket.amount)}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {bucket.count === 1 ? '1 cobro' : `${bucket.count} cobros`}
-                    </Typography>
-                  </Box>
-                );
-              })}
-            </Card>
-          ) : null}
-
-          {payments.length === 0 ? (
-            <Alert severity="info">No hay pagos registrados en este período.</Alert>
+          {sales.length === 0 ? (
+            <Alert severity="info">No hay ventas registradas en este período.</Alert>
           ) : (
             <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-              {payments.map((payment) => (
-                <CashPaymentRow key={payment.id} payment={payment} />
+              {sales.map((sale) => (
+                <CashSaleRow key={sale.id} sale={sale} />
               ))}
             </Stack>
           )}

@@ -1,36 +1,30 @@
-/** What the money was collected for: the membership fee or a credit bundle. */
-export type CashConcept = 'cuota' | 'credits';
-
-/** One payment line in the admin cash register. */
-export interface CashPaymentEntry {
+/** One credit-package sale line in the admin cash register. */
+export interface CashSaleEntry {
   readonly id: string;
   readonly userId: string;
   readonly userName: string;
-  /** What the money was collected for. */
-  readonly concept: CashConcept;
   readonly amount: number;
-  /** Billing month in `YYYY-MM`. */
+  /** Sale month in `YYYY-MM`. */
   readonly period: string;
   readonly paidAt: string;
+  /** Actor that collected the money; `null` when unknown. */
+  readonly receivedBy: string | null;
+  /** Package label captured at sale time. */
+  readonly note: string | null;
 }
 
-/** Aggregate of the payments inside the requested window. */
+/** Aggregate of the sales inside the requested window. */
 export interface CashTotals {
   readonly count: number;
   readonly amount: number;
 }
 
-/** Money collected for one concept; the ledger split the cash page can show. */
-export type CashConceptTotals = Record<CashConcept, CashTotals>;
-
 /** Admin-only register for the `[from, to)` instant window. */
 export interface CashRegister {
   readonly from: string;
   readonly to: string;
-  readonly payments: CashPaymentEntry[];
+  readonly sales: CashSaleEntry[];
   readonly totals: CashTotals;
-  /** Same window, split by what the money was collected for. */
-  readonly byConcept?: CashConceptTotals;
 }
 
 /** Optional window bounds; the backend defaults to the current UTC month. */

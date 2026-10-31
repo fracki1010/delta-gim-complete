@@ -34,31 +34,29 @@ function staffUser(role: Role): AuthUser {
 const register: CashRegister = {
   from: '2026-10-01T00:00:00.000Z',
   to: '2026-11-01T00:00:00.000Z',
-  payments: [
+  sales: [
     {
       id: 'pay-1',
       userId: 'member-1',
       userName: 'Ada Lovelace',
-      concept: 'cuota',
       amount: 5000,
       period: '2026-10',
       paidAt: '2026-10-05T12:00:00.000Z',
+      receivedBy: 'user-reception',
+      note: 'Pack 8',
     },
     {
       id: 'pay-2',
       userId: 'member-2',
       userName: 'Grace Hopper',
-      concept: 'credits',
       amount: 2500,
       period: '2026-10',
       paidAt: '2026-10-06T12:00:00.000Z',
+      receivedBy: null,
+      note: null,
     },
   ],
   totals: { count: 2, amount: 7500 },
-  byConcept: {
-    cuota: { count: 1, amount: 5000 },
-    credits: { count: 1, amount: 2500 },
-  },
 };
 
 /** Cash stub; records every requested path so the window can be asserted. */
@@ -110,7 +108,7 @@ afterEach(() => {
 });
 
 describe('admin cash register', () => {
-  it('renders the totals card and the payment lines', async () => {
+  it('renders the totals card and the credit-package sale lines', async () => {
     stubCash();
     renderStaff('/staff/cash', 'admin');
 
@@ -126,21 +124,22 @@ describe('admin cash register', () => {
     expect(screen.getAllByText(/Periodo oct/)).toHaveLength(2);
   });
 
-  it('shows the concept on every line and the by-concept breakdown', async () => {
+  it('shows credit-package sales with amount, note and actor', async () => {
     stubCash();
     renderStaff('/staff/cash', 'admin');
 
     const ada = await screen.findByText('Ada Lovelace', {}, WAIT);
     const grace = screen.getByText('Grace Hopper');
-    expect(within(ada.closest('li') as HTMLElement).getByText('Cuota')).toBeInTheDocument();
-    expect(within(grace.closest('li') as HTMLElement).getByText('Créditos')).toBeInTheDocument();
+    const adaRow = ada.closest('li') as HTMLElement;
+    const graceRow = grace.closest('li') as HTMLElement;
 
-    const split = await screen.findByRole('region', { name: 'Desglose por concepto' }, WAIT);
-    expect(within(split).getByText('Cuota')).toBeInTheDocument();
-    expect(within(split).getByText('Créditos')).toBeInTheDocument();
-    expect(within(split).getByText(/5\.000/)).toBeInTheDocument();
-    expect(within(split).getByText(/2\.500/)).toBeInTheDocument();
-    expect(within(split).getAllByText('1 cobro')).toHaveLength(2);
+    expect(within(adaRow).getByText('Paquete')).toBeInTheDocument();
+    expect(within(adaRow).getByText('Pack 8')).toBeInTheDocument();
+    expect(within(adaRow).getByText('Cobrado por user-reception')).toBeInTheDocument();
+    expect(within(graceRow).queryByText(/Cobrado por/)).toBeNull();
+
+    expect(screen.queryByRole('region', { name: 'Desglose por concepto' })).toBeNull();
+    expect(screen.queryByText('Cuota')).toBeNull();
   });
 
   it('requests a new window when a date preset changes', async () => {

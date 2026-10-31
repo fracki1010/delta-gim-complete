@@ -1,8 +1,17 @@
 import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../lib/query-keys';
-import { createActivity, deactivateActivity, getActivities, updateActivity } from './api';
+import {
+  createActivity,
+  deactivateActivity,
+  getActivities,
+  getActivitySchedule,
+  updateActivity,
+} from './api';
 import type { ActivityInput } from './types';
+
+/** Default upcoming horizon for an activity schedule, matching the backend. */
+export const ACTIVITY_SCHEDULE_DAYS = 28;
 
 /** Catalog changes also invalidate sessions, which embed activity defaults. */
 function useActivityInvalidation() {
@@ -20,6 +29,18 @@ export function useActivities(includeInactive = false) {
     queryKey: queryKeys.activities.list(includeInactive),
     queryFn: () => getActivities({ includeInactive }),
     staleTime: 60_000,
+  });
+}
+
+/**
+ * One activity's upcoming sessions. The schedule carries pool-aware seats, so
+ * booking mutations also invalidate this key to keep the counts honest.
+ */
+export function useActivitySchedule(id: string, days = ACTIVITY_SCHEDULE_DAYS) {
+  return useQuery({
+    queryKey: queryKeys.activities.schedule(id, days),
+    queryFn: () => getActivitySchedule(id, days),
+    staleTime: 30_000,
   });
 }
 

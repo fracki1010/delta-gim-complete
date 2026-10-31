@@ -1,5 +1,5 @@
 import { apiFetch } from '../../lib/api-client';
-import type { Activity, ActivityInput } from './types';
+import type { Activity, ActivityInput, ActivitySchedule } from './types';
 
 /** The backend wraps the catalog in `{ activities }`. */
 interface ActivitiesEnvelope {
@@ -39,4 +39,13 @@ export async function updateActivity(id: string, input: Partial<ActivityInput>):
 /** The backend deactivates rather than deletes, preserving existing sessions. */
 export async function deactivateActivity(id: string): Promise<void> {
   await apiFetch<void>(`/activities/${id}`, { method: 'DELETE' });
+}
+
+/**
+ * Upcoming schedule for one activity. `days` bounds the horizon and defaults to
+ * the backend's 28-day window.
+ */
+export async function getActivitySchedule(id: string, days?: number): Promise<ActivitySchedule> {
+  const query = typeof days === 'number' ? `?days=${days}` : '';
+  return apiFetch<ActivitySchedule>(`/activities/${id}/schedule${query}`);
 }

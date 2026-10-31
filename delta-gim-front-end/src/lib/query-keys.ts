@@ -16,6 +16,10 @@ export const queryKeys = {
     all: () => [...root, 'activities'] as const,
     /** Staff catalog list; `includeInactive` changes the payload. */
     list: (includeInactive: boolean) => [...root, 'activities', 'list', includeInactive] as const,
+    /** Prefix for invalidating every cached activity schedule at once. */
+    scheduleAll: () => [...root, 'activities', 'schedule'] as const,
+    /** Upcoming sessions for one activity; `days` changes the horizon. */
+    schedule: (id: string, days: number) => [...root, 'activities', 'schedule', id, days] as const,
   },
   sessions: {
     all: () => [...root, 'sessions'] as const,

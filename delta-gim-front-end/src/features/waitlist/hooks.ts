@@ -33,6 +33,8 @@ export function useJoinWaitlist() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.waitlist.mine() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() }),
+        // The schedule badge reflects the queue depth on sold-out sessions.
+        queryClient.invalidateQueries({ queryKey: queryKeys.activities.scheduleAll() }),
       ]);
     },
   });

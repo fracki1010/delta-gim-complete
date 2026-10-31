@@ -1,3 +1,5 @@
+import type { Session } from '../sessions/types';
+
 /** Activity families exposed by `GET /activities`. */
 export type ActivityCategory =
   'cross' | 'cycle' | 'strength' | 'cardio' | 'functional' | 'flexibility' | 'other';
@@ -21,6 +23,23 @@ export interface Activity {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Resolved default coach identity; `null` when the activity has no coach. */
+export interface ActivityScheduleCoach {
+  id: string;
+  name: string;
+}
+
+/**
+ * Activity detail plus its upcoming, pool-aware sessions, as returned by
+ * `GET /activities/:id/schedule`.
+ */
+export interface ActivitySchedule {
+  activity: Activity;
+  coach: ActivityScheduleCoach | null;
+  sessions: Session[];
+  nextSessionAt: string | null;
 }
 
 /** Writable catalog fields accepted by the activity endpoints. */

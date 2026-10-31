@@ -94,6 +94,8 @@ async function invalidateBookings(queryClient: QueryClient): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.bookings.mineAll() }),
+    // The activity detail shows the same pool-aware seat counts.
+    queryClient.invalidateQueries({ queryKey: queryKeys.activities.scheduleAll() }),
   ]);
 }
 

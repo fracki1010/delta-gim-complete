@@ -40,6 +40,8 @@ function useSessionInvalidation() {
   return useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.rosterAll() });
+    // Activity schedules embed the same occurrences, so they go stale too.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.activities.scheduleAll() });
   }, [queryClient]);
 }
 

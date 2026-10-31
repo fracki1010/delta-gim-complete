@@ -5,6 +5,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import {
+  CREDIT_KIND_LABELS,
   PASS_STATUS_LABELS,
   PASS_TYPE_LABELS,
   formatPassBalance,
@@ -58,9 +59,17 @@ export function PassList({
               spacing={1}
               sx={{ alignItems: 'center', justifyContent: 'space-between' }}
             >
-              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                {PASS_TYPE_LABELS[pass.type]}
-              </Typography>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                  {PASS_TYPE_LABELS[pass.type]}
+                </Typography>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={CREDIT_KIND_LABELS[pass.creditKind]}
+                  sx={{ height: 20, fontSize: 11, fontWeight: 700 }}
+                />
+              </Stack>
               <Chip
                 size="small"
                 variant="outlined"

@@ -29,6 +29,7 @@ const pass: Pass = {
   remaining: 3,
   granted: 5,
   type: 'pack',
+  creditKind: 'general',
   expiresAt: '2030-01-01T00:00:00.000Z',
   grantedBy: 'user-reception',
   active: true,
@@ -38,6 +39,8 @@ const pass: Pass = {
 
 const summary: PassSummary = {
   availableCredits: 3,
+  generalCredits: 3,
+  personalCredits: 0,
   activePasses: 1,
   nextExpiresAt: '2030-01-01T00:00:00.000Z',
 };
@@ -147,10 +150,29 @@ describe('ProfilePage', () => {
     expect(within(credits).getByText(/2029|2030/)).toBeInTheDocument();
   });
 
+  it('splits the balance into general and personal credits', async () => {
+    renderProfile({
+      summary: {
+        availableCredits: 5,
+        generalCredits: 3,
+        personalCredits: 2,
+        activePasses: 1,
+        nextExpiresAt: '2030-01-01T00:00:00.000Z',
+      },
+    });
+
+    const credits = await screen.findByTestId('profile-credits', {}, WAIT);
+    await waitFor(() =>
+      expect(within(credits).getByText('Créditos generales: 3')).toBeInTheDocument(),
+    );
+    expect(within(credits).getByText('Créditos personalizados: 2')).toBeInTheDocument();
+  });
+
   it('renders the passes list and the movement timeline', async () => {
     const { fetchMock } = renderProfile();
 
     expect(await screen.findByText('Paquete', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByText('General')).toBeInTheDocument();
     expect(screen.getByText(/3 de 5 créditos/)).toBeInTheDocument();
     expect(await screen.findByText('Créditos otorgados', {}, WAIT)).toBeInTheDocument();
     expect(screen.getByText('+5')).toBeInTheDocument();

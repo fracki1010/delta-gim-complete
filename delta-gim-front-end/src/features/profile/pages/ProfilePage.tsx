@@ -189,6 +189,14 @@ export function ProfilePage() {
                   </Typography>
                 </Box>
                 <Box>
+                  <Typography variant="subtitle2" component="p">
+                    Créditos generales: {summary?.generalCredits ?? 0}
+                  </Typography>
+                  <Typography variant="subtitle2" component="p">
+                    Créditos personalizados: {summary?.personalCredits ?? 0}
+                  </Typography>
+                </Box>
+                <Box>
                   <Typography variant="h6" component="p">
                     {summary?.activePasses ?? 0}
                   </Typography>

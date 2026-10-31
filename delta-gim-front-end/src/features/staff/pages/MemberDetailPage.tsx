@@ -21,8 +21,8 @@ import { hasAnyRole, roleLabel } from '../../auth/roles';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useGrantPass, useUserPassHistory, useUserPasses } from '../../passes/hooks';
-import { PASS_TYPE_LABELS } from '../../passes/lib/format';
-import type { PassType } from '../../passes/types';
+import { PASS_TYPE_LABELS, CREDIT_KIND_LABELS } from '../../passes/lib/format';
+import { CREDIT_KINDS, type CreditKind, type PassType } from '../../passes/types';
 import { useSettings } from '../../settings/hooks';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
 import { useUpdateMedical, useUser } from '../../users/hooks';
@@ -134,6 +134,7 @@ export function MemberDetailPage() {
   const [grantCredits, setGrantCredits] = useState('1');
   const [grantDays, setGrantDays] = useState(String(DEFAULT_GRANT_DAYS));
   const [grantType, setGrantType] = useState<PassType>('pack');
+  const [grantCreditKind, setGrantCreditKind] = useState<CreditKind>('general');
   const [grantError, setGrantError] = useState<string | null>(null);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -185,6 +186,7 @@ export function MemberDetailPage() {
     setGrantCredits('1');
     setGrantDays(String(DEFAULT_GRANT_DAYS));
     setGrantType('pack');
+    setGrantCreditKind('general');
     setGrantError(null);
     setGrantOpen(true);
   };
@@ -198,6 +200,8 @@ export function MemberDetailPage() {
     if (creditPackage) {
       setGrantCredits(String(creditPackage.credits));
       setGrantDays(String(creditPackage.validityDays));
+      // The sale must land in the package's family, so the selector follows it.
+      setGrantCreditKind(creditPackage.kind);
     }
   };
 
@@ -212,6 +216,7 @@ export function MemberDetailPage() {
         credits: grantCreditsValue,
         expiresAt: grantExpiryIso(grantDaysValue),
         type: grantType,
+        creditKind: selectedPackage ? selectedPackage.kind : grantCreditKind,
         // A selected package is a real sale: its price and name reach the
         // ledger. A custom grant sends neither, so no cash entry is recorded.
         ...(selectedPackage
@@ -406,6 +411,10 @@ export function MemberDetailPage() {
                     {passesSummary?.availableCredits ?? 0} créditos disponibles en{' '}
                     {passesSummary?.activePasses ?? 0} pases activos.
                   </Typography>
+                  <Typography variant="body2">
+                    Créditos generales: {passesSummary?.generalCredits ?? 0} · Créditos
+                    personalizados: {passesSummary?.personalCredits ?? 0}
+                  </Typography>
                   {passesSummary?.nextExpiresAt ? (
                     <Typography variant="caption" color="text.secondary">
                       Próximo vencimiento: {formatCalendarDate(passesSummary.nextExpiresAt)}
@@ -515,7 +524,7 @@ export function MemberDetailPage() {
                       creditPackage.credits === 1 ? 'clase' : 'clases'
                     } · ${formatCurrency(creditPackage.price)} · ${
                       creditPackage.validityDays
-                    } días`}
+                    } días · ${CREDIT_KIND_LABELS[creditPackage.kind]}`}
                   </MenuItem>
                 ))}
               </TextField>
@@ -526,7 +535,8 @@ export function MemberDetailPage() {
                     ? `Se cobrarán ${formatCurrency(
                         selectedPackage.price,
                       )} y quedarán registrados en la caja.`
-                    : 'Este paquete no tiene precio: no se registra una venta.'}
+                    : 'Este paquete no tiene precio: no se registra una venta.'}{' '}
+                  Familia de crédito: {CREDIT_KIND_LABELS[selectedPackage.kind]}.
                 </Alert>
               ) : null}
 
@@ -572,6 +582,26 @@ export function MemberDetailPage() {
                 {GRANTABLE_PASS_TYPES.map((passType) => (
                   <MenuItem key={passType} value={passType}>
                     {PASS_TYPE_LABELS[passType]}
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField
+                select
+                label="Tipo de crédito"
+                value={selectedPackage?.kind ?? grantCreditKind}
+                onChange={(event) => setGrantCreditKind(event.target.value as CreditKind)}
+                disabled={selectedPackage !== null}
+                helperText={
+                  selectedPackage
+                    ? 'Lo define el paquete seleccionado.'
+                    : 'Elegí qué familia de créditos otorga el pase.'
+                }
+                fullWidth
+              >
+                {CREDIT_KINDS.map((kind) => (
+                  <MenuItem key={kind} value={kind}>
+                    {CREDIT_KIND_LABELS[kind]}
                   </MenuItem>
                 ))}
               </TextField>

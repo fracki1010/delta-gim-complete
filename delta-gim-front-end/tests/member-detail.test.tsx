@@ -57,7 +57,8 @@ const settings: TenantSettings = {
   whatsappNumber: null,
   supportHours: null,
   creditsPerClass: 1,
-  creditPackages: [{ name: 'Pack 8', credits: 8, price: 32000, validityDays: 30 }],
+  generalCreditsForPersonal: 3,
+  creditPackages: [{ name: 'Pack 8', credits: 8, price: 32000, validityDays: 30, kind: 'general' }],
 };
 
 const pass: Pass = {
@@ -67,6 +68,7 @@ const pass: Pass = {
   remaining: 3,
   granted: 5,
   type: 'pack',
+  creditKind: 'general',
   expiresAt: '2030-01-01T00:00:00.000Z',
   grantedBy: 'user-reception',
   active: true,
@@ -76,6 +78,8 @@ const pass: Pass = {
 
 const summary: PassSummary = {
   availableCredits: 3,
+  generalCredits: 3,
+  personalCredits: 0,
   activePasses: 1,
   nextExpiresAt: '2030-01-01T00:00:00.000Z',
 };
@@ -107,6 +111,7 @@ const ACTIVITY: Activity = {
   defaultCapacity: 10,
   defaultCoachId: null,
   creditCost: null,
+  creditKind: 'general',
   isActive: true,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -143,6 +148,7 @@ interface StubOptions {
   readonly settings?: TenantSettings;
   readonly sessions?: Session[];
   readonly activities?: Activity[];
+  readonly summary?: PassSummary;
 }
 
 /** Member-detail stub: profile, passes, history, fee history and the mutations. */
@@ -152,6 +158,7 @@ function stubDetail({
   settings: tenantSettings = settings,
   sessions = [],
   activities = [ACTIVITY],
+  summary: passesSummary = summary,
 }: StubOptions = {}): CapturedCalls {
   const calls: CapturedCalls = { grants: [], medical: [], onBehalf: [] };
 
@@ -175,7 +182,7 @@ function stubDetail({
     }
 
     if (url.pathname === '/passes/user/member-1') {
-      return Promise.resolve({ passes: [pass], summary });
+      return Promise.resolve({ passes: [pass], summary: passesSummary });
     }
 
     if (url.pathname === '/passes' && method === 'POST') {
@@ -289,6 +296,24 @@ describe('member detail screen', () => {
     expect(screen.queryByText(/Membresía/)).toBeNull();
   });
 
+  it('shows the general and personal credit breakdown in the Créditos card', async () => {
+    stubDetail({
+      summary: {
+        availableCredits: 5,
+        generalCredits: 3,
+        personalCredits: 2,
+        activePasses: 2,
+        nextExpiresAt: '2030-01-01T00:00:00.000Z',
+      },
+    });
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    const credits = await screen.findByRole('region', { name: 'Créditos' }, WAIT);
+    expect(within(credits).getByText(/Créditos generales: 3/)).toBeInTheDocument();
+    expect(within(credits).getByText(/Créditos personalizados: 2/)).toBeInTheDocument();
+  });
+
   it('grants custom credits with the chosen days and no sale', async () => {
     const calls = stubDetail();
     const user = userEvent.setup();
@@ -317,12 +342,14 @@ describe('member detail screen', () => {
       credits: number;
       expiresAt: string;
       type: string;
+      creditKind?: string;
       price?: number;
       packageName?: string;
     };
     expect(body.userId).toBe('member-1');
     expect(body.credits).toBe(5);
     expect(body.type).toBe('pack');
+    expect(body.creditKind).toBe('general');
     expect(body.price).toBeUndefined();
     expect(body.packageName).toBeUndefined();
     expect(body.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
@@ -358,6 +385,43 @@ describe('member detail screen', () => {
       type: 'pack',
       price: 32000,
       packageName: 'Pack 8',
+    });
+  });
+
+  it('sends the selected package credit family when selling', async () => {
+    const calls = stubDetail({
+      settings: {
+        ...settings,
+        creditPackages: [
+          { name: 'Pack personal', credits: 4, price: 20000, validityDays: 30, kind: 'personal' },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Otorgar créditos a Ada Lovelace',
+    });
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Paquete' }));
+    const listbox = await screen.findByRole('listbox');
+    await user.click(within(listbox).getByRole('option', { name: /Pack personal/ }));
+
+    expect(within(dialog).getByText(/Familia de crédito: Personalizado/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Otorgar' }));
+
+    expect(await screen.findByText('Pases otorgados.', {}, WAIT)).toBeInTheDocument();
+    expect(calls.grants).toHaveLength(1);
+    expect(calls.grants[0]).toMatchObject({
+      userId: 'member-1',
+      credits: 4,
+      creditKind: 'personal',
+      packageName: 'Pack personal',
+      price: 20000,
     });
   });
 

@@ -24,6 +24,7 @@ interface Settings {
   whatsappNumber: string | null;
   supportHours: string | null;
   creditsPerClass: number;
+  generalCreditsForPersonal: number;
   creditPackages: CreditPackage[];
 }
 
@@ -31,7 +32,10 @@ const DEFAULT_SETTINGS: Settings = {
   whatsappNumber: '+5491112345678',
   supportHours: 'Lunes a viernes de 8 a 22 h',
   creditsPerClass: 2,
-  creditPackages: [{ name: '8 clases', credits: 8, price: 32000, validityDays: 30 }],
+  generalCreditsForPersonal: 3,
+  creditPackages: [
+    { name: '8 clases', credits: 8, price: 32000, validityDays: 30, kind: 'general' },
+  ],
 };
 
 /** In-memory settings stub: a PATCH mutates the document the GET returns. */
@@ -131,7 +135,10 @@ describe('admin settings page', () => {
       whatsappNumber: '+54 9 11 5555-4444',
       supportHours: 'Lunes a sábado de 9 a 20 h',
       creditsPerClass: 2,
-      creditPackages: [{ name: '8 clases', credits: 8, price: 32000, validityDays: 30 }],
+      generalCreditsForPersonal: 3,
+      creditPackages: [
+        { name: '8 clases', credits: 8, price: 32000, validityDays: 30, kind: 'general' },
+      ],
     });
   });
 
@@ -164,6 +171,34 @@ describe('admin settings page', () => {
       creditPackages: [{ name: '10 clases', credits: 10, price: 40000, validityDays: 45 }],
     });
     expect(JSON.parse(String(patch?.init?.body))).not.toHaveProperty('cuotaPrice');
+  });
+
+  it('saves general credits for personalized classes and the package kind', async () => {
+    const { calls } = stubSettings({ ...DEFAULT_SETTINGS, creditPackages: [] });
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const general = await screen.findByLabelText('Créditos generales por personalizada');
+    await user.clear(general);
+    await user.type(general, '4');
+
+    await user.click(screen.getByRole('button', { name: 'Agregar paquete' }));
+    await user.type(screen.getByLabelText('Nombre del paquete'), '10 personales');
+    await user.click(screen.getByRole('combobox', { name: 'Tipo de crédito' }));
+    await user.click(await screen.findByRole('option', { name: 'Personalizado' }));
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    const body = JSON.parse(String(patch?.init?.body)) as {
+      generalCreditsForPersonal: number;
+      creditPackages: { name: string; kind: string }[];
+    };
+    expect(body.generalCreditsForPersonal).toBe(4);
+    expect(body.creditPackages).toHaveLength(1);
+    expect(body.creditPackages[0]).toMatchObject({ name: '10 personales', kind: 'personal' });
   });
 
   it('does not offer a cuota price field', async () => {

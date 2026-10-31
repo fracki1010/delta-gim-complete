@@ -6,6 +6,7 @@ import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import IconButton from '@mui/material/IconButton';
+import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
@@ -14,6 +15,8 @@ import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { formatCurrency } from '../../../lib/format';
+import { CREDIT_KIND_LABELS } from '../../passes/lib/format';
+import { CREDIT_KINDS, type CreditKind } from '../../passes/types';
 import { useSettings, useUpdateSettings } from '../../settings/hooks';
 import type { CreditPackage } from '../../settings/types';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
@@ -21,6 +24,8 @@ import { QueryStateBoundary } from '../components/QueryStateBoundary';
 const WHATSAPP_FORMAT_MESSAGE = 'Usá solo números, espacios, guiones y un "+" al inicio.';
 const WHATSAPP_DIGITS_MESSAGE = 'El WhatsApp debe tener entre 8 y 15 dígitos.';
 const CREDITS_PER_CLASS_MESSAGE = 'Los créditos por clase deben ser un entero de al menos 1.';
+const GENERAL_CREDITS_MESSAGE =
+  'Los créditos generales por personalizada deben ser un entero de al menos 1.';
 const PACKAGE_NAME_MESSAGE = 'El nombre del paquete es obligatorio.';
 const PACKAGE_CREDITS_MESSAGE = 'Los créditos deben ser un entero de al menos 1.';
 const PACKAGE_PRICE_MESSAGE = 'El precio debe ser un número mayor o igual a 0.';
@@ -60,6 +65,7 @@ interface PackageRowForm {
   readonly credits: string;
   readonly price: string;
   readonly validityDays: string;
+  readonly kind: CreditKind;
 }
 
 interface PackageRowErrors {
@@ -71,6 +77,7 @@ interface PackageRowErrors {
 
 interface PricingErrors {
   creditsPerClass?: string;
+  generalCreditsForPersonal?: string;
   packages: Record<string, PackageRowErrors>;
 }
 
@@ -88,6 +95,7 @@ function emptyPackageRow(): PackageRowForm {
     credits: '1',
     price: '0',
     validityDays: '30',
+    kind: 'general',
   };
 }
 
@@ -98,14 +106,23 @@ function toPackageRows(packages: readonly CreditPackage[]): PackageRowForm[] {
     credits: String(creditPackage.credits),
     price: String(creditPackage.price),
     validityDays: String(creditPackage.validityDays),
+    kind: creditPackage.kind,
   }));
 }
 
-function validatePricing(creditsPerClass: string, rows: readonly PackageRowForm[]): PricingErrors {
+function validatePricing(
+  creditsPerClass: string,
+  generalCreditsForPersonal: string,
+  rows: readonly PackageRowForm[],
+): PricingErrors {
   const errors: PricingErrors = { packages: {} };
 
   if (!isPositiveInteger(creditsPerClass)) {
     errors.creditsPerClass = CREDITS_PER_CLASS_MESSAGE;
+  }
+
+  if (!isPositiveInteger(generalCreditsForPersonal)) {
+    errors.generalCreditsForPersonal = GENERAL_CREDITS_MESSAGE;
   }
 
   for (const row of rows) {
@@ -131,7 +148,11 @@ function validatePricing(creditsPerClass: string, rows: readonly PackageRowForm[
 }
 
 function hasPricingErrors(errors: PricingErrors): boolean {
-  return Boolean(errors.creditsPerClass) || Object.keys(errors.packages).length > 0;
+  return (
+    Boolean(errors.creditsPerClass) ||
+    Boolean(errors.generalCreditsForPersonal) ||
+    Object.keys(errors.packages).length > 0
+  );
 }
 
 function messageOf(error: unknown, fallback: string): string {
@@ -149,6 +170,7 @@ export function SettingsPage() {
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [supportHours, setSupportHours] = useState('');
   const [creditsPerClass, setCreditsPerClass] = useState('1');
+  const [generalCreditsForPersonal, setGeneralCreditsForPersonal] = useState('3');
   const [packages, setPackages] = useState<PackageRowForm[]>([]);
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
   const [pricingErrors, setPricingErrors] = useState<PricingErrors>({ packages: {} });
@@ -163,10 +185,15 @@ export function SettingsPage() {
     setWhatsappNumber(settingsQuery.data.whatsappNumber ?? '');
     setSupportHours(settingsQuery.data.supportHours ?? '');
     setCreditsPerClass(String(settingsQuery.data.creditsPerClass));
+    setGeneralCreditsForPersonal(String(settingsQuery.data.generalCreditsForPersonal));
     setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
   }, [settingsQuery.data]);
 
-  const updatePackage = (id: string, field: keyof Omit<PackageRowForm, 'id'>, value: string) => {
+  const updatePackage = (
+    id: string,
+    field: keyof Omit<PackageRowForm, 'id' | 'kind'>,
+    value: string,
+  ) => {
     setPackages((current) =>
       current.map((row) => (row.id === id ? { ...row, [field]: value } : row)),
     );
@@ -183,6 +210,10 @@ export function SettingsPage() {
       }
       return { ...current, packages: rows };
     });
+  };
+
+  const updatePackageKind = (id: string, kind: CreditKind) => {
+    setPackages((current) => current.map((row) => (row.id === id ? { ...row, kind } : row)));
   };
 
   const addPackage = () => {
@@ -209,7 +240,7 @@ export function SettingsPage() {
     const error = validateWhatsapp(whatsappNumber);
     setWhatsappError(error);
 
-    const nextPricingErrors = validatePricing(creditsPerClass, packages);
+    const nextPricingErrors = validatePricing(creditsPerClass, generalCreditsForPersonal, packages);
     setPricingErrors(nextPricingErrors);
 
     if (error || hasPricingErrors(nextPricingErrors)) {
@@ -223,11 +254,13 @@ export function SettingsPage() {
         whatsappNumber: number === '' ? null : number,
         supportHours: hours === '' ? null : hours,
         creditsPerClass: Number(creditsPerClass),
+        generalCreditsForPersonal: Number(generalCreditsForPersonal),
         creditPackages: packages.map((row) => ({
           name: row.name.trim(),
           credits: Number(row.credits),
           price: Number(row.price),
           validityDays: Number(row.validityDays),
+          kind: row.kind,
         })),
       });
       setToast({ message: 'Ajustes guardados.', severity: 'success' });
@@ -326,7 +359,14 @@ export function SettingsPage() {
                     </Box>
                   </Stack>
 
-                  <Box sx={{ maxWidth: { sm: 320 } }}>
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gap: 2,
+                      gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                      maxWidth: { sm: 640 },
+                    }}
+                  >
                     <TextField
                       label="Créditos por clase"
                       type="number"
@@ -343,6 +383,27 @@ export function SettingsPage() {
                       error={Boolean(pricingErrors.creditsPerClass)}
                       helperText={
                         pricingErrors.creditsPerClass ?? 'Cuánto consume una reserva por clase.'
+                      }
+                      slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                      fullWidth
+                    />
+                    <TextField
+                      label="Créditos generales por personalizada"
+                      type="number"
+                      value={generalCreditsForPersonal}
+                      onChange={(event) => {
+                        setGeneralCreditsForPersonal(event.target.value);
+                        if (pricingErrors.generalCreditsForPersonal) {
+                          setPricingErrors((current) => ({
+                            ...current,
+                            generalCreditsForPersonal: undefined,
+                          }));
+                        }
+                      }}
+                      error={Boolean(pricingErrors.generalCreditsForPersonal)}
+                      helperText={
+                        pricingErrors.generalCreditsForPersonal ??
+                        'Cuántos créditos generales cuesta una clase personalizada sin pase personal.'
                       }
                       slotProps={{ htmlInput: { min: 1, step: 1 } }}
                       fullWidth
@@ -477,6 +538,23 @@ export function SettingsPage() {
                                     fullWidth
                                   />
                                 </Box>
+
+                                <TextField
+                                  select
+                                  label="Tipo de crédito"
+                                  value={row.kind}
+                                  onChange={(event) =>
+                                    updatePackageKind(row.id, event.target.value as CreditKind)
+                                  }
+                                  helperText="Familia de créditos que otorga este paquete."
+                                  fullWidth
+                                >
+                                  {CREDIT_KINDS.map((kind) => (
+                                    <MenuItem key={kind} value={kind}>
+                                      {CREDIT_KIND_LABELS[kind]}
+                                    </MenuItem>
+                                  ))}
+                                </TextField>
 
                                 {isNonNegativeNumber(row.price) ? (
                                   <Typography variant="caption" color="text.secondary">

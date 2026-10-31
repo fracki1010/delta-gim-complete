@@ -31,6 +31,11 @@ const MisClasesPage = lazy(() =>
     default: module.MisClasesPage,
   })),
 );
+const ActivityDetailPage = lazy(() =>
+  import('../features/activities/pages/ActivityDetailPage').then((module) => ({
+    default: module.ActivityDetailPage,
+  })),
+);
 const CoachPage = lazy(() =>
   import('../features/coach/pages/CoachPage').then((module) => ({ default: module.CoachPage })),
 );
@@ -175,6 +180,14 @@ export const routes: RouteObject[] = [
             element: (
               <DeferredRoute>
                 <MisClasesPage />
+              </DeferredRoute>
+            ),
+          },
+          {
+            path: 'actividades/:activityId',
+            element: (
+              <DeferredRoute>
+                <ActivityDetailPage />
               </DeferredRoute>
             ),
           },

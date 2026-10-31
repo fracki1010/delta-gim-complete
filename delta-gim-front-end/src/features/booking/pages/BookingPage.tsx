@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
+import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { Toast, describeMutationError } from '../../../components/ui/Toast';
@@ -37,6 +38,7 @@ const CATEGORY_ORDER: readonly ActivityCategory[] = ACTIVITY_CATEGORIES;
 /** Reservar: one weekly agenda query with client-side day and category filters. */
 export function BookingPage() {
   const theme = useTheme();
+  const navigate = useNavigate();
   const { user } = useAuth();
 
   // The agenda is a rolling seven-day window from today. Past days cannot be
@@ -252,6 +254,7 @@ export function BookingPage() {
               isJoiningWaitlist={waitlistSessionId === session.id}
               onBook={handleBook}
               onJoinWaitlist={handleJoinWaitlist}
+              onOpenActivity={(activityId) => navigate(`/member/actividades/${activityId}`)}
             />
           ))}
         </Box>

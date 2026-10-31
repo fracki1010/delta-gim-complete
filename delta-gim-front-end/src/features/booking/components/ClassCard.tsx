@@ -24,6 +24,11 @@ export interface ClassCardProps {
   readonly isJoiningWaitlist?: boolean;
   readonly onBook?: (sessionId: string) => void;
   readonly onJoinWaitlist?: (sessionId: string) => void;
+  /**
+   * When provided, the activity name becomes a link that opens the activity
+   * detail. Staff usages omit it, so the title stays a plain heading.
+   */
+  readonly onOpenActivity?: (activityId: string) => void;
 }
 
 const timeFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -60,6 +65,7 @@ export function ClassCard({
   isJoiningWaitlist = false,
   onBook,
   onJoinWaitlist,
+  onOpenActivity,
 }: ClassCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
@@ -97,9 +103,34 @@ export function ClassCard({
           sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
         >
           <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-            <Typography variant="h6" component="h2" noWrap>
-              {activity?.name ?? 'Clase'}
-            </Typography>
+            {onOpenActivity ? (
+              <Typography
+                variant="h6"
+                component="button"
+                type="button"
+                noWrap
+                onClick={() => onOpenActivity(session.activityId)}
+                sx={{
+                  p: 0,
+                  border: 0,
+                  background: 'none',
+                  color: 'inherit',
+                  textAlign: 'left',
+                  minHeight: 44,
+                  display: 'flex',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  '&:hover': { textDecoration: 'underline' },
+                  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+                }}
+              >
+                {activity?.name ?? 'Clase'}
+              </Typography>
+            ) : (
+              <Typography variant="h6" component="h2" noWrap>
+                {activity?.name ?? 'Clase'}
+              </Typography>
+            )}
             <Typography variant="body2" color="text.secondary">
               {formatTimeRange(session)} · {formatPlace(session)}
             </Typography>

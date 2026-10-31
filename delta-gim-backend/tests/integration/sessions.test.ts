@@ -7,6 +7,7 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { SessionPoolModel } from '../../src/models/session-pool.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
@@ -24,7 +25,12 @@ let receptionA: TestSession;
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await connect(mongo.getUri());
-  await Promise.all([ActivityModel.init(), ScheduledSessionModel.init(), UserModel.init()]);
+  await Promise.all([
+    ActivityModel.init(),
+    ScheduledSessionModel.init(),
+    SessionPoolModel.init(),
+    UserModel.init(),
+  ]);
 
   adminA = await createSession({
     userId: '64b7f0c2f1a2b3c4d5e6f711',
@@ -57,6 +63,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await Promise.all([
     ScheduledSessionModel.deleteMany({}),
+    SessionPoolModel.deleteMany({}),
     ActivityModel.deleteMany({}),
     UserModel.deleteMany({}),
     WaitlistEntryModel.deleteMany({}),

@@ -7,6 +7,7 @@ import { MembershipModel, type MembershipStatus } from '../../src/models/members
 import { NotificationModel } from '../../src/models/notification.js';
 import { PassModel, type PassType } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { SessionPoolModel } from '../../src/models/session-pool.js';
 import { TenantSettingsModel } from '../../src/models/tenant-settings.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
@@ -188,6 +189,7 @@ export async function clearBookingData(): Promise<void> {
     BookingModel.deleteMany({}),
     WaitlistEntryModel.deleteMany({}),
     ScheduledSessionModel.deleteMany({}),
+    SessionPoolModel.deleteMany({}),
     ActivityModel.deleteMany({}),
     TenantSettingsModel.deleteMany({}),
     UserModel.deleteMany({}),

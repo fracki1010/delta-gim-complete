@@ -6,6 +6,7 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
+import { ensurePool } from '../sessions/session-pool.js';
 import { resolveMembers } from '../users/member-lookup.js';
 import { toWaitlistEntryView, type WaitlistEntryView } from './waitlist.schemas.js';
 
@@ -114,7 +115,14 @@ export function createWaitlistService(): WaitlistService {
         throw new AppError(409, 'ALREADY_WAITLISTED', 'Ya estás en la lista de espera');
       }
 
-      if (session.bookedCount < session.capacity) {
+      // "Sold out" is a property of the shared slot pool, not the nominal cap:
+      // a session can show free seats while its sibling class filled the pool.
+      const pool = await ensurePool(tenant, session.startAt, session.endAt);
+      const remaining = pool
+        ? pool.capacity - pool.bookedCount
+        : session.capacity - session.bookedCount;
+
+      if (remaining > 0) {
         throw new AppError(409, 'SESSION_AVAILABLE', 'La sesión aún tiene lugares disponibles');
       }
 

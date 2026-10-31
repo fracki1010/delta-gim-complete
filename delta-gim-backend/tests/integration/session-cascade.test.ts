@@ -9,6 +9,7 @@ import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { SessionPoolModel } from '../../src/models/session-pool.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 import { createSession, writeHeaders, type TestSession } from '../helpers/session.js';
@@ -36,6 +37,7 @@ beforeAll(async () => {
   await Promise.all([
     ActivityModel.init(),
     ScheduledSessionModel.init(),
+    SessionPoolModel.init(),
     BookingModel.init(),
     WaitlistEntryModel.init(),
     UserModel.init(),

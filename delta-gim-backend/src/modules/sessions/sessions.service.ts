@@ -12,6 +12,7 @@ import type { NotificationService } from '../notifications/notifications.service
 import { createPassService, type PassService } from '../passes/passes.service.js';
 import { resolveCoaches } from '../users/coach-lookup.js';
 import { generateOccurrences } from './recurrence.js';
+import { releasePoolSeats, resolvePools, syncPools, windowKey } from './session-pool.js';
 import {
   toSessionView,
   type CreateSessionBody,
@@ -47,10 +48,44 @@ async function countWaitingBySession(
 }
 
 /**
- * Attach coach identity and waitlist depth to a batch of sessions.
+ * Resolve each session's availability from its shared slot pool.
  *
- * Both lookups are batched, so a full week of agenda rows costs two extra
- * queries instead of one per session. The tenant passed by the caller keeps
+ * Sessions sharing an exact start/end draw from one pool, so both cards show
+ * the same remaining seats; a single-session slot resolves to its own capacity
+ * and stays identical to the per-session view. Missing pools are materialised
+ * from their member sessions first, so pre-pool data keeps working.
+ */
+async function resolveAvailability(
+  tenant: Types.ObjectId,
+  sessions: readonly SessionLike[],
+): Promise<Map<string, number>> {
+  const availability = new Map<string, number>();
+  if (sessions.length === 0) return availability;
+
+  const pools = await resolvePools(
+    tenant,
+    sessions.map((session) => ({ startsAt: session.startAt, endsAt: session.endAt })),
+  );
+
+  for (const session of sessions) {
+    const pool = pools.get(windowKey(session.startAt, session.endAt));
+    availability.set(
+      String(session._id),
+      pool
+        ? Math.max(pool.capacity - pool.bookedCount, 0)
+        : Math.max(session.capacity - session.bookedCount, 0),
+    );
+  }
+
+  return availability;
+}
+
+/**
+ * Attach coach identity, waitlist depth, and shared availability to a batch of
+ * sessions.
+ *
+ * All three lookups are batched, so a full week of agenda rows costs a handful
+ * of queries instead of one per session. The tenant passed by the caller keeps
  * every lookup scoped to the verified token.
  */
 async function enrichSessionViews(
@@ -64,18 +99,20 @@ async function enrichSessionViews(
     .map((session) => session.coachId)
     .filter((coachId): coachId is Types.ObjectId => coachId !== null && coachId !== undefined);
 
-  const [coaches, waitingCounts] = await Promise.all([
+  const [coaches, waitingCounts, availability] = await Promise.all([
     resolveCoaches(tenant, coachIds),
     countWaitingBySession(
       tenant,
       sessions.map((session) => session._id),
     ),
+    resolveAvailability(tenant, sessions),
   ]);
 
   return sessions.map((session) =>
     toSessionView(session, {
       coach: session.coachId ? (coaches.get(String(session.coachId)) ?? null) : null,
       waitingCount: waitingCounts.get(String(session._id)) ?? 0,
+      availableSpots: availability.get(String(session._id)),
     }),
   );
 }
@@ -259,6 +296,9 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
           ...(input.zone !== undefined ? { zone: input.zone } : {}),
         });
 
+        // The new occurrence joins its window's shared pool.
+        await syncPools(tenant, [{ startsAt: session.startAt, endsAt: session.endAt }]);
+
         return enrichSessionView(tenantId, session);
       } catch (error) {
         if (isDuplicateKeyError(error)) {
@@ -343,6 +383,15 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         }
       }
 
+      // Materialised occurrences join (or create) their window's shared pool.
+      await syncPools(
+        tenant,
+        occurrences.map((occurrence) => ({
+          startsAt: occurrence.startAt,
+          endsAt: occurrence.endAt,
+        })),
+      );
+
       const startAts = occurrences.map((occurrence) => occurrence.startAt);
       const sessions =
         startAts.length === 0
@@ -424,6 +473,13 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         );
       }
 
+      // Capacity edits and time moves change one or two pools: refresh the old
+      // slot (the session left it) and the new one (the session joined it).
+      await syncPools(tenant, [
+        { startsAt: existing.startAt, endsAt: existing.endAt },
+        { startsAt: updated.startAt, endsAt: updated.endAt },
+      ]);
+
       return enrichSessionView(tenantId, updated);
     },
 
@@ -431,6 +487,15 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       const tenant = new Types.ObjectId(tenantId);
       const sessionId = new Types.ObjectId(id);
       const now = new Date();
+
+      // Snapshot the slot and its display counter before the transition; the
+      // pool release needs the seats this session held, which the update zeroes.
+      const existing = await ScheduledSessionModel.findOne({
+        _id: sessionId,
+        tenantId: tenant,
+      }).lean();
+
+      if (!existing) throw sessionNotFound();
 
       const updated = await ScheduledSessionModel.findOneAndUpdate(
         { _id: sessionId, tenantId: tenant, status: 'scheduled' },
@@ -498,6 +563,14 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
           }),
         ),
       );
+
+      // Free the cancelled session's seats from the shared pool, then recompute
+      // the slot capacity without it. Only a real transition releases seats, so
+      // re-cancelling an already cancelled session stays idempotent.
+      if (updated) {
+        await releasePoolSeats(tenant, existing.startAt, existing.endAt, existing.bookedCount);
+        await syncPools(tenant, [{ startsAt: existing.startAt, endsAt: existing.endAt }]);
+      }
 
       // Best-effort inbox fan-out. Only a real transition notifies, so
       // re-cancelling an already cancelled session never duplicates messages.

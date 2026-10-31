@@ -193,7 +193,12 @@ export interface SessionLike {
 
 export function toSessionView(
   session: SessionLike,
-  enrichment: { coach?: CoachSummary | null; waitingCount?: number } = {},
+  enrichment: {
+    coach?: CoachSummary | null;
+    waitingCount?: number;
+    /** Shared-pool availability; defaults to this session's own remaining seats. */
+    availableSpots?: number;
+  } = {},
 ): SessionView {
   return {
     id: String(session._id),
@@ -206,7 +211,8 @@ export function toSessionView(
     timezone: session.timezone,
     capacity: session.capacity,
     bookedCount: session.bookedCount,
-    availableSpots: Math.max(session.capacity - session.bookedCount, 0),
+    availableSpots:
+      enrichment.availableSpots ?? Math.max(session.capacity - session.bookedCount, 0),
     waitingCount: enrichment.waitingCount ?? 0,
     ...(session.location !== undefined && session.location !== null
       ? { location: session.location }

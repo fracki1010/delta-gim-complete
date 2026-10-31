@@ -8,6 +8,7 @@ import { BookingModel } from '../../src/models/booking.js';
 import { MembershipModel } from '../../src/models/membership.js';
 import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
+import { SessionPoolModel } from '../../src/models/session-pool.js';
 import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 import { createSession, writeHeaders, type TestSession } from '../helpers/session.js';
@@ -42,6 +43,7 @@ beforeAll(async () => {
     MembershipModel.init(),
     PassModel.init(),
     ScheduledSessionModel.init(),
+    SessionPoolModel.init(),
     UserModel.init(),
     WaitlistEntryModel.init(),
   ]);

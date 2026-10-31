@@ -1,8 +1,19 @@
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // `vite-plugin-pwa` is a build plugin, so its virtual module has no
+    // resolver under Vitest. Point it at a no-op stub; update-behaviour suites
+    // override it with `vi.mock`.
+    alias: {
+      'virtual:pwa-register/react': fileURLToPath(
+        new URL('./tests/mocks/pwa-register-react.ts', import.meta.url),
+      ),
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

@@ -23,7 +23,6 @@ const WAIT = { timeout: 5_000 } as const;
 interface Settings {
   whatsappNumber: string | null;
   supportHours: string | null;
-  cuotaPrice: number | null;
   creditsPerClass: number;
   creditPackages: CreditPackage[];
 }
@@ -31,7 +30,6 @@ interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   whatsappNumber: '+5491112345678',
   supportHours: 'Lunes a viernes de 8 a 22 h',
-  cuotaPrice: 8000,
   creditsPerClass: 2,
   creditPackages: [{ name: '8 clases', credits: 8, price: 32000, validityDays: 30 }],
 };
@@ -132,25 +130,17 @@ describe('admin settings page', () => {
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
       whatsappNumber: '+54 9 11 5555-4444',
       supportHours: 'Lunes a sábado de 9 a 20 h',
-      cuotaPrice: 8000,
       creditsPerClass: 2,
       creditPackages: [{ name: '8 clases', credits: 8, price: 32000, validityDays: 30 }],
     });
   });
 
-  it('saves the cuota price and the credit packages in one PATCH', async () => {
-    const { calls } = stubSettings({
-      ...DEFAULT_SETTINGS,
-      cuotaPrice: null,
-      creditPackages: [],
-    });
+  it('saves credits per class and the credit packages in one PATCH', async () => {
+    const { calls } = stubSettings({ ...DEFAULT_SETTINGS, creditPackages: [] });
     const user = userEvent.setup();
     renderStaff('/staff/settings', 'admin');
 
-    const price = await screen.findByLabelText('Precio de la cuota');
-    await user.type(price, '9000');
-
-    const perClass = screen.getByLabelText('Créditos por clase');
+    const perClass = await screen.findByLabelText('Créditos por clase');
     await user.clear(perClass);
     await user.type(perClass, '3');
 
@@ -170,10 +160,19 @@ describe('admin settings page', () => {
     const patch = calls.find((call) => call.init?.method === 'PATCH');
     expect(patch?.path).toBe('/settings');
     expect(JSON.parse(String(patch?.init?.body))).toMatchObject({
-      cuotaPrice: 9000,
       creditsPerClass: 3,
       creditPackages: [{ name: '10 clases', credits: 10, price: 40000, validityDays: 45 }],
     });
+    expect(JSON.parse(String(patch?.init?.body))).not.toHaveProperty('cuotaPrice');
+  });
+
+  it('does not offer a cuota price field', async () => {
+    stubSettings();
+    renderStaff('/staff/settings', 'admin');
+
+    await screen.findByRole('heading', { name: 'Ajustes' }, WAIT);
+    expect(screen.queryByLabelText(/cuota/i)).toBeNull();
+    expect(screen.queryByText(/cuota/i)).toBeNull();
   });
 
   it('clears a blank field instead of storing an empty string', async () => {

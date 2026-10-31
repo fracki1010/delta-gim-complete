@@ -10,8 +10,6 @@ export interface CreditPackage {
 export interface TenantSettings {
   whatsappNumber: string | null;
   supportHours: string | null;
-  /** Monthly fee a member pays when the cuota is charged; `null` when unset. */
-  cuotaPrice: number | null;
   /** Default credits a class costs when the activity does not override it. */
   creditsPerClass: number;
   /** Catalog of credit bundles the tenant sells. */
@@ -22,7 +20,6 @@ export interface TenantSettings {
 export interface SettingsInput {
   whatsappNumber?: string | null;
   supportHours?: string | null;
-  cuotaPrice?: number | null;
   creditsPerClass?: number;
   creditPackages?: CreditPackage[];
 }

@@ -20,7 +20,6 @@ import { QueryStateBoundary } from '../components/QueryStateBoundary';
 
 const WHATSAPP_FORMAT_MESSAGE = 'Usá solo números, espacios, guiones y un "+" al inicio.';
 const WHATSAPP_DIGITS_MESSAGE = 'El WhatsApp debe tener entre 8 y 15 dígitos.';
-const CUOTA_PRICE_MESSAGE = 'El precio de la cuota debe ser un número mayor o igual a 0.';
 const CREDITS_PER_CLASS_MESSAGE = 'Los créditos por clase deben ser un entero de al menos 1.';
 const PACKAGE_NAME_MESSAGE = 'El nombre del paquete es obligatorio.';
 const PACKAGE_CREDITS_MESSAGE = 'Los créditos deben ser un entero de al menos 1.';
@@ -71,7 +70,6 @@ interface PackageRowErrors {
 }
 
 interface PricingErrors {
-  cuotaPrice?: string;
   creditsPerClass?: string;
   packages: Record<string, PackageRowErrors>;
 }
@@ -103,16 +101,8 @@ function toPackageRows(packages: readonly CreditPackage[]): PackageRowForm[] {
   }));
 }
 
-function validatePricing(
-  cuotaPrice: string,
-  creditsPerClass: string,
-  rows: readonly PackageRowForm[],
-): PricingErrors {
+function validatePricing(creditsPerClass: string, rows: readonly PackageRowForm[]): PricingErrors {
   const errors: PricingErrors = { packages: {} };
-
-  if (cuotaPrice.trim() !== '' && !isNonNegativeNumber(cuotaPrice)) {
-    errors.cuotaPrice = CUOTA_PRICE_MESSAGE;
-  }
 
   if (!isPositiveInteger(creditsPerClass)) {
     errors.creditsPerClass = CREDITS_PER_CLASS_MESSAGE;
@@ -141,11 +131,7 @@ function validatePricing(
 }
 
 function hasPricingErrors(errors: PricingErrors): boolean {
-  return (
-    Boolean(errors.cuotaPrice) ||
-    Boolean(errors.creditsPerClass) ||
-    Object.keys(errors.packages).length > 0
-  );
+  return Boolean(errors.creditsPerClass) || Object.keys(errors.packages).length > 0;
 }
 
 function messageOf(error: unknown, fallback: string): string {
@@ -153,8 +139,8 @@ function messageOf(error: unknown, fallback: string): string {
 }
 
 /**
- * Admin settings: the tenant's support contact plus the pricing catalog used by
- * the desk to charge the cuota and sell credit packages.
+ * Admin settings: the tenant's support contact plus the credit catalog used by
+ * the desk to sell packages.
  */
 export function SettingsPage() {
   const theme = useTheme();
@@ -162,7 +148,6 @@ export function SettingsPage() {
   const updateMutation = useUpdateSettings();
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [supportHours, setSupportHours] = useState('');
-  const [cuotaPrice, setCuotaPrice] = useState('');
   const [creditsPerClass, setCreditsPerClass] = useState('1');
   const [packages, setPackages] = useState<PackageRowForm[]>([]);
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
@@ -177,9 +162,6 @@ export function SettingsPage() {
     }
     setWhatsappNumber(settingsQuery.data.whatsappNumber ?? '');
     setSupportHours(settingsQuery.data.supportHours ?? '');
-    setCuotaPrice(
-      settingsQuery.data.cuotaPrice === null ? '' : String(settingsQuery.data.cuotaPrice),
-    );
     setCreditsPerClass(String(settingsQuery.data.creditsPerClass));
     setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
   }, [settingsQuery.data]);
@@ -227,7 +209,7 @@ export function SettingsPage() {
     const error = validateWhatsapp(whatsappNumber);
     setWhatsappError(error);
 
-    const nextPricingErrors = validatePricing(cuotaPrice, creditsPerClass, packages);
+    const nextPricingErrors = validatePricing(creditsPerClass, packages);
     setPricingErrors(nextPricingErrors);
 
     if (error || hasPricingErrors(nextPricingErrors)) {
@@ -236,13 +218,10 @@ export function SettingsPage() {
 
     const number = whatsappNumber.trim();
     const hours = supportHours.trim();
-    const price = cuotaPrice.trim() === '' ? null : Number(cuotaPrice);
-
     try {
       await updateMutation.mutateAsync({
         whatsappNumber: number === '' ? null : number,
         supportHours: hours === '' ? null : hours,
-        cuotaPrice: price,
         creditsPerClass: Number(creditsPerClass),
         creditPackages: packages.map((row) => ({
           name: row.name.trim(),
@@ -267,7 +246,7 @@ export function SettingsPage() {
           Ajustes
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          Definí cómo los socios se comunican con el gimnasio y cuánto cuesta la cuota.
+          Definí cómo los socios se comunican con el gimnasio y cuánto cuestan los créditos.
         </Typography>
       </Box>
 
@@ -341,35 +320,13 @@ export function SettingsPage() {
                         Precios
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
-                        Con la cuota al día el socio tiene sesiones ilimitadas. Los créditos son
-                        para quienes paguen clases sueltas o paquetes.
+                        Cada reserva consume créditos. Definí cuántos cuesta una clase y qué
+                        paquetes puede comprar el socio.
                       </Typography>
                     </Box>
                   </Stack>
 
-                  <Box
-                    sx={{
-                      display: 'grid',
-                      gap: 2,
-                      gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-                    }}
-                  >
-                    <TextField
-                      label="Precio de la cuota"
-                      type="number"
-                      value={cuotaPrice}
-                      onChange={(event) => {
-                        setCuotaPrice(event.target.value);
-                        if (pricingErrors.cuotaPrice) {
-                          setPricingErrors((current) => ({ ...current, cuotaPrice: undefined }));
-                        }
-                      }}
-                      error={Boolean(pricingErrors.cuotaPrice)}
-                      helperText={pricingErrors.cuotaPrice ?? 'Vacío = todavía no configurado.'}
-                      slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
-                      fullWidth
-                    />
-
+                  <Box sx={{ maxWidth: { sm: 320 } }}>
                     <TextField
                       label="Créditos por clase"
                       type="number"

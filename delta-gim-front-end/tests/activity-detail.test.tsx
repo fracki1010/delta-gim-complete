@@ -103,7 +103,6 @@ function stubFetch(options: StubOptions) {
             settings: {
               whatsappNumber: null,
               supportHours: null,
-              cuotaPrice: null,
               creditsPerClass: 1,
               creditPackages: [],
             },

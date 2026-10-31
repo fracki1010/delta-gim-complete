@@ -31,6 +31,8 @@ export interface RecurrenceFormValues {
   startTime: string;
   from: string;
   to: string;
+  /** Infinite recurrence: ignores `to` and materializes one month at a time. */
+  endless: boolean;
   durationMinutes: string;
   capacity: string;
   location: string;
@@ -165,6 +167,7 @@ export function emptyRecurrenceForm(from: string, to: string): RecurrenceFormVal
     startTime: '09:00',
     from,
     to,
+    endless: false,
     durationMinutes: '',
     capacity: '',
     location: '',
@@ -189,11 +192,14 @@ export function validateRecurrenceForm(values: RecurrenceFormValues): Recurrence
   if (!DATE_PATTERN.test(values.from)) {
     errors.from = 'Elige una fecha de inicio';
   }
-  if (!DATE_PATTERN.test(values.to)) {
-    errors.to = 'Elige una fecha de fin';
-  }
-  if (DATE_PATTERN.test(values.from) && DATE_PATTERN.test(values.to) && values.to < values.from) {
-    errors.to = 'La fecha de fin debe ser igual o posterior a la fecha de inicio';
+  // An infinite recurrence has no end bound, so `to` is neither required nor compared.
+  if (!values.endless) {
+    if (!DATE_PATTERN.test(values.to)) {
+      errors.to = 'Elige una fecha de fin';
+    }
+    if (DATE_PATTERN.test(values.from) && DATE_PATTERN.test(values.to) && values.to < values.from) {
+      errors.to = 'La fecha de fin debe ser igual o posterior a la fecha de inicio';
+    }
   }
   if (values.durationMinutes.trim() && positiveInteger(values.durationMinutes) === null) {
     errors.durationMinutes = 'La duración debe ser un número entero de al menos 1';
@@ -232,7 +238,7 @@ export function toGenerationInput(values: RecurrenceFormValues): GenerationInput
     startTime: values.startTime,
     timezone: values.timezone.trim(),
     from: values.from,
-    to: values.to,
+    to: values.endless ? null : values.to,
     ...(values.coachId ? { coachId: values.coachId } : {}),
     ...(durationMinutes !== null ? { durationMinutes } : {}),
     ...(capacity !== null ? { capacity } : {}),

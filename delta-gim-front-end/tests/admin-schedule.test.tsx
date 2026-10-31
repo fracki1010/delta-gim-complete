@@ -9,11 +9,11 @@ import type { Activity } from '../src/features/activities/types';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
 import { startOfWeek } from '../src/features/booking/lib/dates';
-import type { Session } from '../src/features/sessions/types';
+import type { Session, SessionRule } from '../src/features/sessions/types';
 import type { UserSummary } from '../src/features/users/types';
 import { EMPTY_PROFILE } from './utils/userProfile';
 import { formatDayChip } from '../src/features/booking/lib/dates';
-import { formatDayLabel } from '../src/features/staff/lib/agenda';
+import { formatDayLabel, formatDayShort } from '../src/features/staff/lib/agenda';
 import { theme } from '../src/theme/theme';
 
 const WAIT = { timeout: 5_000 } as const;
@@ -102,6 +102,23 @@ function makeSession(overrides: Partial<Session> = {}): Session {
   };
 }
 
+function makeRule(overrides: Partial<SessionRule> = {}): SessionRule {
+  return {
+    id: 'rule-1',
+    activityId: 'activity-1',
+    coachId: 'coach-1',
+    weekdays: [1, 3, 5],
+    startTime: '09:00',
+    durationMinutes: 45,
+    capacity: 12,
+    timezone: 'UTC',
+    startsOn: WEEK_START,
+    endsOn: null,
+    isActive: true,
+    ...overrides,
+  };
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -111,7 +128,11 @@ function json(body: unknown, status = 200): Response {
 
 /** Stateful stub for the schedule, recurrence and catalog endpoints. */
 function stubSchedule(
-  options: { readonly activities?: Activity[]; readonly sessions?: Session[] } = {},
+  options: {
+    readonly activities?: Activity[];
+    readonly sessions?: Session[];
+    readonly rules?: SessionRule[];
+  } = {},
 ) {
   const activities = options.activities ?? [ACTIVITY];
   const sessions: Session[] = options.sessions ?? [
@@ -124,12 +145,24 @@ function stubSchedule(
       cancelledAt: '2026-01-02T00:00:00.000Z',
     }),
   ];
+  const rules: SessionRule[] = [...(options.rules ?? [])];
   let generated = false;
 
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
     const method = (init?.method ?? 'GET').toUpperCase();
+
+    if (path.endsWith('/sessions/rules') && method === 'GET') {
+      return Promise.resolve(json({ rules }));
+    }
+
+    if (path.includes('/sessions/rules/') && method === 'DELETE') {
+      const id = path.split('/').at(-1);
+      const index = rules.findIndex((rule) => rule.id === id);
+      if (index >= 0) rules.splice(index, 1);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
 
     if (path.endsWith('/sessions/generate') && method === 'POST') {
       const body = JSON.parse(String(init?.body)) as { weekdays: number[] };
@@ -260,7 +293,7 @@ function stubSchedule(
   });
 
   vi.stubGlobal('fetch', fetchMock);
-  return { fetchMock, sessions };
+  return { fetchMock, sessions, rules };
 }
 
 function renderSchedule(user: AuthUser = admin) {
@@ -657,6 +690,101 @@ describe('admin weekly schedule', () => {
     });
   });
 
+  it('submits an infinite recurrence with no end date', async () => {
+    const { fetchMock } = stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    await user.click(screen.getByRole('button', { name: 'Generar semana' }));
+
+    const dialog = await screen.findByRole('dialog');
+    await chooseActivity();
+    expect(within(dialog).getByLabelText('Hasta')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('switch', { name: 'Infinito' }));
+    expect(within(dialog).queryByLabelText('Hasta')).toBeNull();
+    expect(
+      within(dialog).getByText('Se generan por mes automáticamente, no hace falta vigencia.'),
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Generar' }));
+
+    expect(await screen.findByText('Se crearon 6 y se omitieron 0.', {}, WAIT)).toBeInTheDocument();
+
+    const generateCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith('/sessions/generate') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    const body = JSON.parse(String(generateCall?.[1]?.body)) as {
+      activityId: string;
+      from: string;
+      to: string | null;
+    };
+    expect(body).toMatchObject({ activityId: 'activity-1', to: null });
+    expect(body.from).toBe(WEEK_START);
+  });
+
+  it('still requires an end date for a finite recurrence', async () => {
+    const { fetchMock } = stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    await user.click(screen.getByRole('button', { name: 'Generar semana' }));
+
+    const dialog = await screen.findByRole('dialog');
+    await chooseActivity();
+    await user.clear(within(dialog).getByLabelText('Hasta'));
+    await user.click(within(dialog).getByRole('button', { name: 'Generar' }));
+
+    expect(await within(dialog).findByText('Elige una fecha de fin')).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) => String(input).endsWith('/sessions/generate') && init?.method === 'POST',
+      ),
+    ).toBe(false);
+  });
+
+  it('lists active recurrences and stops one after confirmation', async () => {
+    const { fetchMock, rules } = stubSchedule({ rules: [makeRule()] });
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    const panel = await screen.findByLabelText('Recurrencias activas', {}, WAIT);
+    expect(within(panel).getByText('Pilates')).toBeInTheDocument();
+    expect(
+      within(panel).getByText(`Lun · Mié · Vie · 09:00 h · desde ${formatDayShort(WEEK_START)}`),
+    ).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('button', { name: 'Detener' }));
+
+    const confirm = await screen.findByRole('dialog', { name: '¿Detener recurrencia?' });
+    expect(confirm).toHaveTextContent('dejará de generar clases nuevas');
+    await user.click(within(confirm).getByRole('button', { name: 'Detener' }));
+
+    expect(await screen.findByText('Recurrencia detenida.', {}, WAIT)).toBeInTheDocument();
+    expect(rules).toHaveLength(0);
+    expect(await screen.findByText('No hay recurrencias activas.', {}, WAIT)).toBeInTheDocument();
+
+    const deleteCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).includes('/sessions/rules/rule-1') &&
+        (init?.method ?? 'GET').toUpperCase() === 'DELETE',
+    );
+    expect(deleteCall).toBeDefined();
+  });
+
+  it('shows an empty state when there are no active recurrences', async () => {
+    stubSchedule();
+    renderSchedule();
+
+    await findMonday();
+    expect(await screen.findByText('No hay recurrencias activas.', {}, WAIT)).toBeInTheDocument();
+  });
+
   it('coach sees the same week read-only with no write actions', async () => {
     const { fetchMock } = stubSchedule();
     renderSchedule(coachUser);
@@ -672,6 +800,7 @@ describe('admin weekly schedule', () => {
     expect(screen.queryByRole('button', { name: 'Nueva sesión' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Generar semana' })).toBeNull();
     expect(screen.queryByText('Plantilla recurrente')).toBeNull();
+    expect(screen.queryByText('Recurrencias activas')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Replicar horario' })).toBeNull();
     expect(within(monday).getByRole('button', { name: /^Ver inscriptos/ })).toBeInTheDocument();
     expect(within(monday).queryByRole('button', { name: /^Editar/ })).toBeNull();

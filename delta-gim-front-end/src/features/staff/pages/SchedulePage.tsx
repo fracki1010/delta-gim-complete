@@ -37,13 +37,16 @@ import {
   useAgenda,
   useCancelSession,
   useCreateSession,
+  useDeactivateSessionRule,
   useGenerateSessions,
+  useSessionRules,
   useSuspendSessions,
   useUpdateSession,
 } from '../../sessions/hooks';
-import type { Session } from '../../sessions/types';
+import type { Session, SessionRule } from '../../sessions/types';
 import { useUsers } from '../../users/hooks';
 import { BookOnBehalfDialog } from '../components/BookOnBehalfDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { FormDialog } from '../components/FormDialog';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
@@ -53,6 +56,7 @@ import { StatusChip, type StatusTone } from '../components/StatusChip';
 import {
   agendaRange,
   formatDayLabel,
+  formatDayShort,
   formatSessionClock,
   formatSessionTime,
   formatWeekMonths,
@@ -87,6 +91,14 @@ const WEEKDAYS = [
   { value: 6, label: 'Sáb' },
   { value: 7, label: 'Dom' },
 ] as const;
+
+/** Short Spanish weekday labels for a rule's weekly grid, for example `Lun · Mié`. */
+function weekdaysLabel(weekdays: readonly number[]): string {
+  return weekdays
+    .map((value) => WEEKDAYS.find((day) => day.value === value)?.label)
+    .filter((label) => label !== undefined)
+    .join(' · ');
+}
 
 /** Session lifecycle as a staff member reads it in the week agenda. */
 const STATE_META: Record<SessionState, { readonly label: string; readonly tone: StatusTone }> = {
@@ -546,6 +558,8 @@ export function SchedulePage() {
   const [suspendTo, setSuspendTo] = useState('');
   const [suspendReason, setSuspendReason] = useState('');
   const [suspendError, setSuspendError] = useState<string | null>(null);
+  const [ruleTarget, setRuleTarget] = useState<SessionRule | null>(null);
+  const [ruleError, setRuleError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const { from, to } = agendaRange('week', anchor);
@@ -569,6 +583,8 @@ export function SchedulePage() {
   const cancelMutation = useCancelSession();
   const generateMutation = useGenerateSessions();
   const suspendMutation = useSuspendSessions();
+  const rulesQuery = useSessionRules({ enabled: canManage });
+  const deactivateRuleMutation = useDeactivateSessionRule();
 
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
   const days = useMemo(() => buildWeekDays(from), [from]);
@@ -774,6 +790,25 @@ export function SchedulePage() {
       });
     } catch (error) {
       setSuspendError(messageOf(error, 'No se pudieron suspender las clases.'));
+    }
+  };
+
+  const closeDeactivateRule = () => {
+    setRuleTarget(null);
+    setRuleError(null);
+  };
+
+  /** Stopping a rule keeps the sessions already materialized; it only stops future ones. */
+  const submitDeactivateRule = async () => {
+    if (!ruleTarget) return;
+
+    setRuleError(null);
+    try {
+      await deactivateRuleMutation.mutateAsync(ruleTarget.id);
+      setRuleTarget(null);
+      setToast({ message: 'Recurrencia detenida.', severity: 'success' });
+    } catch (error) {
+      setRuleError(messageOf(error, 'No se pudo detener la recurrencia.'));
     }
   };
 
@@ -989,6 +1024,84 @@ export function SchedulePage() {
             >
               Replicar horario
             </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canManage ? (
+        <Card aria-label="Recurrencias activas" sx={{ borderColor: 'divider' }}>
+          <CardContent
+            sx={{
+              p: { xs: 1.5, sm: 2 },
+              '&:last-child': { pb: { xs: 1.5, sm: 2 } },
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
+              <MaterialSymbol name="autorenew" size={20} />
+              <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
+                Recurrencias activas
+              </Typography>
+            </Stack>
+            {rulesQuery.isLoading ? (
+              <LinearProgress aria-label="Cargando recurrencias" />
+            ) : rulesQuery.isError ? (
+              <Alert severity="error">No se pudieron cargar las recurrencias.</Alert>
+            ) : (rulesQuery.data ?? []).length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                No hay recurrencias activas.
+              </Typography>
+            ) : (
+              <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                {(rulesQuery.data ?? []).map((rule) => {
+                  const activityName =
+                    activities.get(rule.activityId)?.name ?? 'Actividad sin nombre';
+
+                  return (
+                    <Box
+                      component="li"
+                      key={rule.id}
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1,
+                        flexWrap: 'wrap',
+                        py: 1,
+                        borderTop: '1px solid',
+                        borderColor: 'divider',
+                        '&:first-of-type': { borderTop: 0, pt: 0 },
+                      }}
+                    >
+                      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                        <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700 }}>
+                          {activityName}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ display: 'block' }}
+                        >
+                          {weekdaysLabel(rule.weekdays)} · {rule.startTime} h · desde{' '}
+                          {formatDayShort(rule.startsOn)}
+                        </Typography>
+                      </Box>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="error"
+                        onClick={() => {
+                          setRuleError(null);
+                          setRuleTarget(rule);
+                        }}
+                        startIcon={<MaterialSymbol name="stop_circle" size={16} />}
+                        sx={{ minHeight: 44, flexShrink: 0 }}
+                      >
+                        Detener
+                      </Button>
+                    </Box>
+                  );
+                })}
+              </Stack>
+            )}
           </CardContent>
         </Card>
       ) : null}
@@ -1223,6 +1336,25 @@ export function SchedulePage() {
               </Typography>
             ) : null}
           </Box>
+          <Box>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={recurrence.endless}
+                  onChange={(event) =>
+                    setRecurrence((current) => ({ ...current, endless: event.target.checked }))
+                  }
+                />
+              }
+              label="Infinito"
+              sx={{ m: 0, alignSelf: 'flex-start' }}
+            />
+            {recurrence.endless ? (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                Se generan por mes automáticamente, no hace falta vigencia.
+              </Typography>
+            ) : null}
+          </Box>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
             <TextField
               label="Hora de inicio"
@@ -1258,18 +1390,20 @@ export function SchedulePage() {
               slotProps={{ inputLabel: { shrink: true } }}
               fullWidth
             />
-            <TextField
-              label="Hasta"
-              type="date"
-              value={recurrence.to}
-              onChange={(event) =>
-                setRecurrence((current) => ({ ...current, to: event.target.value }))
-              }
-              error={Boolean(recurrenceErrors.to)}
-              helperText={recurrenceErrors.to}
-              slotProps={{ inputLabel: { shrink: true } }}
-              fullWidth
-            />
+            {recurrence.endless ? null : (
+              <TextField
+                label="Hasta"
+                type="date"
+                value={recurrence.to}
+                onChange={(event) =>
+                  setRecurrence((current) => ({ ...current, to: event.target.value }))
+                }
+                error={Boolean(recurrenceErrors.to)}
+                helperText={recurrenceErrors.to}
+                slotProps={{ inputLabel: { shrink: true } }}
+                fullWidth
+              />
+            )}
             <TextField
               label="Duración (minutos)"
               type="number"
@@ -1412,6 +1546,23 @@ export function SchedulePage() {
           ) : null}
         </Stack>
       </FormDialog>
+
+      <ConfirmDialog
+        open={ruleTarget !== null}
+        title="¿Detener recurrencia?"
+        description={
+          ruleTarget
+            ? `La recurrencia de ${
+                activities.get(ruleTarget.activityId)?.name ?? 'esta actividad'
+              } dejará de generar clases nuevas. Las clases ya generadas se mantienen.`
+            : ''
+        }
+        confirmLabel="Detener"
+        isSubmitting={deactivateRuleMutation.isPending}
+        error={ruleError}
+        onConfirm={() => void submitDeactivateRule()}
+        onClose={closeDeactivateRule}
+      />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </Stack>

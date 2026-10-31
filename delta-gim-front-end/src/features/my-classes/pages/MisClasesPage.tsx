@@ -24,6 +24,7 @@ import { useCancelBooking, useMyBookings } from '../../bookings/hooks';
 import type { Booking } from '../../bookings/types';
 import { useAgenda } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
+import { ConfirmDialog } from '../../staff/components/ConfirmDialog';
 import { useLeaveWaitlist, useMyWaitlist } from '../../waitlist/hooks';
 import type { WaitlistEntry } from '../../waitlist/types';
 
@@ -158,6 +159,8 @@ export function MisClasesPage() {
   const cancelMutation = useCancelBooking();
   const leaveMutation = useLeaveWaitlist();
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  // Cancelling frees the seat, so the member must confirm it first.
+  const [confirmCancel, setConfirmCancel] = useState<Booking | null>(null);
 
   const sessionsById = useMemo(
     () => new Map((agenda.data ?? []).map((session) => [session.id, session])),
@@ -167,6 +170,11 @@ export function MisClasesPage() {
     () => new Map((activitiesQuery.data ?? []).map((activity) => [activity.id, activity])),
     [activitiesQuery.data],
   );
+
+  const confirmSession = confirmCancel ? sessionsById.get(confirmCancel.sessionId) : undefined;
+  const confirmActivity = confirmSession
+    ? activitiesById.get(confirmSession.activityId)
+    : undefined;
 
   const bookings = useMemo(
     () =>
@@ -211,8 +219,14 @@ export function MisClasesPage() {
     cancelMutation.mutate(
       { bookingId: booking.id, sessionId: booking.sessionId },
       {
-        onSuccess: () => setToast({ severity: 'success', message: 'Reserva cancelada.' }),
-        onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
+        onSuccess: () => {
+          setConfirmCancel(null);
+          setToast({ severity: 'success', message: 'Reserva cancelada.' });
+        },
+        onError: (error) => {
+          setConfirmCancel(null);
+          setToast({ severity: 'error', message: describeMutationError(error) });
+        },
       },
     );
   };
@@ -322,7 +336,7 @@ export function MisClasesPage() {
                       pendingLabel="Cancelando…"
                       pending={cancellingId === booking.id}
                       onOpen={() => navigate(`/member/mis-clases/${booking.sessionId}`)}
-                      onAction={() => handleCancel(booking)}
+                      onAction={() => setConfirmCancel(booking)}
                     />
                   );
                 })}
@@ -367,6 +381,20 @@ export function MisClasesPage() {
           ) : null}
         </>
       )}
+
+      <ConfirmDialog
+        open={confirmCancel !== null}
+        title="Cancelar reserva"
+        description={`¿Seguro que querés cancelar tu reserva para ${
+          confirmActivity?.name ?? 'esta clase'
+        }? El lugar queda libre y el crédito vuelve a tu cuenta.`}
+        confirmLabel={cancelMutation.isPending ? 'Cancelando…' : 'Sí, cancelar'}
+        isSubmitting={cancelMutation.isPending}
+        onConfirm={() => {
+          if (confirmCancel) handleCancel(confirmCancel);
+        }}
+        onClose={() => setConfirmCancel(null)}
+      />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </Box>

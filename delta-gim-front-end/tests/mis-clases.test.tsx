@@ -218,6 +218,16 @@ describe('MisClasesPage', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Cancelar reserva' }));
 
+    // The member must confirm before the booking is actually cancelled.
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input).includes('/bookings/booking-1') && init?.method === 'DELETE',
+      ),
+    ).toBe(false);
+
+    await user.click(await screen.findByRole('button', { name: 'Sí, cancelar' }));
+
     expect(await screen.findByText('Reserva cancelada.')).toBeInTheDocument();
     expect(await screen.findByText('Aún no tienes clases')).toBeInTheDocument();
     expect(

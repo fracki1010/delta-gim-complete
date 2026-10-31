@@ -7,6 +7,9 @@ import { createGoogleTokenVerifier } from './auth/google-verifier.js';
 import type { GoogleTokenVerifier } from './auth/google-token-verifier.js';
 import { createTokenService, parseDuration } from './auth/tokens.js';
 import { allowedOrigins, env } from './config/env.js';
+import { createEventBus, type EventBus } from './live/event-bus.js';
+import { createEventController } from './live/events.controller.js';
+import { createEventRouter } from './live/events.routes.js';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createCsrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/error-handler.js';
@@ -62,6 +65,11 @@ export interface BuildAppOptions {
   verifier?: GoogleTokenVerifier;
   /** Override the feature-router prefix; defaults to `env.API_BASE_PATH`. */
   apiBasePath?: string;
+  /**
+   * Injected live event bus. Tests provide their own so they can publish
+   * deterministically; production gets one private in-process instance.
+   */
+  eventBus?: EventBus;
 }
 
 /** Session cookie and token lifetimes derived from the validated environment. */
@@ -89,6 +97,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   });
   const verifier = options.verifier ?? createGoogleTokenVerifier(env.GOOGLE_CLIENT_ID);
   const authenticate = createAuthenticate(tokens);
+  const eventBus = options.eventBus ?? createEventBus();
 
   // In-app notifications are best-effort, so every producer receives the same
   // service and owns its own failure handling.
@@ -126,6 +135,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const cashController = createCashController(createCashService());
   const settingsController = createSettingsController(createSettingsService());
   const notificationController = createNotificationController(notificationService);
+  const eventController = createEventController(eventBus);
 
   app.disable('x-powered-by');
   app.use(requestLogger);
@@ -162,6 +172,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use('/cash', createCashRouter(cashController, authenticate));
   api.use('/settings', createSettingsRouter(settingsController, authenticate));
   api.use('/notifications', createNotificationRouter(notificationController, authenticate));
+  api.use('/events', createEventRouter(eventController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.
   app.use(apiBase === '' ? '/' : apiBase, api);

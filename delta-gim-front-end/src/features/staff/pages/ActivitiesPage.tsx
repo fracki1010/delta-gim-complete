@@ -25,6 +25,8 @@ import {
   useUpdateActivity,
 } from '../../activities/hooks';
 import type { Activity, ActivityCategory } from '../../activities/types';
+import { CREDIT_KINDS, type CreditKind } from '../../passes/types';
+import { CREDIT_KIND_LABELS } from '../../passes/lib/format';
 import {
   ACTIVITY_CATEGORIES,
   EMPTY_ACTIVITY_FORM,
@@ -259,6 +261,14 @@ function ActivityCard({
                     {place}
                   </Typography>
                 </>
+              ) : null}
+              {activity.creditKind === 'personal' ? (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={CREDIT_KIND_LABELS.personal}
+                  sx={{ height: 20, fontSize: 11, fontWeight: 700 }}
+                />
               ) : null}
             </Stack>
           </Box>
@@ -731,6 +741,26 @@ export function ActivitiesPage() {
               {ACTIVITY_CATEGORIES.map((category) => (
                 <MenuItem key={category} value={category}>
                   {ACTIVITY_CATEGORY_LABELS[category]}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Tipo de crédito"
+              value={formValues.creditKind}
+              onChange={(event) =>
+                setFormValues((current) => ({
+                  ...current,
+                  creditKind: event.target.value as CreditKind,
+                }))
+              }
+              error={Boolean(formErrors.creditKind)}
+              helperText={formErrors.creditKind ?? 'Define qué familia de créditos consume.'}
+              fullWidth
+            >
+              {CREDIT_KINDS.map((kind) => (
+                <MenuItem key={kind} value={kind}>
+                  {CREDIT_KIND_LABELS[kind]}
                 </MenuItem>
               ))}
             </TextField>

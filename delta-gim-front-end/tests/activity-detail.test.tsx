@@ -37,6 +37,7 @@ const activity: Activity = {
   color: '#FF6B00',
   icon: 'fitness_center',
   creditCost: 2,
+  creditKind: 'general',
   isActive: true,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -165,6 +166,36 @@ describe('ActivityDetailPage', () => {
     const card = await screen.findByTestId('class-card');
     expect(within(card).getByRole('button', { name: 'Reservar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Volver a Reservar/ })).toBeInTheDocument();
+  });
+
+  it('marks a personalized activity on the detail and its class cards', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    const today = todayDateKey();
+    const personal: Activity = {
+      ...activity,
+      id: 'activity-pt',
+      name: 'Personal trainer',
+      creditKind: 'personal',
+    };
+    const startAt = `${today}T14:00:00.000Z`;
+    const schedule: ActivitySchedule = {
+      activity: personal,
+      coach: null,
+      sessions: [sessionFixture('session-1', startAt, 5)],
+      nextSessionAt: startAt,
+    };
+    stubFetch({ schedule });
+
+    renderAt(`/member/actividades/${personal.id}`, { initialUser: member });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Personal trainer', level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Personalizado').length).toBeGreaterThanOrEqual(2);
+
+    const card = await screen.findByTestId('class-card');
+    expect(within(card).getByText('Personalizado')).toBeInTheDocument();
   });
 
   it('renders the empty schedule message when there are no upcoming sessions', async () => {

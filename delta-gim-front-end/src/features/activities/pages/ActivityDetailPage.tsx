@@ -22,6 +22,7 @@ import {
 import { useBookSession, useMyBookings } from '../../bookings/hooks';
 import { useSettings } from '../../settings/hooks';
 import { useJoinWaitlist } from '../../waitlist/hooks';
+import { CREDIT_KIND_LABELS } from '../../passes/lib/format';
 import { ACTIVITY_CATEGORY_ICONS, ACTIVITY_CATEGORY_LABELS, CATEGORY_COLORS } from '../appearance';
 import { useActivitySchedule } from '../hooks';
 
@@ -220,6 +221,14 @@ export function ActivityDetailPage() {
               </Typography>
               <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
                 <Chip size="small" label={ACTIVITY_CATEGORY_LABELS[activity.category]} />
+                {activity.creditKind === 'personal' ? (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color="secondary"
+                    label={CREDIT_KIND_LABELS.personal}
+                  />
+                ) : null}
                 {schedule?.coach ? (
                   <Chip
                     size="small"

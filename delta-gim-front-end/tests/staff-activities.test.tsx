@@ -36,6 +36,7 @@ function makeActivity(overrides: Partial<Activity> = {}): Activity {
     defaultCoachId: null,
     color: '#FF6B00',
     creditCost: null,
+    creditKind: 'general',
     isActive: true,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -413,6 +414,30 @@ describe('staff activity catalog', () => {
     await screen.findByRole('article', { name: 'Pilates' }, WAIT);
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({ creditCost: null });
+  });
+
+  it('creates a personalized activity and marks its card', async () => {
+    const { fetchMock } = stubCatalog([]);
+    const user = userEvent.setup();
+    renderActivities();
+
+    await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Personal trainer');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Tipo de crédito' }));
+    await user.click(await screen.findByRole('option', { name: 'Personalizado' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
+
+    const card = await screen.findByRole('article', { name: 'Personal trainer' }, WAIT);
+    expect(within(card).getByText('Personalizado')).toBeInTheDocument();
+
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({
+      name: 'Personal trainer',
+      creditKind: 'personal',
+    });
   });
 
   it('blocks submission when duration is below one', async () => {

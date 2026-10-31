@@ -2,12 +2,14 @@ import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardActions from '@mui/material/CardActions';
 import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import type { Activity } from '../../activities/types';
+import { CREDIT_KIND_LABELS } from '../../passes/lib/format';
 import type { Session } from '../../sessions/types';
 import { getAvailabilityState } from '../lib/availability';
 import { AvailabilityBadge } from './AvailabilityBadge';
@@ -135,6 +137,15 @@ export function ClassCard({
               {formatTimeRange(session)} · {formatPlace(session)}
             </Typography>
             <CoachBadge coach={session.coach} />
+            {activity?.creditKind === 'personal' ? (
+              <Chip
+                size="small"
+                variant="outlined"
+                color="secondary"
+                label={CREDIT_KIND_LABELS.personal}
+                sx={{ alignSelf: 'flex-start', height: 24, fontWeight: 700 }}
+              />
+            ) : null}
           </Stack>
           <AvailabilityBadge
             availableSpots={session.availableSpots}

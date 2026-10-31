@@ -1,3 +1,4 @@
+import { CREDIT_KINDS, type CreditKind } from '../passes/types';
 import type { Activity, ActivityCategory, ActivityInput } from './types';
 
 /** Raw strings from the form; parsed and validated on submit. */
@@ -12,6 +13,8 @@ export interface ActivityFormValues {
   readonly icon: string;
   /** Blank inherits the tenant-wide credits-per-class setting. */
   readonly creditCost: string;
+  /** Credit family the activity spends; defaults to `general`. */
+  readonly creditKind: CreditKind;
 }
 
 export type ActivityFormErrors = Partial<Record<keyof ActivityFormValues, string>>;
@@ -38,6 +41,7 @@ export const EMPTY_ACTIVITY_FORM: ActivityFormValues = {
   zone: '',
   icon: '',
   creditCost: '',
+  creditKind: 'general',
 };
 
 /** Seed the form from an existing template, keeping optional fields blank. */
@@ -52,6 +56,7 @@ export function toActivityFormValues(activity: Activity): ActivityFormValues {
     zone: activity.zone ?? '',
     icon: activity.icon ?? '',
     creditCost: activity.creditCost === null ? '' : String(activity.creditCost),
+    creditKind: activity.creditKind,
   };
 }
 
@@ -64,6 +69,10 @@ export function validateActivityForm(values: ActivityFormValues): ActivityFormEr
 
   if (!ACTIVITY_CATEGORIES.includes(values.category)) {
     errors.category = 'Elige una categoría';
+  }
+
+  if (!CREDIT_KINDS.includes(values.creditKind)) {
+    errors.creditKind = 'Elige un tipo de crédito';
   }
 
   const duration = Number(values.durationMinutes);
@@ -109,5 +118,6 @@ export function toActivityInput(values: ActivityFormValues): ActivityInput {
     ...(icon ? { icon } : {}),
     // Always explicit: a blank field means "inherit the tenant default".
     creditCost: creditCost === '' ? null : Number(creditCost),
+    creditKind: values.creditKind,
   };
 }

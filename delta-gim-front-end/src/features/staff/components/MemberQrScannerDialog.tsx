@@ -38,6 +38,8 @@ export interface MemberQrScannerDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly onFeedback?: (toast: ToastMessage) => void;
+  /** Let the host route open the resolved member instead of showing it inline. */
+  readonly onResolved?: (user: UserSummary) => void;
 }
 
 /**
@@ -49,6 +51,7 @@ export default function MemberQrScannerDialog({
   open,
   onClose,
   onFeedback,
+  onResolved,
 }: MemberQrScannerDialogProps) {
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
@@ -73,6 +76,7 @@ export default function MemberQrScannerDialog({
       onSuccess: (user) => {
         setResolved(user);
         setCameraState('active');
+        onResolved?.(user);
       },
       onError: (lookupError) => {
         handlingRef.current = false;

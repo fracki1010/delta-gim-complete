@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +19,20 @@ vi.mock('../src/lib/api-client', async (importOriginal) => {
   return { ...actual, apiFetch };
 });
 
+const zxing = vi.hoisted(() => {
+  const stop = vi.fn();
+  const decodeFromVideoDevice = vi.fn().mockResolvedValue({ stop });
+  return { stop, decodeFromVideoDevice };
+});
+
+vi.mock('@zxing/browser', () => ({
+  BrowserQRCodeReader: class {
+    decodeFromVideoDevice = zxing.decodeFromVideoDevice;
+  },
+}));
+
 const WAIT = { timeout: 5_000 } as const;
+const QR_TOKEN = 'a'.repeat(48);
 
 const reception: AuthUser = {
   id: 'user-reception',
@@ -80,6 +93,12 @@ function stubApi({ members = SOCIOS }: StubOptions = {}) {
     const detailMatch = url.pathname.match(/^\/users\/([^/]+)$/);
     if (detailMatch) {
       const user = members.find((candidate) => candidate.id === detailMatch[1]);
+      return Promise.resolve({ user });
+    }
+
+    if (url.pathname.startsWith('/users/by-qr/')) {
+      const token = decodeURIComponent(url.pathname.split('/').at(-1) ?? '');
+      const user = token === QR_TOKEN ? members[0] : undefined;
       return Promise.resolve({ user });
     }
 
@@ -192,6 +211,25 @@ describe('staff passes console', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/staff/passes/member-01'));
     expect(await screen.findByRole('heading', { name: 'Socio 01' }, WAIT)).toBeInTheDocument();
+  });
+
+  it('opens the scanned member detail from the Escanear QR action', async () => {
+    stubApi();
+    const user = userEvent.setup();
+    const { router } = renderPasses();
+
+    await screen.findByText('Socio 01', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Escanear QR' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Escanear QR' }, WAIT);
+    await user.type(within(dialog).getByLabelText('Código del socio'), QR_TOKEN);
+    await user.click(within(dialog).getByRole('button', { name: 'Buscar' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/staff/passes/member-01'));
+    expect(await screen.findByRole('heading', { name: 'Socio 01' }, WAIT)).toBeInTheDocument();
+    expect(apiFetch.mock.calls.some(([path]) => String(path).startsWith('/users/by-qr/'))).toBe(
+      true,
+    );
   });
 
   it('shows the avatar photo and status chips on a directory row', async () => {

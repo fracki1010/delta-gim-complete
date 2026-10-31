@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
 import { useUsersPage } from '../../users/hooks';
 import type { UserSummary } from '../../users/types';
@@ -23,6 +24,9 @@ import { StatusChip } from '../components/StatusChip';
 /** Directory slice shown on load; searching swaps it for the match set. */
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
+
+// The scanner pulls in the camera decoder only when reception opens it.
+const MemberQrScannerDialog = lazy(() => import('../components/MemberQrScannerDialog'));
 
 /** Wait for typing to settle so each keystroke does not hit the directory. */
 function useDebouncedValue<T>(value: T, delay: number): T {
@@ -111,6 +115,8 @@ export function PassesPage() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const debouncedSearch = useDebouncedValue(searchInput.trim(), SEARCH_DEBOUNCE_MS);
   const membersQuery = useUsersPage({
@@ -127,6 +133,11 @@ export function PassesPage() {
     setSearchInput('');
   };
 
+  const openMember = (member: UserSummary) => {
+    setScannerOpen(false);
+    navigate(`/staff/passes/${member.id}`);
+  };
+
   return (
     <Stack spacing={2}>
       <Box>
@@ -134,7 +145,7 @@ export function PassesPage() {
           Pases
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Elige un socio para registrar su cuota y otorgar créditos.
+          Busca o escanea un socio para registrar su cuota y otorgar créditos.
         </Typography>
       </Box>
 
@@ -147,54 +158,68 @@ export function PassesPage() {
           bgcolor: color.surfaceContainerLow,
         }}
       >
-        {searchOpen ? (
-          <Stack spacing={1.5}>
-            <TextField
-              label="Buscar un socio"
-              placeholder="Nombre o correo"
-              size="small"
-              fullWidth
-              autoFocus
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <MaterialSymbol name="search" size={20} />
-                    </InputAdornment>
-                  ),
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton
-                        aria-label="Cerrar búsqueda"
-                        size="small"
-                        onClick={closeSearch}
-                        sx={{ width: 44, height: 44 }}
-                      >
-                        <MaterialSymbol name="close" size={18} />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <Typography variant="caption" color="text.secondary">
-              Busca por nombre o correo para encontrar a cualquier socio.
-            </Typography>
-          </Stack>
-        ) : (
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1.5}
+          sx={{ alignItems: 'stretch', justifyContent: 'space-between' }}
+        >
+          {searchOpen ? (
+            <Stack spacing={1.5} sx={{ flexGrow: 1, minWidth: 0 }}>
+              <TextField
+                label="Buscar un socio"
+                placeholder="Nombre o correo"
+                size="small"
+                fullWidth
+                autoFocus
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <MaterialSymbol name="search" size={20} />
+                      </InputAdornment>
+                    ),
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton
+                          aria-label="Cerrar búsqueda"
+                          size="small"
+                          onClick={closeSearch}
+                          sx={{ width: 44, height: 44 }}
+                        >
+                          <MaterialSymbol name="close" size={18} />
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+              <Typography variant="caption" color="text.secondary">
+                Busca por nombre o correo para encontrar a cualquier socio.
+              </Typography>
+            </Stack>
+          ) : (
+            <Button
+              variant="contained"
+              size="large"
+              startIcon={<MaterialSymbol name="search" size={22} />}
+              onClick={() => setSearchOpen(true)}
+              sx={{ minHeight: 52, fontSize: '1rem', flexGrow: 1 }}
+            >
+              Buscar
+            </Button>
+          )}
           <Button
-            variant="contained"
+            variant="outlined"
             size="large"
-            fullWidth
-            startIcon={<MaterialSymbol name="search" size={22} />}
-            onClick={() => setSearchOpen(true)}
-            sx={{ minHeight: 52, fontSize: '1rem' }}
+            startIcon={<MaterialSymbol name="qr_code_scanner" size={22} />}
+            onClick={() => setScannerOpen(true)}
+            sx={{ minHeight: 52, flexShrink: 0 }}
           >
-            Buscar
+            Escanear QR
           </Button>
-        )}
+        </Stack>
       </Box>
 
       <Box>
@@ -224,6 +249,19 @@ export function PassesPage() {
           </List>
         </QueryStateBoundary>
       </Box>
+
+      {scannerOpen ? (
+        <Suspense fallback={null}>
+          <MemberQrScannerDialog
+            open
+            onClose={() => setScannerOpen(false)}
+            onFeedback={setToast}
+            onResolved={openMember}
+          />
+        </Suspense>
+      ) : null}
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </Stack>
   );
 }

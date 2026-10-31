@@ -42,6 +42,7 @@ import {
 } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
 import { useUsers } from '../../users/hooks';
+import { BookOnBehalfDialog } from '../components/BookOnBehalfDialog';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { FormDialog } from '../components/FormDialog';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
@@ -512,6 +513,9 @@ export function SchedulePage() {
   const theme = useTheme();
   const { roles, user } = useAuth();
   const canManage = hasAnyRole(roles, ['admin']);
+  // Only reception and admin may book a member into a session on their behalf;
+  // coaches keep the self-service flow and the roster's attendance actions.
+  const canAddMember = hasAnyRole(roles, ['reception', 'admin']);
   // Admins see the tenant-wide week; a coach lands on the same page but only
   // for their own sessions, matching the "Coach lands on their schedule" rule.
   const coachId = canManage ? null : (user?.id ?? null);
@@ -521,6 +525,7 @@ export function SchedulePage() {
   const [selectedDay, setSelectedDay] = useState<string>('week');
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
   const [rosterSession, setRosterSession] = useState<Session | null>(null);
+  const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Session | null>(null);
   const [form, setForm] = useState<SessionFormValues>(emptySessionForm(todayKey()));
@@ -930,7 +935,10 @@ export function SchedulePage() {
       <BottomSheet
         open={rosterSession !== null}
         title={`Inscriptos — ${rosterSession ? (activities.get(rosterSession.activityId)?.name ?? 'Sesión') : ''}`}
-        onClose={() => setRosterSession(null)}
+        onClose={() => {
+          setRosterSession(null);
+          setAddMemberOpen(false);
+        }}
         footer={
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button onClick={() => setRosterSession(null)}>Cerrar</Button>
@@ -946,10 +954,20 @@ export function SchedulePage() {
               sessionId={rosterSession.id}
               onFeedback={setToast}
               availableSpots={rosterSession.availableSpots}
+              onAddMember={canAddMember ? () => setAddMemberOpen(true) : undefined}
             />
           </>
         ) : null}
       </BottomSheet>
+
+      {rosterSession && canAddMember ? (
+        <BookOnBehalfDialog
+          open={addMemberOpen}
+          sessionId={rosterSession.id}
+          onClose={() => setAddMemberOpen(false)}
+          onFeedback={setToast}
+        />
+      ) : null}
 
       <FormDialog
         open={formOpen}

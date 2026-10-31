@@ -49,6 +49,15 @@ const COACH: UserSummary = {
   status: 'active',
 };
 
+const MEMBER: UserSummary = {
+  ...EMPTY_PROFILE,
+  id: 'member-9',
+  name: 'Grace Hopper',
+  email: 'grace@example.com',
+  roles: ['member'],
+  status: 'active',
+};
+
 const ACTIVITY: Activity = {
   id: 'activity-1',
   tenantId: 'tenant-1',
@@ -191,8 +200,38 @@ function stubSchedule(
       return Promise.resolve(json({ activities }));
     }
 
+    if (path.endsWith('/bookings/on-behalf') && method === 'POST') {
+      const body = JSON.parse(String(init?.body)) as { userId: string };
+      return Promise.resolve(
+        json(
+          {
+            booking: {
+              id: `booking-${body.userId}`,
+              tenantId: 'tenant-1',
+              sessionId: 'session-1',
+              userId: body.userId,
+              status: 'booked',
+              bookedAt: new Date().toISOString(),
+              member: { id: body.userId, name: MEMBER.name, email: MEMBER.email },
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            },
+          },
+          201,
+        ),
+      );
+    }
+
     if (path.includes('/users')) {
-      return Promise.resolve(json({ users: [COACH] }));
+      const search = url.searchParams.get('search')?.toLowerCase() ?? '';
+      const directory = [COACH, MEMBER];
+      const matches = search
+        ? directory.filter(
+            (user) =>
+              user.name.toLowerCase().includes(search) || user.email.toLowerCase().includes(search),
+          )
+        : directory;
+      return Promise.resolve(json({ users: matches }));
     }
 
     return Promise.resolve(json({}));
@@ -399,6 +438,45 @@ describe('admin weekly schedule', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('lets an admin add a member on their behalf from the roster', async () => {
+    const { fetchMock } = stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule(admin);
+
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Ver inscriptos \(4\)/ }));
+
+    const rosterDialog = await screen.findByRole('dialog', { name: /Inscriptos — Pilates/ });
+    await user.click(within(rosterDialog).getByRole('button', { name: 'Anotar' }));
+
+    const addDialog = await screen.findByRole('dialog', { name: 'Anotar socio en la sesión' });
+    await user.type(within(addDialog).getByLabelText('Buscar socio'), 'grace');
+    const option = await within(addDialog).findByRole('button', { name: /Grace Hopper/ }, WAIT);
+    await user.click(option);
+    await user.click(within(addDialog).getByRole('button', { name: 'Anotar en la sesión' }));
+
+    expect(await screen.findByText('Socio anotado.', {}, WAIT)).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).includes('/bookings/on-behalf') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(String(call?.[0])).toContain('/sessions/session-1/bookings/on-behalf');
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ userId: 'member-9' });
+  });
+
+  it('keeps the coach roster free of the add-member action', async () => {
+    stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule(coachUser);
+
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Ver inscriptos \(4\)/ }));
+
+    const rosterDialog = await screen.findByRole('dialog', { name: /Inscriptos — Pilates/ });
+    expect(within(rosterDialog).queryByRole('button', { name: 'Anotar' })).toBeNull();
   });
 
   it('opens the recurrence dialog from the bottom banner', async () => {

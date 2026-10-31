@@ -386,6 +386,8 @@ describe('GET /api/passes/me', () => {
     );
     expect(response.body.summary).toEqual({
       availableCredits: 5,
+      generalCredits: 5,
+      personalCredits: 0,
       activePasses: 1,
       nextExpiresAt: expect.any(String),
     });

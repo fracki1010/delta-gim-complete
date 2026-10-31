@@ -5,7 +5,7 @@ import { logger } from '../../lib/logger.js';
 import { ActivityModel } from '../../models/activity.js';
 import { BookingModel } from '../../models/booking.js';
 import { FeePaymentModel } from '../../models/fee-payment.js';
-import { PassModel } from '../../models/pass.js';
+import { PassModel, type CreditKind } from '../../models/pass.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import {
@@ -45,12 +45,17 @@ export interface PassService {
     limit?: number,
   ): Promise<CreditMovementView[]>;
   findActivePass(tenantId: string, userId: string, now?: Date): Promise<PassLike | null>;
-  /** Take `cost` credits from the soonest-expiring usable pass. */
+  /**
+   * Take `cost` credits from the soonest-expiring usable pass. When `kind` is
+   * given only that credit family can be spent; legacy passes without a kind
+   * are treated as `general`.
+   */
   consumeCredit(
     tenantId: string,
     userId: string,
     now?: Date,
     cost?: number,
+    kind?: CreditKind,
   ): Promise<ConsumedCredit>;
   /** Give back exactly the credits a booking consumed. */
   refundCredit(
@@ -76,8 +81,14 @@ async function noActivePassError(
   tenantId: Types.ObjectId,
   userId: Types.ObjectId,
   now: Date,
+  kind?: CreditKind,
 ): Promise<AppError> {
-  const passes = await PassModel.find({ tenantId, userId }).select('remaining expiresAt').lean();
+  const filter: Record<string, unknown> = { tenantId, userId };
+  // Legacy documents have no `creditKind`; they are part of the general family.
+  if (kind === 'general') filter.creditKind = { $in: ['general', null] };
+  else if (kind) filter.creditKind = kind;
+
+  const passes = await PassModel.find(filter).select('remaining expiresAt').lean();
 
   if (passes.length === 0) {
     return new AppError(409, 'NO_ACTIVE_PASS', 'No tienes un pase activo para reservar');
@@ -228,12 +239,14 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
         throw new AppError(400, 'PASS_EXPIRY_INVALID', 'La fecha de expiración debe ser futura');
       }
 
+      const creditKind = input.creditKind ?? 'general';
       const pass = await PassModel.create({
         tenantId: tenant,
         userId: user,
         remaining: input.credits,
         granted: input.credits,
         type: input.type ?? 'pack',
+        creditKind,
         expiresAt: input.expiresAt,
         grantedBy: new Types.ObjectId(grantedBy),
       });
@@ -243,6 +256,7 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
       // failed ledger write must never turn a successful grant into an error.
       // `period` is the current UTC month, matching the register's month window.
       if (input.price !== undefined && input.price > 0) {
+        const note = input.packageName ?? 'Paquete de créditos';
         try {
           await FeePaymentModel.create({
             tenantId: tenant,
@@ -251,7 +265,9 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
             period: now.toISOString().slice(0, 7),
             paidAt: now,
             receivedBy: new Types.ObjectId(grantedBy),
-            note: input.packageName ?? 'Paquete de créditos',
+            // A personalized sale is tagged in the ledger so the register shows
+            // which credit family the money bought.
+            note: creditKind === 'personal' ? `${note} (personal)` : note,
           });
         } catch (error) {
           logger.warn(
@@ -345,29 +361,37 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
       return (pass as PassLike | null) ?? null;
     },
 
-    async consumeCredit(tenantId, userId, now = new Date(), cost = 1) {
+    async consumeCredit(tenantId, userId, now = new Date(), cost = 1, kind) {
       const tenant = new Types.ObjectId(tenantId);
       const user = new Types.ObjectId(userId);
       // Defensive clamp: callers supply a resolved, validated cost, never `0`
       // or a fraction, so a bad value cannot mint credits or spend half of one.
       const amount = Math.max(1, Math.trunc(cost));
 
+      const filter: Record<string, unknown> = {
+        tenantId: tenant,
+        userId: user,
+        $expr: {
+          $and: [{ $gte: ['$remaining', amount] }, { $gt: ['$expiresAt', now] }],
+        },
+      };
+      // Legacy documents have no `creditKind`; they belong to `general`.
+      if (kind === 'general') filter.creditKind = { $in: ['general', null] };
+      else if (kind) filter.creditKind = kind;
+
       // Predicate and decrement are one atomic update. The `$expr` guard keeps
       // `remaining` at or above the cost and ignores expired passes, so
       // concurrent bookings cannot overspend a bundle.
       const updated = await PassModel.findOneAndUpdate(
-        {
-          tenantId: tenant,
-          userId: user,
-          $expr: {
-            $and: [{ $gte: ['$remaining', amount] }, { $gt: ['$expiresAt', now] }],
-          },
-        },
+        filter,
         { $inc: { remaining: -amount } },
-        { sort: { expiresAt: 1, _id: 1 }, returnDocument: 'after' },
+        {
+          sort: { expiresAt: 1, _id: 1 },
+          returnDocument: 'after',
+        },
       ).lean();
 
-      if (!updated) throw await noActivePassError(tenant, user, now);
+      if (!updated) throw await noActivePassError(tenant, user, now, kind);
 
       return { passId: updated._id, remaining: updated.remaining };
     },

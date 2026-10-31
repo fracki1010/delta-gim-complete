@@ -10,7 +10,11 @@ export interface SettingsService {
 
 type ViewFields = Pick<
   TenantSettings,
-  'whatsappNumber' | 'supportHours' | 'creditsPerClass' | 'creditPackages'
+  | 'whatsappNumber'
+  | 'supportHours'
+  | 'creditsPerClass'
+  | 'generalCreditsForPersonal'
+  | 'creditPackages'
 >;
 
 function toView(settings: ViewFields): SettingsView {
@@ -20,7 +24,12 @@ function toView(settings: ViewFields): SettingsView {
     // Documents written before pricing existed lack the field, so the schema
     // default is mirrored here instead of relying on a read-time migration.
     creditsPerClass: settings.creditsPerClass ?? 1,
-    creditPackages: settings.creditPackages ?? [],
+    generalCreditsForPersonal: settings.generalCreditsForPersonal ?? 3,
+    // Legacy packages predate `kind`; they belong to the general family.
+    creditPackages: (settings.creditPackages ?? []).map((pkg) => ({
+      ...pkg,
+      kind: pkg.kind ?? 'general',
+    })),
   };
 }
 
@@ -60,6 +69,9 @@ export function createSettingsService(): SettingsService {
     }
     if (input.creditsPerClass !== undefined) {
       updates.creditsPerClass = input.creditsPerClass;
+    }
+    if (input.generalCreditsForPersonal !== undefined) {
+      updates.generalCreditsForPersonal = input.generalCreditsForPersonal;
     }
     if (input.creditPackages !== undefined) {
       updates.creditPackages = input.creditPackages;

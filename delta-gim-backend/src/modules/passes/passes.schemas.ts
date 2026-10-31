@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import type { BookingStatus } from '../../models/booking.js';
-import { PASS_TYPES, type PassType } from '../../models/pass.js';
+import { CREDIT_KINDS, PASS_TYPES, type CreditKind, type PassType } from '../../models/pass.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -34,6 +34,8 @@ export const grantPassBody = z.object({
   credits: z.coerce.number().int().min(1).max(1000),
   expiresAt: isoInstant,
   type: z.enum(PASS_TYPES).optional(),
+  /** Credit family the bundle grants; defaults to `general`. */
+  creditKind: z.enum(CREDIT_KINDS).optional(),
   /** Money collected for the bundle; `0`/omitted records no sale. */
   price: z.coerce.number().min(0).optional(),
   /** Bundle label shown on the cash-register line. */
@@ -50,6 +52,7 @@ export interface PassView {
   remaining: number;
   granted: number;
   type: PassType;
+  creditKind: CreditKind;
   expiresAt: string;
   grantedBy: string;
   /** Whether the pass can be consumed right now. */
@@ -60,7 +63,12 @@ export interface PassView {
 
 /** Aggregate the UI needs to show a member's usable balance. */
 export interface PassSummary {
+  /** Total usable credits across every family; kept for backward compatibility. */
   availableCredits: number;
+  /** Usable general credits (group classes). */
+  generalCredits: number;
+  /** Usable personal credits (personalized classes). */
+  personalCredits: number;
   activePasses: number;
   /** Soonest expiry among usable passes; `null` when none are usable. */
   nextExpiresAt: string | null;
@@ -73,6 +81,8 @@ export interface PassLike {
   remaining: number;
   granted: number;
   type: PassType;
+  /** Absent on legacy documents, which are treated as `general`. */
+  creditKind?: CreditKind;
   expiresAt: Date;
   grantedBy: Types.ObjectId;
   createdAt: Date;
@@ -112,6 +122,11 @@ export function isUsablePass(pass: PassLike, now: Date): boolean {
   return pass.remaining > 0 && pass.expiresAt.getTime() > now.getTime();
 }
 
+/** Legacy passes predate the field, so a missing kind means `general`. */
+export function creditKindOf(pass: Pick<PassLike, 'creditKind'>): CreditKind {
+  return pass.creditKind ?? 'general';
+}
+
 export function toPassView(pass: PassLike, now: Date = new Date()): PassView {
   return {
     id: String(pass._id),
@@ -120,6 +135,7 @@ export function toPassView(pass: PassLike, now: Date = new Date()): PassView {
     remaining: pass.remaining,
     granted: pass.granted,
     type: pass.type,
+    creditKind: creditKindOf(pass),
     expiresAt: pass.expiresAt.toISOString(),
     grantedBy: String(pass.grantedBy),
     active: isUsablePass(pass, now),
@@ -129,14 +145,19 @@ export function toPassView(pass: PassLike, now: Date = new Date()): PassView {
 }
 
 export function summarizePasses(passes: readonly PassLike[], now: Date = new Date()): PassSummary {
-  let availableCredits = 0;
+  let generalCredits = 0;
+  let personalCredits = 0;
   let activePasses = 0;
   let nextExpiresAt: Date | null = null;
 
   for (const pass of passes) {
     if (!isUsablePass(pass, now)) continue;
 
-    availableCredits += pass.remaining;
+    if (creditKindOf(pass) === 'personal') {
+      personalCredits += pass.remaining;
+    } else {
+      generalCredits += pass.remaining;
+    }
     activePasses += 1;
     if (nextExpiresAt === null || pass.expiresAt.getTime() < nextExpiresAt.getTime()) {
       nextExpiresAt = pass.expiresAt;
@@ -144,7 +165,9 @@ export function summarizePasses(passes: readonly PassLike[], now: Date = new Dat
   }
 
   return {
-    availableCredits,
+    availableCredits: generalCredits + personalCredits,
+    generalCredits,
+    personalCredits,
     activePasses,
     nextExpiresAt: nextExpiresAt ? nextExpiresAt.toISOString() : null,
   };

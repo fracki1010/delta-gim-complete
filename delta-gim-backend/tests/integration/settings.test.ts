@@ -86,6 +86,7 @@ describe('GET /api/settings', () => {
         whatsappNumber: null,
         supportHours: null,
         creditsPerClass: 1,
+        generalCreditsForPersonal: 3,
         creditPackages: [],
       },
     });
@@ -121,6 +122,7 @@ describe('PATCH /api/settings', () => {
         whatsappNumber: '+5491112345678',
         supportHours: 'Lunes a viernes de 8 a 22 h',
         creditsPerClass: 1,
+        generalCreditsForPersonal: 3,
         creditPackages: [],
       },
     });
@@ -155,6 +157,7 @@ describe('PATCH /api/settings', () => {
       whatsappNumber: null,
       supportHours: '9 a 18 h',
       creditsPerClass: 1,
+      generalCreditsForPersonal: 3,
       creditPackages: [],
     });
   });
@@ -170,6 +173,7 @@ describe('PATCH /api/settings', () => {
       whatsappNumber: null,
       supportHours: null,
       creditsPerClass: 1,
+      generalCreditsForPersonal: 3,
       creditPackages: [],
     });
   });
@@ -281,7 +285,7 @@ describe('pricing settings', () => {
       .set(writeHeaders(adminA))
       .send({ creditPackages: [{ name: 'Pack 8', credits: 8, price: 20000, validityDays: 45 }] });
     expect(replaced.body.settings.creditPackages).toEqual([
-      { name: 'Pack 8', credits: 8, price: 20000, validityDays: 45 },
+      { name: 'Pack 8', credits: 8, price: 20000, validityDays: 45, kind: 'general' },
     ]);
 
     const cleared = await request(app)
@@ -363,6 +367,7 @@ describe('tenant isolation', () => {
       whatsappNumber: null,
       supportHours: null,
       creditsPerClass: 1,
+      generalCreditsForPersonal: 3,
       creditPackages: [],
     });
     expect(await TenantSettingsModel.countDocuments({})).toBe(2);

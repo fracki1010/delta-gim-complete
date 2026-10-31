@@ -6,6 +6,7 @@ import {
   ACTIVITY_COLOR_PATTERN,
   type ActivityCategory,
 } from '../../models/activity.js';
+import { CREDIT_KINDS, type CreditKind } from '../../models/pass.js';
 import type { SessionView } from '../sessions/sessions.schemas.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
@@ -35,6 +36,8 @@ const baseActivityFields = {
         .max(50, 'El costo en créditos no puede superar 50'),
     ])
     .optional(),
+  /** Credit family this activity spends; defaults to `general`. */
+  creditKind: z.enum(CREDIT_KINDS).optional(),
   isActive: z.boolean().optional(),
 };
 
@@ -108,6 +111,8 @@ export interface ActivityView {
   icon?: string;
   /** Credits per seat; `null` inherits the tenant default. */
   creditCost: number | null;
+  /** Credit family this activity spends. */
+  creditKind: CreditKind;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -127,6 +132,8 @@ export interface ActivityLike {
   color?: string;
   icon?: string;
   creditCost?: number | null;
+  /** Absent on legacy documents, which are treated as `general`. */
+  creditKind?: CreditKind;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -147,6 +154,7 @@ export function toActivityView(activity: ActivityLike): ActivityView {
     ...(activity.color !== undefined ? { color: activity.color } : {}),
     ...(activity.icon !== undefined ? { icon: activity.icon } : {}),
     creditCost: activity.creditCost ?? null,
+    creditKind: activity.creditKind ?? 'general',
     isActive: activity.isActive,
     createdAt: activity.createdAt.toISOString(),
     updatedAt: activity.updatedAt.toISOString(),

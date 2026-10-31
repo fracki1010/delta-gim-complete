@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CREDIT_KINDS } from '../../models/pass.js';
 import type { CreditPackage } from '../../models/tenant-settings.js';
 
 /** Phone characters a support number may contain: digits, spaces, dashes, one leading `+`. */
@@ -58,6 +59,13 @@ const creditsPerClass = z.coerce
   .min(1, 'Los créditos por clase deben ser al menos 1')
   .optional();
 
+/** General credits a personalized class costs without a personal pass. */
+const generalCreditsForPersonal = z.coerce
+  .number()
+  .int('Los créditos generales para personalizadas deben ser un número entero')
+  .min(1, 'Los créditos generales para personalizadas deben ser al menos 1')
+  .optional();
+
 /** One sellable bundle: a name, a positive credit count, a price, and a validity. */
 const creditPackage = z.object({
   name: z
@@ -74,6 +82,8 @@ const creditPackage = z.object({
     .number()
     .int('La validez debe ser un número entero de días')
     .min(1, 'La validez debe ser al menos 1 día'),
+  /** Credit family the bundle grants; defaults to `general`. */
+  kind: z.enum(CREDIT_KINDS).default('general'),
 });
 
 /** PATCH body: every field is optional, `null` clears a value. */
@@ -81,6 +91,7 @@ export const updateSettingsBody = z.object({
   whatsappNumber,
   supportHours,
   creditsPerClass,
+  generalCreditsForPersonal,
   creditPackages: z
     .array(creditPackage)
     .max(MAX_CREDIT_PACKAGES, `No se pueden configurar más de ${MAX_CREDIT_PACKAGES} paquetes`)
@@ -94,5 +105,6 @@ export interface SettingsView {
   whatsappNumber: string | null;
   supportHours: string | null;
   creditsPerClass: number;
+  generalCreditsForPersonal: number;
   creditPackages: CreditPackage[];
 }

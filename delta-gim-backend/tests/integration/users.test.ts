@@ -463,8 +463,17 @@ describe('PATCH /api/users/:id', () => {
 });
 
 function addUtcMonths(date: Date, months: number): Date {
+  // Clamp the day like Luxon's `plus({ months })` so month-end references
+  // (for example Oct 31) resolve to the last valid day of the target month
+  // instead of rolling into the next one.
   const copy = new Date(date);
+  const day = copy.getUTCDate();
+  copy.setUTCDate(1);
   copy.setUTCMonth(copy.getUTCMonth() + months);
+  const daysInTargetMonth = new Date(
+    Date.UTC(copy.getUTCFullYear(), copy.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  copy.setUTCDate(Math.min(day, daysInTargetMonth));
   return copy;
 }
 

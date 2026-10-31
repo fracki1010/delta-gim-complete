@@ -1,6 +1,11 @@
 import { QueryClient } from '@tanstack/react-query';
 
-/** Explicit, reviewable TanStack Query defaults for the application. */
+/**
+ * Explicit, reviewable TanStack Query defaults for the application.
+ *
+ * Focus and reconnect refetches only fire for stale data, so `staleTime`
+ * still protects recently read screens from redundant requests.
+ */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
@@ -8,7 +13,8 @@ export function createQueryClient(): QueryClient {
         staleTime: 30_000,
         gcTime: 5 * 60_000,
         retry: 1,
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
       },
       mutations: {
         retry: 0,

@@ -61,6 +61,8 @@ interface ClassRowProps {
   readonly actionLabel: string;
   readonly pendingLabel: string;
   readonly pending: boolean;
+  /** Opens the class detail; the destructive action stays a separate button. */
+  readonly onOpen?: () => void;
   readonly onAction: () => void;
 }
 
@@ -72,9 +74,11 @@ function ClassRow({
   actionLabel,
   pendingLabel,
   pending,
+  onOpen,
   onAction,
 }: ClassRowProps) {
   const theme = useTheme();
+  const title = activity?.name ?? (session ? 'Clase' : 'Detalles de la clase no disponibles');
 
   return (
     <Card
@@ -93,9 +97,34 @@ function ClassRow({
           sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
         >
           <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-            <Typography variant="h6" component="h3" noWrap>
-              {activity?.name ?? (session ? 'Clase' : 'Detalles de la clase no disponibles')}
-            </Typography>
+            {onOpen ? (
+              <Typography
+                variant="h6"
+                component="button"
+                type="button"
+                noWrap
+                onClick={onOpen}
+                sx={{
+                  p: 0,
+                  border: 0,
+                  background: 'none',
+                  color: 'inherit',
+                  textAlign: 'left',
+                  minHeight: 44,
+                  display: 'flex',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  '&:hover': { textDecoration: 'underline' },
+                  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+                }}
+              >
+                {title}
+              </Typography>
+            ) : (
+              <Typography variant="h6" component="h3" noWrap>
+                {title}
+              </Typography>
+            )}
             <Typography variant="body2" color="text.secondary">
               {session ? formatWhen(session) : 'La hora aparecerá cuando se publique el horario.'}
             </Typography>
@@ -292,6 +321,7 @@ export function MisClasesPage() {
                       actionLabel="Cancelar reserva"
                       pendingLabel="Cancelando…"
                       pending={cancellingId === booking.id}
+                      onOpen={() => navigate(`/member/mis-clases/${booking.sessionId}`)}
                       onAction={() => handleCancel(booking)}
                     />
                   );
@@ -327,6 +357,7 @@ export function MisClasesPage() {
                       actionLabel="Salir de la lista de espera"
                       pendingLabel="Saliendo…"
                       pending={leavingId === entry.id}
+                      onOpen={() => navigate(`/member/mis-clases/${entry.sessionId}`)}
                       onAction={() => handleLeave(entry)}
                     />
                   );

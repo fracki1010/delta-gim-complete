@@ -6,6 +6,7 @@ import type {
   CreateSessionBody,
   GenerateSessionsBody,
   ListSessionsQuery,
+  SuspendSessionsBody,
   UpdateSessionBody,
 } from './sessions.schemas.js';
 import type { SessionService } from './sessions.service.js';
@@ -17,6 +18,7 @@ export interface SessionController {
   generate: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
+  suspend: RequestHandler;
 }
 
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
@@ -69,6 +71,14 @@ export function createSessionController(service: SessionService): SessionControl
       const { cancellationReason } = req.validated.body as CancelSessionBody;
       await service.remove(tenantOf(req), id, cancellationReason);
       res.status(204).end();
+    },
+
+    suspend: async (req, res) => {
+      const result = await service.suspend(
+        tenantOf(req),
+        req.validated.body as SuspendSessionsBody,
+      );
+      res.status(200).json(result);
     },
   };
 }

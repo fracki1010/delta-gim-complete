@@ -10,6 +10,7 @@ import {
   generateSessionsBody,
   listSessionsQuery,
   sessionIdParams,
+  suspendSessionsBody,
   updateSessionBody,
 } from './sessions.schemas.js';
 
@@ -33,6 +34,15 @@ export function createSessionRouter(
     requireRole('admin', 'reception'),
     validate({ body: generateSessionsBody }),
     controller.generate,
+  );
+
+  // Bulk cancellation is an admin-only operation over a date range; declared
+  // before `/:id` so the literal path always wins.
+  router.post(
+    '/suspend',
+    requireRole('admin'),
+    validate({ body: suspendSessionsBody }),
+    controller.suspend,
   );
 
   router.get('/:id', validate({ params: sessionIdParams }), controller.get);

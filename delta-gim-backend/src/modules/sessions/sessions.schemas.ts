@@ -121,6 +121,39 @@ export const cancelSessionBody = z
 
 export type CancelSessionBody = z.infer<typeof cancelSessionBody>;
 
+/**
+ * Admin bulk cancellation over a date range.
+ *
+ * `from`/`to` are agenda date-only values: `from` expands to the start of its
+ * UTC day and `to` to the start of the next UTC day, so the selectable window
+ * is `[from, to)` and every session of the `to` day is still included.
+ */
+export const suspendSessionsBody = z
+  .object({
+    activityId: objectId.optional(),
+    coachId: objectId.optional(),
+    from: dateOnly,
+    to: dateOnly,
+    reason: z.string().trim().max(500, 'no puede superar los 500 caracteres').optional(),
+  })
+  .refine((value) => value.to >= value.from, {
+    message: '`to` debe ser igual o posterior a `from`',
+    path: ['to'],
+  })
+  .transform((value) => ({
+    ...value,
+    from: DateTime.fromISO(value.from, { zone: 'utc' }).startOf('day').toJSDate(),
+    to: DateTime.fromISO(value.to, { zone: 'utc' }).startOf('day').plus({ days: 1 }).toJSDate(),
+  }));
+
+export type SuspendSessionsBody = z.infer<typeof suspendSessionsBody>;
+
+/** Result of one idempotent bulk cancellation call. */
+export interface SuspendSessionsResult {
+  suspended: number;
+  sessionIds: string[];
+}
+
 export const sessionIdParams = z.object({ id: objectId });
 
 export const listSessionsQuery = z.object({

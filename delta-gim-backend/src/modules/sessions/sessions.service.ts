@@ -21,6 +21,8 @@ import {
   type ListSessionsQuery,
   type SessionLike,
   type SessionView,
+  type SuspendSessionsBody,
+  type SuspendSessionsResult,
   type UpdateSessionBody,
 } from './sessions.schemas.js';
 
@@ -129,7 +131,10 @@ export interface SessionService {
   create(tenantId: string, input: CreateSessionBody): Promise<SessionView>;
   generate(tenantId: string, input: GenerateSessionsBody): Promise<GenerationResult>;
   update(tenantId: string, id: string, input: UpdateSessionBody): Promise<SessionView>;
-  remove(tenantId: string, id: string, reason?: string): Promise<void>;
+  /** Cancel one occurrence; resolves `true` only for a real scheduled transition. */
+  remove(tenantId: string, id: string, reason?: string): Promise<boolean>;
+  /** Cancel every scheduled occurrence that matches a date range and filters. */
+  suspend(tenantId: string, input: SuspendSessionsBody): Promise<SuspendSessionsResult>;
 }
 
 function sessionNotFound(): AppError {
@@ -236,7 +241,7 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
   const passService = deps.passService ?? createPassService();
   const { notificationService } = deps;
 
-  return {
+  const service: SessionService = {
     async list(tenantId, query) {
       if (query.to.getTime() < query.from.getTime()) {
         throw new AppError(400, 'VALIDATION_ERROR', '`to` debe ser igual o posterior a `from`');
@@ -610,6 +615,48 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
           logger.error({ err: error, sessionId: id }, 'Session cancellation notifications failed');
         }
       }
+
+      // Only a real transition counts: re-cancelling is an idempotent no-op.
+      return updated !== null;
+    },
+
+    async suspend(tenantId, input) {
+      const tenant = new Types.ObjectId(tenantId);
+
+      if (input.to.getTime() - input.from.getTime() > MAX_AGENDA_DAYS * DAY_MS) {
+        throw new AppError(
+          400,
+          'RANGE_TOO_LARGE',
+          `La ventana de la agenda no puede superar los ${MAX_AGENDA_DAYS} días`,
+        );
+      }
+
+      // The schema already normalised the date-only bounds into a `[from, to)`
+      // UTC window, so the last day stays fully included.
+      const filter: Record<string, unknown> = {
+        tenantId: tenant,
+        status: 'scheduled',
+        startAt: { $gte: input.from, $lt: input.to },
+      };
+      if (input.activityId) filter.activityId = new Types.ObjectId(input.activityId);
+      if (input.coachId) filter.coachId = new Types.ObjectId(input.coachId);
+
+      const candidates = await ScheduledSessionModel.find(filter).select('_id').lean();
+
+      // Reuse the single-session cancellation so bookings, refunds, waitlist,
+      // pool release, and notifications follow the exact same cascade. The
+      // sequential loop keeps each cascade isolated and observably sent.
+      const sessionIds: string[] = [];
+      for (const candidate of candidates) {
+        const id = String(candidate._id);
+        if (await service.remove(tenantId, id, input.reason)) {
+          sessionIds.push(id);
+        }
+      }
+
+      return { suspended: sessionIds.length, sessionIds };
     },
   };
+
+  return service;
 }

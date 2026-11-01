@@ -190,7 +190,7 @@ describe('MisClasesPage', () => {
     expect(screen.getByText('Coach Ana')).toBeInTheDocument();
     expect(screen.getByText('Reservada')).toBeInTheDocument();
     expect(screen.getByText('En espera')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancelar reserva' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar reserva' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Salir de la lista de espera' })).toBeInTheDocument();
     expect(screen.queryByTestId('my-classes-empty')).toBeNull();
   });
@@ -204,40 +204,17 @@ describe('MisClasesPage', () => {
     expect(screen.getByRole('button', { name: 'Reservar una clase' })).toBeInTheDocument();
   });
 
-  it('cancels a booking and updates the list plus agenda cache', async () => {
-    const user = userEvent.setup();
-    const state: StubState = {
+  it('leaves cancelling to the class detail screen', async () => {
+    stubMyClasses({
       bookings: [bookingFixture('booking-1', 'session-1')],
       waitlist: [],
-      onCancel: () => {
-        state.bookings = [];
-        return Promise.resolve(noContent());
-      },
-    };
-    const fetchMock = stubMyClasses(state);
+    });
 
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Cancelar reserva' }));
-
-    // The member must confirm before the booking is actually cancelled.
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) =>
-          String(input).includes('/bookings/booking-1') && init?.method === 'DELETE',
-      ),
-    ).toBe(false);
-
-    await user.click(await screen.findByRole('button', { name: 'Sí, cancelar' }));
-
-    expect(await screen.findByText('Reserva cancelada.')).toBeInTheDocument();
-    expect(await screen.findByText('Aún no tienes clases')).toBeInTheDocument();
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) =>
-          String(input).includes('/bookings/booking-1') && init?.method === 'DELETE',
-      ),
-    ).toBe(true);
+    expect(await screen.findByText('CrossFit')).toBeInTheDocument();
+    // Cancelling lives inside the class detail, not on the card.
+    expect(screen.queryByRole('button', { name: 'Cancelar reserva' })).toBeNull();
   });
 
   it('leaves the waitlist and disables the action while pending', async () => {

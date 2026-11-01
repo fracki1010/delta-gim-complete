@@ -20,11 +20,9 @@ import type { Activity } from '../../activities/types';
 import { ClassCardSkeleton } from '../../booking/components/ClassCard';
 import { CoachBadge } from '../../booking/components/CoachBadge';
 import { addDaysToKey, startOfWeek } from '../../booking/lib/dates';
-import { useCancelBooking, useMyBookings } from '../../bookings/hooks';
-import type { Booking } from '../../bookings/types';
+import { useMyBookings } from '../../bookings/hooks';
 import { useAgenda } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
-import { ConfirmDialog } from '../../staff/components/ConfirmDialog';
 import { useLeaveWaitlist, useMyWaitlist } from '../../waitlist/hooks';
 import type { WaitlistEntry } from '../../waitlist/types';
 
@@ -59,12 +57,13 @@ interface ClassRowProps {
   readonly session?: Session;
   readonly activity?: Activity;
   readonly statusLabel: string;
-  readonly actionLabel: string;
-  readonly pendingLabel: string;
-  readonly pending: boolean;
-  /** Opens the class detail; the destructive action stays a separate button. */
+  /** Opens the class detail; destructive actions live inside it. */
   readonly onOpen?: () => void;
-  readonly onAction: () => void;
+  /** Optional inline action (waitlist rows only). */
+  readonly actionLabel?: string;
+  readonly pendingLabel?: string;
+  readonly pending?: boolean;
+  readonly onAction?: () => void;
 }
 
 /** One booking or waitlist row with a single destructive action. */
@@ -135,11 +134,13 @@ function ClassRow({
         </Stack>
       </CardContent>
 
-      <CardActions sx={{ px: 2, pt: 0, pb: 2 }}>
-        <Button fullWidth size="small" variant="outlined" disabled={pending} onClick={onAction}>
-          {pending ? pendingLabel : actionLabel}
-        </Button>
-      </CardActions>
+      {onAction ? (
+        <CardActions sx={{ px: 2, pt: 0, pb: 2 }}>
+          <Button fullWidth size="small" variant="outlined" disabled={pending} onClick={onAction}>
+            {pending ? pendingLabel : actionLabel}
+          </Button>
+        </CardActions>
+      ) : null}
     </Card>
   );
 }
@@ -156,11 +157,8 @@ export function MisClasesPage() {
   const bookingsQuery = useMyBookings();
   const waitlistQuery = useMyWaitlist();
 
-  const cancelMutation = useCancelBooking();
   const leaveMutation = useLeaveWaitlist();
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  // Cancelling frees the seat, so the member must confirm it first.
-  const [confirmCancel, setConfirmCancel] = useState<Booking | null>(null);
 
   const sessionsById = useMemo(
     () => new Map((agenda.data ?? []).map((session) => [session.id, session])),
@@ -170,11 +168,6 @@ export function MisClasesPage() {
     () => new Map((activitiesQuery.data ?? []).map((activity) => [activity.id, activity])),
     [activitiesQuery.data],
   );
-
-  const confirmSession = confirmCancel ? sessionsById.get(confirmCancel.sessionId) : undefined;
-  const confirmActivity = confirmSession
-    ? activitiesById.get(confirmSession.activityId)
-    : undefined;
 
   const bookings = useMemo(
     () =>
@@ -200,7 +193,6 @@ export function MisClasesPage() {
     [waitlistQuery.data, sessionsById],
   );
 
-  const cancellingId = cancelMutation.isPending ? cancelMutation.variables?.bookingId : undefined;
   const leavingId = leaveMutation.isPending ? leaveMutation.variables : undefined;
   const showSkeletons = bookingsQuery.isPending || waitlistQuery.isPending;
   const showError = bookingsQuery.isError || waitlistQuery.isError;
@@ -213,22 +205,6 @@ export function MisClasesPage() {
       agenda.refetch(),
       activitiesQuery.refetch(),
     ]);
-  };
-
-  const handleCancel = (booking: Booking) => {
-    cancelMutation.mutate(
-      { bookingId: booking.id, sessionId: booking.sessionId },
-      {
-        onSuccess: () => {
-          setConfirmCancel(null);
-          setToast({ severity: 'success', message: 'Reserva cancelada.' });
-        },
-        onError: (error) => {
-          setConfirmCancel(null);
-          setToast({ severity: 'error', message: describeMutationError(error) });
-        },
-      },
-    );
   };
 
   const handleLeave = (entry: WaitlistEntry) => {
@@ -332,11 +308,7 @@ export function MisClasesPage() {
                       session={session}
                       activity={session ? activitiesById.get(session.activityId) : undefined}
                       statusLabel="Reservada"
-                      actionLabel="Cancelar reserva"
-                      pendingLabel="Cancelando…"
-                      pending={cancellingId === booking.id}
                       onOpen={() => navigate(`/member/mis-clases/${booking.sessionId}`)}
-                      onAction={() => setConfirmCancel(booking)}
                     />
                   );
                 })}
@@ -381,20 +353,6 @@ export function MisClasesPage() {
           ) : null}
         </>
       )}
-
-      <ConfirmDialog
-        open={confirmCancel !== null}
-        title="Cancelar reserva"
-        description={`¿Seguro que querés cancelar tu reserva para ${
-          confirmActivity?.name ?? 'esta clase'
-        }? El lugar queda libre y el crédito vuelve a tu cuenta.`}
-        confirmLabel={cancelMutation.isPending ? 'Cancelando…' : 'Sí, cancelar'}
-        isSubmitting={cancelMutation.isPending}
-        onConfirm={() => {
-          if (confirmCancel) handleCancel(confirmCancel);
-        }}
-        onClose={() => setConfirmCancel(null)}
-      />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </Box>

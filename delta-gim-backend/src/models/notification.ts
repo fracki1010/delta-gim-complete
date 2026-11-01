@@ -9,6 +9,11 @@ export const NOTIFICATION_TYPES = [
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
+/** How long a read notification is kept before cleanup. */
+export const NOTIFICATION_READ_RETENTION_DAYS = 90;
+
+const DAY_SECONDS = 86_400;
+
 /**
  * A tenant-scoped, member-addressed notification.
  *
@@ -46,5 +51,12 @@ notificationSchema.index({ tenantId: 1, userId: 1, createdAt: -1 });
 
 // Unread badge and "mark all as read" scans.
 notificationSchema.index({ tenantId: 1, userId: 1, readAt: 1, createdAt: -1 });
+
+// Retention: a read notification is removed 90 days after it was read. TTL
+// indexes ignore documents without a date, so unread rows are never touched.
+notificationSchema.index(
+  { readAt: 1 },
+  { expireAfterSeconds: NOTIFICATION_READ_RETENTION_DAYS * DAY_SECONDS },
+);
 
 export const NotificationModel = model<Notification>('Notification', notificationSchema);

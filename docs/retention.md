@@ -1,0 +1,38 @@
+# Data retention policy
+
+This document records the retention windows enforced by the backend. All
+windows are measured from the moment a record becomes terminal, not from its
+creation time.
+
+## Notifications
+
+- **Window:** 90 days after a notification is read (`readAt`).
+- **Mechanism:** a TTL index on `Notification.readAt`
+  (`NOTIFICATION_READ_RETENTION_DAYS`) removes documents automatically once the
+  window elapses. Unread notifications have a `null` `readAt` and are never
+  collected by the TTL index.
+- **Deterministic path:** `purgeReadNotifications(cutoff)` in
+  `src/modules/notifications/notifications-retention.ts` performs the same
+  deletion synchronously for operators or scheduled jobs that cannot wait for
+  the MongoDB TTL monitor (which runs roughly once per minute).
+
+## Waitlist
+
+- **Window:** 90 days after a waitlist entry reaches a terminal state
+  (`cancelled`, `expired`, or `promoted`).
+- **Clock:** `updatedAt`, which every terminal transition refreshes.
+- **Mechanism:** `purgeTerminalWaitlistEntries(cutoff)` in
+  `src/modules/waitlist/waitlist-retention.ts` deletes only terminal rows older
+  than the cutoff. `waiting` rows are always kept because they still occupy the
+  FIFO queue.
+
+Both helpers are safe to call repeatedly and return the number of deleted rows
+for job reporting. They are not scheduled in-process; run them from the
+platform scheduler or a maintenance task.
+
+## Registration invites
+
+Registration invites are deliberately **not** auto-expired. A revoked invite
+keeps its row (`revokedAt`) so admins can see what was shared and when it was
+disabled; an expired invite stays visible until an operator prunes it. Deletion
+is an explicit operational decision, not an automatic policy.

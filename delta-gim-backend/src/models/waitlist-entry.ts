@@ -46,6 +46,9 @@ waitlistEntrySchema.index({ tenantId: 1, sessionId: 1, status: 1, joinedAt: 1, _
 // Member history (newest first).
 waitlistEntrySchema.index({ tenantId: 1, userId: 1, status: 1, createdAt: -1 });
 
+// Retention sweep: terminal rows older than the policy window, across tenants.
+waitlistEntrySchema.index({ status: 1, updatedAt: 1 });
+
 // At most one active queue slot per session/member.
 waitlistEntrySchema.index(
   { sessionId: 1, userId: 1 },

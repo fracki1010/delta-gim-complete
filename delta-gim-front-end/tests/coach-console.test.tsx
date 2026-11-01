@@ -43,15 +43,17 @@ function makeActivity(overrides: Partial<Activity> = {}): Activity {
   };
 }
 
+/** A class already running, so attendance stays inside the check-in window. */
 function makeSession(overrides: Partial<Session> = {}): Session {
+  const start = Date.now() - 15 * 60 * 1000;
   return {
     id: 'session-1',
     tenantId: 'tenant-1',
     activityId: 'activity-1',
     coachId: 'coach-1',
     coach: { id: 'coach-1', name: 'Coach Ana', avatarUrl: null },
-    startAt: '2026-10-21T10:00:00.000Z',
-    endAt: '2026-10-21T11:00:00.000Z',
+    startAt: new Date(start).toISOString(),
+    endAt: new Date(start + 60 * 60 * 1000).toISOString(),
     timezone: 'UTC',
     capacity: 12,
     bookedCount: 1,
@@ -406,6 +408,52 @@ describe('coach console', () => {
       '/sessions/session-1/bookings/booking-1/attendance',
     );
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'attended' });
+  });
+
+  it('disables Presente before the class starts and explains the window', async () => {
+    const start = Date.now() + 30 * 60 * 1000;
+    stubConsoles({
+      sessions: [
+        makeSession({
+          startAt: new Date(start).toISOString(),
+          endAt: new Date(start + 60 * 60 * 1000).toISOString(),
+        }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderCoach();
+
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+
+    expect(
+      await within(roster).findByText('El check-in abre al iniciar la clase.', {}, WAIT),
+    ).toBeInTheDocument();
+    expect(within(roster).getByRole('button', { name: 'Presente' })).toBeDisabled();
+  });
+
+  it('disables Presente after the grace window closes', async () => {
+    const start = Date.now() - 3 * 60 * 60 * 1000;
+    stubConsoles({
+      sessions: [
+        makeSession({
+          startAt: new Date(start).toISOString(),
+          endAt: new Date(start + 60 * 60 * 1000).toISOString(),
+        }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderCoach();
+
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+
+    expect(await within(roster).findByText('El check-in ya cerró.', {}, WAIT)).toBeInTheDocument();
+    expect(within(roster).getByRole('button', { name: 'Presente' })).toBeDisabled();
   });
 
   it('marks a member as no-show and confirms the change', async () => {

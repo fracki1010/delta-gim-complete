@@ -1141,6 +1141,8 @@ export function SchedulePage() {
             </Typography>
             <SessionRoster
               sessionId={rosterSession.id}
+              startAt={rosterSession.startAt}
+              endAt={rosterSession.endAt}
               onFeedback={setToast}
               availableSpots={rosterSession.availableSpots}
               onAddMember={canAddMember ? () => setAddMemberOpen(true) : undefined}

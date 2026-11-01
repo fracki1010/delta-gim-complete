@@ -390,6 +390,8 @@ function SessionsRosterPanel({ session, activityName, onFeedback }: SessionsRost
       <Box sx={{ mt: 2 }}>
         <SessionRoster
           sessionId={session.id}
+          startAt={session.startAt}
+          endAt={session.endAt}
           onFeedback={onFeedback}
           attendedLabel="Presente"
           availableSpots={session.availableSpots}
@@ -674,6 +676,8 @@ export function MySessionsPage() {
               </Typography>
               <SessionRoster
                 sessionId={sheetSession.id}
+                startAt={sheetSession.startAt}
+                endAt={sheetSession.endAt}
                 onFeedback={setToast}
                 attendedLabel="Presente"
                 availableSpots={sheetSession.availableSpots}

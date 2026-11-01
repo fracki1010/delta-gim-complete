@@ -17,13 +17,25 @@ import { useMarkAttendance, useSessionRoster } from '../../bookings/hooks';
 import type { AttendanceStatus } from '../../bookings/api';
 import type { Booking, BookingStatus } from '../../bookings/types';
 import type { MemberSummary } from '../../users/types';
+import { useSettings } from '../../settings/hooks';
 import { useSessionWaitlist } from '../../waitlist/hooks';
 import type { WaitlistEntry } from '../../waitlist/types';
+import {
+  DEFAULT_CHECK_IN_GRACE_MINUTES,
+  checkInHint,
+  checkInWindowState,
+  useNow,
+} from '../lib/check-in-window';
 import { QueryStateBoundary } from './QueryStateBoundary';
 import { StatusChip, type StatusTone } from './StatusChip';
 
 export interface SessionRosterProps {
   readonly sessionId: string;
+  /** Session window used to derive whether check-in is open. */
+  readonly startAt: string;
+  readonly endAt: string;
+  /** Optional explicit grace; otherwise the roster reads tenant settings. */
+  readonly checkInGraceMinutes?: number;
   readonly onFeedback: (toast: ToastMessage) => void;
   /** Label for the attended action; the coach console keeps the default. */
   readonly attendedLabel?: string;
@@ -60,12 +72,13 @@ function memberName(member: MemberSummary | null | undefined): string {
 interface RosterCardProps {
   readonly booking: Booking;
   readonly pending: boolean;
+  readonly checkInDisabled: boolean;
   readonly attendedLabel: string;
   readonly onMark: (bookingId: string, status: AttendanceStatus) => void;
 }
 
 /** One booked member as a touch card; actions disappear once attendance is set. */
-function RosterCard({ booking, pending, attendedLabel, onMark }: RosterCardProps) {
+function RosterCard({ booking, pending, checkInDisabled, attendedLabel, onMark }: RosterCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
   const status = STATUS[booking.status];
@@ -119,7 +132,7 @@ function RosterCard({ booking, pending, attendedLabel, onMark }: RosterCardProps
                 <Button
                   size="small"
                   variant="contained"
-                  disabled={pending}
+                  disabled={pending || checkInDisabled}
                   onClick={() => onMark(booking.id, 'attended')}
                   startIcon={<MaterialSymbol name="how_to_reg" size={16} />}
                 >
@@ -150,6 +163,9 @@ function RosterCard({ booking, pending, attendedLabel, onMark }: RosterCardProps
  */
 export function SessionRoster({
   sessionId,
+  startAt,
+  endAt,
+  checkInGraceMinutes,
   onFeedback,
   attendedLabel = 'Check-in',
   availableSpots,
@@ -160,6 +176,15 @@ export function SessionRoster({
   const rosterQuery = useSessionRoster(sessionId);
   const waitlistQuery = useSessionWaitlist(sessionId);
   const attendance = useMarkAttendance();
+  // Coaches cannot always read tenant settings; the backend stays authoritative.
+  const settingsQuery = useSettings();
+  const now = useNow();
+  const grace =
+    checkInGraceMinutes ??
+    settingsQuery.data?.checkInGraceMinutes ??
+    DEFAULT_CHECK_IN_GRACE_MINUTES;
+  const windowState = checkInWindowState({ startAt, endAt }, now, grace);
+  const hint = checkInHint(windowState);
 
   const bookings = rosterQuery.data ?? [];
   const waitlist = waitlistQuery.data ?? [];
@@ -199,6 +224,27 @@ export function SessionRoster({
           ) : null}
         </Stack>
 
+        {hint ? (
+          <Alert
+            severity={windowState === 'closed' ? 'warning' : 'info'}
+            icon={
+              <MaterialSymbol
+                name={windowState === 'closed' ? 'lock_clock' : 'schedule'}
+                size={18}
+              />
+            }
+            sx={{
+              mb: 1.5,
+              alignItems: 'center',
+              bgcolor: alpha(color.surfaceContainerHigh, 0.7),
+              border: `1px solid ${alpha(color.outlineVariant, 0.5)}`,
+              color: 'text.secondary',
+            }}
+          >
+            {hint}
+          </Alert>
+        ) : null}
+
         {availableSpots === undefined ? null : (
           <Alert
             severity="info"
@@ -230,6 +276,7 @@ export function SessionRoster({
                 key={booking.id}
                 booking={booking}
                 pending={attendance.isPending}
+                checkInDisabled={windowState !== 'open'}
                 attendedLabel={attendedLabel}
                 onMark={(bookingId, status) => void mark(bookingId, status)}
               />

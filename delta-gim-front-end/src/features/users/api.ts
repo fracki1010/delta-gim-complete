@@ -1,6 +1,11 @@
 import { apiFetch } from '../../lib/api-client';
 import type {
+  HealthRecord,
+  HealthSummary,
+  MedicalState,
   MemberQr,
+  MyHealth,
+  SaveHealthRecordInput,
   UpdateUserInput,
   UserDetail,
   UserListFilters,
@@ -29,6 +34,13 @@ interface UserEnvelope {
 /** The backend wraps the self-service QR in `{ qr }`. */
 interface QrEnvelope {
   qr: MemberQr;
+}
+
+/** The self-health endpoint returns the record, its summary and the certificate. */
+interface MyHealthEnvelope {
+  healthRecord?: HealthRecord | null;
+  healthSummary?: HealthSummary;
+  medical?: MedicalState;
 }
 
 /**
@@ -100,6 +112,34 @@ export async function updateMedical(id: string, expiresAt: string | null): Promi
     body: JSON.stringify({ expiresAt }),
   });
   return user;
+}
+
+/** Save the structured medical record from reception or administration. */
+export async function saveHealthRecord(
+  id: string,
+  input: SaveHealthRecordInput,
+): Promise<UserDetail> {
+  const { user } = await apiFetch<UserDetailEnvelope>(`/users/${encodeURIComponent(id)}/health`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  return user;
+}
+
+/** Read the signed-in member's own record; normalizes a partial envelope. */
+export async function getMyHealth(): Promise<MyHealth> {
+  const envelope = await apiFetch<MyHealthEnvelope>('/users/me/health');
+
+  return {
+    healthRecord: envelope.healthRecord ?? null,
+    healthSummary: envelope.healthSummary ?? {
+      alert: false,
+      conditions: [],
+      allergies: false,
+      restrictions: false,
+    },
+    medical: envelope.medical ?? { status: 'none', expiresAt: null },
+  };
 }
 
 /** Read the signed-in actor's QR identity; the token is generated on first use. */

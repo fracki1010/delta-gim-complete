@@ -27,11 +27,75 @@ export interface UserSummary extends MemberSummary {
   medical: MedicalState;
 }
 
+/** Structured conditions a member can declare; mirrors the backend enum. */
+export const HEALTH_CONDITIONS = [
+  'cardiac',
+  'bloodPressure',
+  'diabetes',
+  'asthma',
+  'epilepsy',
+  'recentInjury',
+  'backKnee',
+  'pregnancy',
+  'other',
+] as const;
+
+export type HealthCondition = (typeof HEALTH_CONDITIONS)[number];
+
+/** One person to call in an emergency. */
+export interface EmergencyContact {
+  name: string;
+  relationship: string;
+  phone: string;
+}
+
 /**
- * Full member profile returned by `GET /users/:id`. Every booking now consumes
- * credits, so the profile is the same directory row with no extra plan.
+ * Optional medical record attached to a member. It complements the certificate
+ * (`medicalExpiresAt`): the certificate says whether the member may train,
+ * while this record says what staff should know before they do.
  */
-export type UserDetail = UserSummary;
+export interface HealthRecord {
+  bloodType?: string;
+  insurance?: string;
+  doctorName?: string;
+  conditions: HealthCondition[];
+  otherCondition?: string;
+  allergies?: string;
+  medications?: string;
+  restrictions?: string;
+  emergencyContact: EmergencyContact;
+  emergencyContact2?: EmergencyContact;
+  notes?: string;
+  declaredBy: string | null;
+  declaredAt: string | null;
+}
+
+/** Body sent by `PUT /users/:id/health`; server-owned fields are omitted. */
+export type SaveHealthRecordInput = Omit<HealthRecord, 'declaredBy' | 'declaredAt'>;
+
+/** Derived flag set used to highlight a member without exposing the record. */
+export interface HealthSummary {
+  alert: boolean;
+  conditions: HealthCondition[];
+  allergies: boolean;
+  restrictions: boolean;
+}
+
+/** The signed-in member's own record plus derived state, read-only. */
+export interface MyHealth {
+  healthRecord: HealthRecord | null;
+  healthSummary: HealthSummary;
+  medical: MedicalState;
+}
+
+/**
+ * Full member profile returned by `GET /users/:id`: the directory row plus the
+ * optional medical record and its derived summary.
+ */
+export interface UserDetail extends UserSummary {
+  healthRecord: HealthRecord | null;
+  healthSummary: HealthSummary;
+}
 
 /** Directory filters. `limit` is capped server-side at 50; `page` is 1-based. */
 export interface UserListFilters {

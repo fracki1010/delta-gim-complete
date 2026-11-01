@@ -76,6 +76,8 @@ export const queryKeys = {
     detail: (id: string) => [...root, 'users', 'detail', id] as const,
     /** The signed-in actor's own QR identity token. */
     myQr: () => [...root, 'users', 'me', 'qr'] as const,
+    /** The signed-in member's own read-only medical record. */
+    myHealth: () => [...root, 'users', 'me', 'health'] as const,
   },
   invitations: {
     all: () => [...root, 'invitations'] as const,

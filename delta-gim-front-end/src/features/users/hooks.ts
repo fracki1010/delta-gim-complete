@@ -2,16 +2,18 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { queryKeys } from '../../lib/query-keys';
 import { SLOW_INTERVAL_MS } from '../../lib/live';
 import {
+  getMyHealth,
   getMyQr,
   getUser,
   listUsers,
   listUsersPage,
   resolveUserByQr,
   rotateMyQr,
+  saveHealthRecord,
   updateMedical,
   updateUser,
 } from './api';
-import type { UpdateUserInput, UserDetail, UserListFilters } from './types';
+import type { SaveHealthRecordInput, UpdateUserInput, UserDetail, UserListFilters } from './types';
 
 const DEFAULT_LIMIT = 20;
 
@@ -85,6 +87,30 @@ export function useUpdateMedical() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all() });
     },
+  });
+}
+
+/** Save a member's structured medical record from the desk. */
+export function useSaveHealthRecord(userId: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: SaveHealthRecordInput) => saveHealthRecord(userId as string, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId ?? '') });
+      // Rosters read the derived alert, so every cached roster is stale now.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.rosterAll() });
+    },
+  });
+}
+
+/** The signed-in member's own read-only medical record. */
+export function useMyHealthRecord(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.users.myHealth(),
+    queryFn: getMyHealth,
+    staleTime: 60_000,
+    enabled,
   });
 }
 

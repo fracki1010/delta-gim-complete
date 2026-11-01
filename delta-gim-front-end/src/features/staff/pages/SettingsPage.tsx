@@ -28,6 +28,9 @@ const GENERAL_CREDITS_MESSAGE =
   'Los créditos generales por personalizada deben ser un entero de al menos 1.';
 const CHECK_IN_GRACE_MESSAGE = 'Los minutos de gracia deben ser un entero entre 0 y 1440.';
 const MAX_CHECK_IN_GRACE_MINUTES = 1440;
+const DEFAULT_TIMEZONE = 'America/Argentina/Buenos_Aires';
+const TIMEZONE_MESSAGE =
+  'Ingresá una zona horaria IANA válida, por ejemplo America/Argentina/Buenos_Aires.';
 const PACKAGE_NAME_MESSAGE = 'El nombre del paquete es obligatorio.';
 const PACKAGE_CREDITS_MESSAGE = 'Los créditos deben ser un entero de al menos 1.';
 const PACKAGE_PRICE_MESSAGE = 'El precio debe ser un número mayor o igual a 0.';
@@ -67,6 +70,21 @@ function validateCheckInGrace(value: string): string | null {
     return CHECK_IN_GRACE_MESSAGE;
   }
   return null;
+}
+
+/** Reject anything the browser cannot resolve as an IANA zone. */
+function validateTimezone(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return TIMEZONE_MESSAGE;
+  }
+
+  try {
+    new Intl.DateTimeFormat('es-AR', { timeZone: trimmed });
+    return null;
+  } catch {
+    return TIMEZONE_MESSAGE;
+  }
 }
 
 /** Raw string fields for one editable credit package. */
@@ -180,11 +198,13 @@ export function SettingsPage() {
   const updateMutation = useUpdateSettings();
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [supportHours, setSupportHours] = useState('');
+  const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
   const [creditsPerClass, setCreditsPerClass] = useState('1');
   const [generalCreditsForPersonal, setGeneralCreditsForPersonal] = useState('3');
   const [checkInGraceMinutes, setCheckInGraceMinutes] = useState('60');
   const [packages, setPackages] = useState<PackageRowForm[]>([]);
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
   const [checkInGraceError, setCheckInGraceError] = useState<string | null>(null);
   const [pricingErrors, setPricingErrors] = useState<PricingErrors>({ packages: {} });
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -197,6 +217,7 @@ export function SettingsPage() {
     }
     setWhatsappNumber(settingsQuery.data.whatsappNumber ?? '');
     setSupportHours(settingsQuery.data.supportHours ?? '');
+    setTimezone(settingsQuery.data.timezone ?? DEFAULT_TIMEZONE);
     setCreditsPerClass(String(settingsQuery.data.creditsPerClass));
     setGeneralCreditsForPersonal(String(settingsQuery.data.generalCreditsForPersonal));
     setCheckInGraceMinutes(String(settingsQuery.data.checkInGraceMinutes ?? 60));
@@ -254,13 +275,16 @@ export function SettingsPage() {
     const error = validateWhatsapp(whatsappNumber);
     setWhatsappError(error);
 
+    const zoneError = validateTimezone(timezone);
+    setTimezoneError(zoneError);
+
     const graceError = validateCheckInGrace(checkInGraceMinutes);
     setCheckInGraceError(graceError);
 
     const nextPricingErrors = validatePricing(creditsPerClass, generalCreditsForPersonal, packages);
     setPricingErrors(nextPricingErrors);
 
-    if (error || graceError || hasPricingErrors(nextPricingErrors)) {
+    if (error || zoneError || graceError || hasPricingErrors(nextPricingErrors)) {
       return;
     }
 
@@ -270,6 +294,7 @@ export function SettingsPage() {
       await updateMutation.mutateAsync({
         whatsappNumber: number === '' ? null : number,
         supportHours: hours === '' ? null : hours,
+        timezone: timezone.trim(),
         creditsPerClass: Number(creditsPerClass),
         generalCreditsForPersonal: Number(generalCreditsForPersonal),
         checkInGraceMinutes: Number(checkInGraceMinutes),
@@ -355,6 +380,45 @@ export function SettingsPage() {
                     Si dejás un campo vacío, la app mostrará que el dato todavía no está
                     configurado.
                   </Alert>
+                </Stack>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                <Stack spacing={2.5}>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                      <MaterialSymbol name="schedule" size={22} />
+                    </Box>
+                    <Box>
+                      <Typography variant="h6" component="h2">
+                        Zona horaria
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Se usa para agrupar la agenda y calcular los días del gimnasio.
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  <TextField
+                    label="Zona horaria"
+                    value={timezone}
+                    onChange={(event) => {
+                      setTimezone(event.target.value);
+                      if (timezoneError) {
+                        setTimezoneError(null);
+                      }
+                    }}
+                    error={Boolean(timezoneError)}
+                    helperText={
+                      timezoneError ?? 'Formato IANA, por ejemplo America/Argentina/Buenos_Aires.'
+                    }
+                    placeholder={DEFAULT_TIMEZONE}
+                    slotProps={{ htmlInput: { maxLength: 64 } }}
+                    sx={{ maxWidth: { sm: 420 } }}
+                    fullWidth
+                  />
                 </Stack>
               </CardContent>
             </Card>

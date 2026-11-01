@@ -23,6 +23,7 @@ const WAIT = { timeout: 5_000 } as const;
 interface Settings {
   whatsappNumber: string | null;
   supportHours: string | null;
+  timezone: string;
   creditsPerClass: number;
   generalCreditsForPersonal: number;
   creditPackages: CreditPackage[];
@@ -32,6 +33,7 @@ interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   whatsappNumber: '+5491112345678',
   supportHours: 'Lunes a viernes de 8 a 22 h',
+  timezone: 'America/Argentina/Buenos_Aires',
   creditsPerClass: 2,
   generalCreditsForPersonal: 3,
   creditPackages: [
@@ -136,6 +138,7 @@ describe('admin settings page', () => {
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
       whatsappNumber: '+54 9 11 5555-4444',
       supportHours: 'Lunes a sábado de 9 a 20 h',
+      timezone: 'America/Argentina/Buenos_Aires',
       creditsPerClass: 2,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
@@ -202,6 +205,30 @@ describe('admin settings page', () => {
     expect(body.generalCreditsForPersonal).toBe(4);
     expect(body.creditPackages).toHaveLength(1);
     expect(body.creditPackages[0]).toMatchObject({ name: '10 personales', kind: 'personal' });
+  });
+
+  it('loads and saves the IANA timezone', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const zone = await screen.findByLabelText('Zona horaria');
+    expect(zone).toHaveValue('America/Argentina/Buenos_Aires');
+    expect(
+      screen.getByText('Formato IANA, por ejemplo America/Argentina/Buenos_Aires.'),
+    ).toBeInTheDocument();
+
+    await user.clear(zone);
+    await user.type(zone, 'America/New_York');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(patch?.path).toBe('/settings');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({
+      timezone: 'America/New_York',
+    });
   });
 
   it('loads and saves the check-in grace minutes', async () => {

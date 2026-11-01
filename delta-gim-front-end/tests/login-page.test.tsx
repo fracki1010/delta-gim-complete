@@ -45,6 +45,7 @@ function renderLogin(login: AuthContextValue['login'], initialEntry = '/login') 
           roles: [],
           isAuthenticated: false,
           isLoading: false,
+          isOffline: false,
           login,
           logout: async () => {},
         }}

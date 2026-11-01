@@ -26,6 +26,7 @@ function authValue(overrides: Partial<AuthContextValue> = {}): AuthContextValue 
     roles: [],
     isAuthenticated: false,
     isLoading: false,
+    isOffline: false,
     login: async () => member,
     logout: async () => {},
     ...overrides,

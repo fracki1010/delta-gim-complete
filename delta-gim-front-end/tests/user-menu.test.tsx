@@ -35,6 +35,7 @@ describe('UserMenu', () => {
           roles: user.roles,
           isAuthenticated: true,
           isLoading: false,
+          isOffline: false,
           login: async () => user,
           logout,
         }}
@@ -67,6 +68,7 @@ describe('UserMenu', () => {
           roles: user.roles,
           isAuthenticated: true,
           isLoading: false,
+          isOffline: false,
           login: async () => user,
           logout: vi.fn().mockResolvedValue(undefined),
         }}
@@ -99,6 +101,7 @@ describe('UserMenu', () => {
           roles: user.roles,
           isAuthenticated: true,
           isLoading: false,
+          isOffline: false,
           login: async () => user,
           logout: vi.fn().mockResolvedValue(undefined),
         }}

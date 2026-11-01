@@ -14,6 +14,7 @@ type ViewFields = Pick<
   | 'supportHours'
   | 'creditsPerClass'
   | 'generalCreditsForPersonal'
+  | 'checkInGraceMinutes'
   | 'creditPackages'
 >;
 
@@ -25,6 +26,8 @@ function toView(settings: ViewFields): SettingsView {
     // default is mirrored here instead of relying on a read-time migration.
     creditsPerClass: settings.creditsPerClass ?? 1,
     generalCreditsForPersonal: settings.generalCreditsForPersonal ?? 3,
+    // Documents written before the check-in window existed fall back to 60.
+    checkInGraceMinutes: settings.checkInGraceMinutes ?? 60,
     // Legacy packages predate `kind`; they belong to the general family.
     creditPackages: (settings.creditPackages ?? []).map((pkg) => ({
       ...pkg,
@@ -72,6 +75,9 @@ export function createSettingsService(): SettingsService {
     }
     if (input.generalCreditsForPersonal !== undefined) {
       updates.generalCreditsForPersonal = input.generalCreditsForPersonal;
+    }
+    if (input.checkInGraceMinutes !== undefined) {
+      updates.checkInGraceMinutes = input.checkInGraceMinutes;
     }
     if (input.creditPackages !== undefined) {
       updates.creditPackages = input.creditPackages;

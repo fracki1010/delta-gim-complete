@@ -66,6 +66,14 @@ const generalCreditsForPersonal = z.coerce
   .min(1, 'Los créditos generales para personalizadas deben ser al menos 1')
   .optional();
 
+/** Minutes after a session end during which check-in stays open. */
+const checkInGraceMinutes = z.coerce
+  .number()
+  .int('Los minutos de gracia para el check-in deben ser un número entero')
+  .min(0, 'Los minutos de gracia no pueden ser negativos')
+  .max(1440, 'Los minutos de gracia no pueden superar los 1440')
+  .optional();
+
 /** One sellable bundle: a name, a positive credit count, a price, and a validity. */
 const creditPackage = z.object({
   name: z
@@ -92,6 +100,7 @@ export const updateSettingsBody = z.object({
   supportHours,
   creditsPerClass,
   generalCreditsForPersonal,
+  checkInGraceMinutes,
   creditPackages: z
     .array(creditPackage)
     .max(MAX_CREDIT_PACKAGES, `No se pueden configurar más de ${MAX_CREDIT_PACKAGES} paquetes`)
@@ -106,5 +115,6 @@ export interface SettingsView {
   supportHours: string | null;
   creditsPerClass: number;
   generalCreditsForPersonal: number;
+  checkInGraceMinutes: number;
   creditPackages: CreditPackage[];
 }

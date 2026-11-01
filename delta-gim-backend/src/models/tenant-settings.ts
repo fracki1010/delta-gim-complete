@@ -34,6 +34,8 @@ export interface TenantSettings {
   creditsPerClass: number;
   /** General credits a personalized class costs without a personal pass. */
   generalCreditsForPersonal: number;
+  /** Minutes after a session ends during which staff may still check members in. */
+  checkInGraceMinutes: number;
   /** Catalog of credit bundles the tenant sells. */
   creditPackages: CreditPackage[];
   createdAt: Date;
@@ -80,6 +82,13 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
         validator: Number.isInteger,
         message: 'generalCreditsForPersonal must be an integer',
       },
+    },
+    checkInGraceMinutes: {
+      type: Number,
+      default: 60,
+      min: 0,
+      max: 1440,
+      validate: { validator: Number.isInteger, message: 'checkInGraceMinutes must be an integer' },
     },
     creditPackages: { type: [creditPackageSchema], default: [] },
   },

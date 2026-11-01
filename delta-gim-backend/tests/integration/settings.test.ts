@@ -87,6 +87,7 @@ describe('GET /api/settings', () => {
         supportHours: null,
         creditsPerClass: 1,
         generalCreditsForPersonal: 3,
+        checkInGraceMinutes: 60,
         creditPackages: [],
       },
     });
@@ -123,6 +124,7 @@ describe('PATCH /api/settings', () => {
         supportHours: 'Lunes a viernes de 8 a 22 h',
         creditsPerClass: 1,
         generalCreditsForPersonal: 3,
+        checkInGraceMinutes: 60,
         creditPackages: [],
       },
     });
@@ -158,6 +160,7 @@ describe('PATCH /api/settings', () => {
       supportHours: '9 a 18 h',
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
+      checkInGraceMinutes: 60,
       creditPackages: [],
     });
   });
@@ -174,6 +177,7 @@ describe('PATCH /api/settings', () => {
       supportHours: null,
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
+      checkInGraceMinutes: 60,
       creditPackages: [],
     });
   });
@@ -353,6 +357,62 @@ describe('pricing settings', () => {
   });
 });
 
+describe('check-in grace settings', () => {
+  it('defaults to 60 minutes and persists an override', async () => {
+    const initial = await request(app).get('/api/settings').set(readHeaders(adminA));
+    expect(initial.body.settings.checkInGraceMinutes).toBe(60);
+
+    const updated = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ checkInGraceMinutes: 15 });
+    expect(updated.status).toBe(200);
+    expect(updated.body.settings.checkInGraceMinutes).toBe(15);
+
+    const stored = await request(app).get('/api/settings').set(readHeaders(adminA));
+    expect(stored.body.settings.checkInGraceMinutes).toBe(15);
+  });
+
+  it('accepts the 0 and 1440 boundaries', async () => {
+    const zero = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ checkInGraceMinutes: 0 });
+    const max = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ checkInGraceMinutes: 1440 });
+
+    expect(zero.status).toBe(200);
+    expect(zero.body.settings.checkInGraceMinutes).toBe(0);
+    expect(max.status).toBe(200);
+    expect(max.body.settings.checkInGraceMinutes).toBe(1440);
+  });
+
+  it('rejects negative, fractional, and out-of-range values', async () => {
+    for (const value of [-1, 1.5, 1441]) {
+      const response = await request(app)
+        .patch('/api/settings')
+        .set(writeHeaders(adminA))
+        .send({ checkInGraceMinutes: value });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('is tenant-scoped', async () => {
+    await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ checkInGraceMinutes: 15 });
+
+    const tenantB = await request(app).get('/api/settings').set(readHeaders(adminB));
+
+    expect(tenantB.body.settings.checkInGraceMinutes).toBe(60);
+  });
+});
+
 describe('tenant isolation', () => {
   it('keeps each tenant settings separate', async () => {
     await request(app)
@@ -368,6 +428,7 @@ describe('tenant isolation', () => {
       supportHours: null,
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
+      checkInGraceMinutes: 60,
       creditPackages: [],
     });
     expect(await TenantSettingsModel.countDocuments({})).toBe(2);

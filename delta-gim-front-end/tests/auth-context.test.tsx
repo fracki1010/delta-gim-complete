@@ -13,6 +13,8 @@ import {
   setTokens,
 } from '../src/features/auth/token-store';
 import { AUTH_EXPIRED_EVENT } from '../src/lib/api-client';
+import { queryClient } from '../src/lib/query-client';
+import { queryKeys } from '../src/lib/query-keys';
 
 vi.mock('../src/features/auth/api', () => ({
   bootstrapSession: vi.fn(),
@@ -64,6 +66,8 @@ describe('AuthProvider', () => {
     vi.clearAllMocks();
     clearTokens();
     localStorage.clear();
+    // The singleton client persists across tests; start every case empty.
+    queryClient.clear();
   });
 
   it('restores the session from the persisted refresh token on mount', async () => {
@@ -191,5 +195,83 @@ describe('AuthProvider', () => {
     expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
     expect(getAccessToken()).toBeNull();
     expect(getRefreshToken()).toBeNull();
+  });
+
+  it('clears member A cached queries on logout so member B never reads them', async () => {
+    setTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' });
+    vi.mocked(logoutSession).mockResolvedValue(undefined);
+    // Member A's screens cached their QR and pass balance under user-scoped keys.
+    queryClient.setQueryData(queryKeys.users.myQr(), { token: 'member-a-qr' });
+    queryClient.setQueryData(queryKeys.passes.mine(), { balance: 12 });
+    const events = userEvent.setup();
+
+    render(
+      <AuthProvider initialUser={user}>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    await events.click(screen.getByRole('button', { name: 'logout' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
+    });
+    expect(queryClient.getQueryData(queryKeys.users.myQr())).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.passes.mine())).toBeUndefined();
+  });
+
+  it('clears the query cache on a successful login before the next actor reads', async () => {
+    vi.mocked(loginWithGoogle).mockResolvedValue(session);
+    // Leftover data from a previous actor must not survive the new sign-in.
+    queryClient.setQueryData(queryKeys.users.myQr(), { token: 'member-a-qr' });
+    const events = userEvent.setup();
+
+    render(
+      <AuthProvider initialUser={null}>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    await events.click(screen.getByRole('button', { name: 'login' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('email')).toHaveTextContent('admin@example.com');
+    });
+    expect(queryClient.getQueryData(queryKeys.users.myQr())).toBeUndefined();
+  });
+
+  it('clears the query cache when the session expires', () => {
+    queryClient.setQueryData(queryKeys.users.myQr(), { token: 'member-a-qr' });
+    queryClient.setQueryData(queryKeys.passes.mine(), { balance: 3 });
+
+    render(
+      <AuthProvider initialUser={user}>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+    });
+
+    expect(queryClient.getQueryData(queryKeys.users.myQr())).toBeUndefined();
+    expect(queryClient.getQueryData(queryKeys.passes.mine())).toBeUndefined();
+  });
+
+  it('keeps the query cache when an existing session is only restored', async () => {
+    vi.mocked(bootstrapSession).mockResolvedValue(user);
+    queryClient.setQueryData(queryKeys.users.myQr(), { token: 'member-a-qr' });
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('email')).toHaveTextContent('admin@example.com');
+    });
+    // Restoring the same actor is not a user change, so cached queries survive.
+    expect(queryClient.getQueryData(queryKeys.users.myQr())).toEqual({ token: 'member-a-qr' });
   });
 });

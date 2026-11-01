@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AUTH_EXPIRED_EVENT } from '../../lib/api-client';
+import { queryClient } from '../../lib/query-client';
 import { bootstrapSession, loginWithGoogle, logoutSession } from './api';
 import { clearTokens, getRefreshToken, setTokens } from './token-store';
 import type { AuthContextValue, AuthUser } from './types';
@@ -64,6 +65,9 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   useEffect(() => {
     const handleExpired = () => {
       clearTokens();
+      // The session may belong to a different actor after re-authentication;
+      // never let the expired actor's cached queries survive.
+      queryClient.clear();
       setUser(null);
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
@@ -74,6 +78,9 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     const session = registrationToken
       ? await loginWithGoogle(credential, registrationToken)
       : await loginWithGoogle(credential);
+    // Signing in may switch the actor: drop every query cached for the previous
+    // session before the new identity starts reading.
+    queryClient.clear();
     setTokens(session);
     setUser(session.user);
     return session.user;
@@ -87,6 +94,9 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     } finally {
       // Local state must never outlive the server session.
       clearTokens();
+      // Logout ends the actor's session; their cached queries must not be
+      // readable by whoever signs in next.
+      queryClient.clear();
       setUser(null);
     }
   }, []);

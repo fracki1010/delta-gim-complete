@@ -1,7 +1,12 @@
 import { Types } from 'mongoose';
 
 import { UserModel } from '../../models/user.js';
-import { toMemberSummary, type MemberSummary } from './users.schemas.js';
+import {
+  hasMedicalAlert,
+  toMemberSummary,
+  type HealthRecordLike,
+  type MemberSummary,
+} from './users.schemas.js';
 
 /**
  * Resolve member identities for a batch of user ids inside one tenant.
@@ -27,6 +32,43 @@ export async function resolveMembers(
 
   for (const user of users) {
     members.set(String(user._id), toMemberSummary(user));
+  }
+
+  return members;
+}
+
+/** A roster identity plus the medical flag derived from the member record. */
+export interface RosterMember {
+  member: MemberSummary;
+  medicalAlert: boolean;
+}
+
+/**
+ * Resolve member identities and the medical alert for a session roster.
+ *
+ * The `healthRecord` projection stays server-side: coaches receive a boolean
+ * flag, never the underlying conditions, allergies, or emergency contacts.
+ */
+export async function resolveRosterMembers(
+  tenantId: Types.ObjectId,
+  userIds: readonly Types.ObjectId[],
+): Promise<Map<string, RosterMember>> {
+  const members = new Map<string, RosterMember>();
+  const unique = [...new Set(userIds.map((id) => String(id)))];
+  if (unique.length === 0) return members;
+
+  const users = await UserModel.find({
+    _id: { $in: unique.map((id) => new Types.ObjectId(id)) },
+    tenantId,
+  })
+    .select('name email healthRecord.conditions healthRecord.allergies healthRecord.restrictions')
+    .lean();
+
+  for (const user of users) {
+    members.set(String(user._id), {
+      member: toMemberSummary(user),
+      medicalAlert: hasMedicalAlert(user.healthRecord as HealthRecordLike | null | undefined),
+    });
   }
 
   return members;

@@ -79,6 +79,8 @@ export interface BookingView {
   attendedAt?: string;
   /** Resolved roster identity; `null` when missing or owned by another tenant. */
   member: MemberSummary | null;
+  /** Derived from the member record; lets staff spot risk without the details. */
+  medicalAlert: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -101,6 +103,7 @@ export interface BookingLike {
 export function toBookingView(
   booking: BookingLike,
   member: MemberSummary | null = null,
+  medicalAlert = false,
 ): BookingView {
   return {
     id: String(booking._id),
@@ -113,6 +116,7 @@ export function toBookingView(
     ...(booking.cancelledBy ? { cancelledBy: booking.cancelledBy } : {}),
     ...(booking.attendedAt ? { attendedAt: booking.attendedAt.toISOString() } : {}),
     member,
+    medicalAlert,
     createdAt: booking.createdAt.toISOString(),
     updatedAt: booking.updatedAt.toISOString(),
   };

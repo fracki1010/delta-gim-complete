@@ -16,7 +16,7 @@ import { refundBookingCredit } from './credit.js';
 import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
 import { noopNotificationPort, type NotificationPort } from './ports.js';
 import { createPassService, type PassService } from '../passes/passes.service.js';
-import { resolveMembers } from '../users/member-lookup.js';
+import { resolveRosterMembers } from '../users/member-lookup.js';
 import { promoteNextWaiter } from '../waitlist/promotion.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
 
@@ -376,14 +376,15 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         .lean();
 
       // Resolve identities after sorting so enrichment cannot reorder the roster.
-      const members = await resolveMembers(
+      const members = await resolveRosterMembers(
         tenant,
         bookings.map((booking) => booking.userId),
       );
 
-      return bookings.map((booking) =>
-        toBookingView(booking, members.get(String(booking.userId)) ?? null),
-      );
+      return bookings.map((booking) => {
+        const resolved = members.get(String(booking.userId));
+        return toBookingView(booking, resolved?.member ?? null, resolved?.medicalAlert ?? false);
+      });
     },
 
     async markAttendance(tenantId, sessionId, bookingId, status) {

@@ -19,6 +19,10 @@ export default defineConfig({
     globals: true,
     include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
+    // Vitest 5 spells `forbidOnly` as the inverse `allowOnly`. Disabling it
+    // everywhere (including local runs) makes a committed `.only` fail instead
+    // of silently shrinking the suite.
+    allowOnly: false,
     // Router suites mount the lazy route tree; under parallel jsdom workers a
     // cold chunk can exceed the 5 s default without indicating a real failure.
     testTimeout: 15_000,

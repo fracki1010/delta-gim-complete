@@ -278,6 +278,22 @@ export function toHealthSummary(record: HealthRecordLike | null | undefined): He
   };
 }
 
+/**
+ * Alert-only projection for actors that may not read the record body.
+ *
+ * Coaches must know a member needs attention, but never which conditions,
+ * allergies, or restrictions produced the alert. Keeping the same shape means
+ * clients do not need a second contract.
+ */
+export function toHealthAlertSummary(record: HealthRecordLike | null | undefined): HealthSummary {
+  return {
+    alert: hasMedicalAlert(record),
+    conditions: [],
+    allergies: false,
+    restrictions: false,
+  };
+}
+
 export function toHealthRecordView(record: HealthRecord): HealthRecordView {
   return {
     bloodType: record.bloodType,
@@ -296,10 +312,36 @@ export function toHealthRecordView(record: HealthRecord): HealthRecordView {
   };
 }
 
-export function toUserDetail(user: UserLike, now: Date = new Date()): UserDetail {
+/**
+ * Roles allowed to read the full structured medical record. Coaches are
+ * deliberately absent: they only get the derived alert through the roster and
+ * the detail summary.
+ */
+const HEALTH_RECORD_ROLES: ReadonlySet<Role> = new Set(['reception', 'admin', 'super_admin']);
+
+/** True when the actor holds a role allowed to read the full record body. */
+export function canReadHealthRecord(roles: readonly Role[]): boolean {
+  return roles.some((role) => HEALTH_RECORD_ROLES.has(role));
+}
+
+export interface UserDetailOptions {
+  /** When false, the record body is redacted and only the alert is exposed. */
+  readonly includeHealthRecord?: boolean;
+}
+
+export function toUserDetail(
+  user: UserLike,
+  options: UserDetailOptions = {},
+  now: Date = new Date(),
+): UserDetail {
+  const includeHealthRecord = options.includeHealthRecord ?? true;
+
   return {
     ...toUserSummary(user, now),
-    healthRecord: user.healthRecord ? toHealthRecordView(user.healthRecord) : null,
-    healthSummary: toHealthSummary(user.healthRecord),
+    healthRecord:
+      includeHealthRecord && user.healthRecord ? toHealthRecordView(user.healthRecord) : null,
+    healthSummary: includeHealthRecord
+      ? toHealthSummary(user.healthRecord)
+      : toHealthAlertSummary(user.healthRecord),
   };
 }

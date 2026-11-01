@@ -1,10 +1,12 @@
 import { Types } from 'mongoose';
 
+import type { Role } from '../../auth/roles.js';
 import { AppError } from '../../errors/app-error.js';
 import { UserModel } from '../../models/user.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 import { ensureQrToken, replaceQrToken } from './qr-token.js';
 import {
+  canReadHealthRecord,
   medicalStatusOf,
   toHealthRecordView,
   toHealthSummary,
@@ -30,7 +32,7 @@ export interface MyHealth {
 
 export interface UserService {
   list(tenantId: string, query: ListUsersQuery): Promise<UserPage>;
-  detail(tenantId: string, userId: string): Promise<UserDetail>;
+  detail(tenantId: string, userId: string, actorRoles: readonly Role[]): Promise<UserDetail>;
   update(
     tenantId: string,
     actorId: string | null,
@@ -112,7 +114,7 @@ export function createUserService(): UserService {
       };
     },
 
-    async detail(tenantId, userId) {
+    async detail(tenantId, userId, actorRoles) {
       const user = await UserModel.findOne({
         _id: new Types.ObjectId(userId),
         tenantId: new Types.ObjectId(tenantId),
@@ -125,7 +127,9 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserDetail(user);
+      // Coaches read the directory row and the medical alert, never the record
+      // body (conditions, allergies, contacts, notes).
+      return toUserDetail(user, { includeHealthRecord: canReadHealthRecord(actorRoles) });
     },
 
     async update(tenantId, actorId, userId, input) {

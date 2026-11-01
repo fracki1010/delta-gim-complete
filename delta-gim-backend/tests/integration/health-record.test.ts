@@ -272,6 +272,66 @@ describe('PUT /api/users/:id/health', () => {
   });
 });
 
+describe('GET /api/users/:id medical record visibility', () => {
+  it('returns the full record to reception, admin, and super_admin', async () => {
+    await saveHealth(receptionA, ALICE_A, FULL_RECORD);
+
+    for (const actor of [receptionA, adminA, superAdminA]) {
+      const detail = await readDetail(actor, ALICE_A);
+
+      expect(detail.status).toBe(200);
+      expect(detail.body.user.healthRecord).toMatchObject({
+        bloodType: 'O+',
+        conditions: ['asthma', 'other'],
+        allergies: 'Penicillin',
+        emergencyContact: EMERGENCY_CONTACT,
+        notes: 'Carries an inhaler',
+      });
+      expect(detail.body.user.healthSummary).toEqual({
+        alert: true,
+        conditions: ['asthma', 'other'],
+        allergies: true,
+        restrictions: true,
+      });
+    }
+  });
+
+  it('redacts the record body for coaches but keeps the medical alert', async () => {
+    await saveHealth(receptionA, ALICE_A, FULL_RECORD);
+
+    const detail = await readDetail(coachA, ALICE_A);
+
+    expect(detail.status).toBe(200);
+    expect(detail.body.user.healthRecord).toBeNull();
+    expect(detail.body.user.healthSummary).toEqual({
+      alert: true,
+      conditions: [],
+      allergies: false,
+      restrictions: false,
+    });
+
+    // Nothing from the record itself may reach a coach over the wire.
+    const wire = JSON.stringify(detail.body);
+    expect(wire).not.toContain('asthma');
+    expect(wire).not.toContain('Penicillin');
+    expect(wire).not.toContain('Jane Runner');
+    expect(wire).not.toContain('Carries an inhaler');
+  });
+
+  it('returns a quiet alert to coaches when the member has no record', async () => {
+    const detail = await readDetail(coachA, ALICE_A);
+
+    expect(detail.status).toBe(200);
+    expect(detail.body.user.healthRecord).toBeNull();
+    expect(detail.body.user.healthSummary).toEqual({
+      alert: false,
+      conditions: [],
+      allergies: false,
+      restrictions: false,
+    });
+  });
+});
+
 describe('GET /api/users/me/health', () => {
   it('returns the caller record, summary and certificate state', async () => {
     await saveHealth(receptionA, ALICE_A, FULL_RECORD);

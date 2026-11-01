@@ -49,7 +49,9 @@ export function createUserController(service: UserService): UserController {
 
     detail: async (req, res) => {
       const { id } = req.validated.params as { id: string };
-      const user = await service.detail(tenantOf(req), id);
+      // Roles come from the verified token; they decide whether the full
+      // medical record body is included in the response.
+      const user = await service.detail(tenantOf(req), id, req.context.roles);
       res.status(200).json({ user });
     },
 

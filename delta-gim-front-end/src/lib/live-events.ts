@@ -1,4 +1,4 @@
-import { resolveBaseUrl } from './api-client';
+import { refreshAccessToken, resolveBaseUrl } from './api-client';
 
 /**
  * Live invalidation topics mirrored from the backend event bus.
@@ -188,6 +188,22 @@ export function connectLiveEvents({
           },
           signal: controller.signal,
         });
+
+        if (response.status === 401 || response.status === 403) {
+          // The access token expired mid-session: rotate the pair through the
+          // shared refresh path and reconnect with the new bearer. If the
+          // refresh cannot mint a different token, stop instead of hammering
+          // the endpoint with the same expired credential.
+          try {
+            await refreshAccessToken();
+          } catch {
+            return;
+          }
+          if (getToken() === token) {
+            return;
+          }
+          continue;
+        }
 
         if (!response.ok || !response.body) {
           throw new Error(`Live event stream failed with status ${response.status}`);

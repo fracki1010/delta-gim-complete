@@ -156,6 +156,16 @@ function refreshSessionOnce(): Promise<void> {
   return refreshPromise;
 }
 
+/**
+ * Refresh the persisted token pair through the shared single-flight path.
+ * Exposed for transports that cannot use {@link apiFetch} (the SSE stream), so
+ * they rotate the token exactly like every other request instead of retrying
+ * with the same expired bearer.
+ */
+export function refreshAccessToken(): Promise<void> {
+  return refreshSessionOnce();
+}
+
 function notifyAuthExpired(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));

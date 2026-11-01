@@ -5,7 +5,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
-import { clearTokens, setTokens } from '../src/features/auth/token-store';
+import { clearTokens, getAccessToken, setTokens } from '../src/features/auth/token-store';
 import { useLiveEvents } from '../src/features/live/useLiveEvents';
 import { createQueryClient } from '../src/lib/query-client';
 import { queryKeys } from '../src/lib/query-keys';
@@ -86,6 +86,49 @@ describe('useLiveEvents', () => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.bookings.all() });
     });
     expect(invalidate).toHaveBeenCalledTimes(3);
+
+    unmount();
+  });
+
+  it('refreshes the access token before retrying after a 403', async () => {
+    const client = createQueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/auth/refresh') {
+        return new Response(JSON.stringify({ accessToken: 'access-2', refreshToken: 'refresh-2' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      if (headers.Authorization === 'Bearer access-1') {
+        return new Response(null, { status: 403 });
+      }
+
+      return new Response(sseStream(['data: {"topics":["passes"]}\n\n']), {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount } = renderHook(() => useLiveEvents(), {
+      wrapper: wrapperFor(client, user),
+    });
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.passes.all() }),
+    );
+
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/refresh')).toBe(true);
+    expect(getAccessToken()).toBe('access-2');
+
+    const streamCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/events');
+    expect(streamCalls).toHaveLength(2);
+    expect((streamCalls[1][1] as RequestInit).headers).toMatchObject({
+      Authorization: 'Bearer access-2',
+    });
 
     unmount();
   });

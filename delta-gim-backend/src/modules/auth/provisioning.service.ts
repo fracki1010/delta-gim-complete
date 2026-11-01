@@ -1,6 +1,7 @@
 import { Types, type HydratedDocument } from 'mongoose';
 
 import type { GoogleIdentity } from '../../auth/google-token-verifier.js';
+import { assertVerifiedEmail } from '../../auth/google-verifier.js';
 import type { Role, UserStatus } from '../../auth/roles.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../errors/app-error.js';
@@ -135,6 +136,10 @@ export async function provisionUser(
   identity: GoogleIdentity,
   options: ProvisionOptions = {},
 ): Promise<ProvisionResult> {
+  // Defense in depth: even a direct call cannot grant anything to an identity
+  // whose email Google has not verified.
+  assertVerifiedEmail(identity);
+
   const email = identity.email.toLowerCase();
   const profile = profileOf(identity);
   const now = new Date();

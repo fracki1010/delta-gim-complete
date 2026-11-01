@@ -27,6 +27,23 @@ export interface IdTokenVerifierClient {
 
 const INVALID_TOKEN_MESSAGE = 'Token de identidad de Google no válido';
 
+/**
+ * Spanish-facing message for an identity whose email Google has not verified.
+ * Deliberately opaque: the client learns the login failed, never why.
+ */
+export const UNVERIFIED_EMAIL_MESSAGE = 'No pudimos verificar tu cuenta de Google';
+
+/**
+ * Reject an identity unless Google reports its email as verified. This must run
+ * before any allowlist, invitation, or self-registration grant is resolved.
+ */
+export function assertVerifiedEmail(identity: GoogleIdentity): GoogleIdentity {
+  if (!identity.emailVerified) {
+    throw new AppError(401, 'AUTH_INVALID', UNVERIFIED_EMAIL_MESSAGE);
+  }
+  return identity;
+}
+
 /** Map verified Google claims to the domain identity, rejecting missing keys. */
 export function mapGooglePayload(payload: GoogleIdTokenPayload | undefined): GoogleIdentity {
   if (!payload?.sub || !payload.email) {

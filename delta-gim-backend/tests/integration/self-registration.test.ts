@@ -47,6 +47,43 @@ function identity(googleId: string, email: string): GoogleIdentity {
 }
 
 describe('open Google self-registration', () => {
+  it('rejects an unverified identity before self-registration grants anything', async () => {
+    await expect(
+      provisionUser({
+        googleId: 'g-unverified',
+        email: 'unverified@example.com',
+        emailVerified: false,
+        name: 'Unverified',
+      }),
+    ).rejects.toMatchObject({ status: 401, code: 'AUTH_INVALID' });
+
+    expect(await UserModel.countDocuments({ email: 'unverified@example.com' })).toBe(0);
+  });
+
+  it('does not upgrade an existing pending user from an unverified identity', async () => {
+    await UserModel.create({
+      googleId: 'g-pending-unverified',
+      email: 'pending-unverified@example.com',
+      emailVerified: false,
+      name: 'Pending',
+      status: 'pending',
+      roles: [],
+    });
+
+    await expect(
+      provisionUser({
+        googleId: 'g-pending-unverified',
+        email: 'pending-unverified@example.com',
+        emailVerified: false,
+        name: 'Pending',
+      }),
+    ).rejects.toMatchObject({ status: 401, code: 'AUTH_INVALID' });
+
+    const stored = await UserModel.findOne({ email: 'pending-unverified@example.com' }).lean();
+    expect(stored).toMatchObject({ status: 'pending', roles: [] });
+    expect(stored?.tenantId ?? null).toBeNull();
+  });
+
   it('registers a brand-new identity as an active member of the default tenant', async () => {
     const result = await provisionUser(identity('g-new', 'new@example.com'));
 

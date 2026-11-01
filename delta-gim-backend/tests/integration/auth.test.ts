@@ -54,6 +54,18 @@ const identities: Record<string, GoogleIdentity> = {
     emailVerified: true,
     name: 'Expired',
   },
+  'unverified-token': {
+    googleId: 'g-unverified',
+    email: 'unverified@example.com',
+    emailVerified: false,
+    name: 'Unverified',
+  },
+  'unverified-admin-token': {
+    googleId: 'g-unverified-admin',
+    email: 'admin@example.com',
+    emailVerified: false,
+    name: 'Fake Admin',
+  },
 };
 
 /** Stubbed verifier: the suite never reaches Google. */
@@ -261,6 +273,40 @@ describe('POST /auth/google', () => {
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('ACCOUNT_DISABLED');
     expect(cookieValue(response, 'dg_access')).toBeUndefined();
+  });
+});
+
+describe('verified email requirement', () => {
+  it('rejects an unverified identity even when its email is allowlisted', async () => {
+    const response = await login('unverified-admin-token');
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('AUTH_INVALID');
+    expect(cookieValue(response, 'dg_access')).toBeUndefined();
+    // The allowlist must not create anything for an unverified identity.
+    expect(await UserModel.countDocuments({ email: 'admin@example.com' })).toBe(0);
+  });
+
+  it('does not consume an invitation for an unverified identity', async () => {
+    const admin = await loginSession('admin-token');
+    const invited = await createInvitation(admin, 'unverified@example.com', 'coach');
+    expect(invited.status).toBe(201);
+
+    const response = await login('unverified-token');
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('AUTH_INVALID');
+    expect(await UserModel.countDocuments({ email: 'unverified@example.com' })).toBe(0);
+
+    const invitation = await InvitationModel.findOne({ email: 'unverified@example.com' }).lean();
+    expect(invitation?.status).toBe('pending');
+  });
+
+  it('still accepts a verified identity', async () => {
+    const response = await login('admin-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.user).toMatchObject({ email: 'admin@example.com' });
   });
 });
 

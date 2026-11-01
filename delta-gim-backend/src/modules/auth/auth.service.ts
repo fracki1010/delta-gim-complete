@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import type { HydratedDocument } from 'mongoose';
 
 import type { GoogleTokenVerifier } from '../../auth/google-token-verifier.js';
+import { assertVerifiedEmail } from '../../auth/google-verifier.js';
 import { highestRole, type Role } from '../../auth/roles.js';
 import { hashToken, type TokenService } from '../../auth/tokens.js';
 import { AppError } from '../../errors/app-error.js';
+import { logger } from '../../lib/logger.js';
 import { RefreshTokenModel } from '../../models/refresh-token.js';
 import { UserModel, type User } from '../../models/user.js';
 import { toAuthUser, type AuthUser } from './auth.schemas.js';
@@ -107,6 +109,14 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
   return {
     async login({ credential, registrationToken, userAgent }) {
       const identity = await verifier.verify(credential);
+
+      // Gate on a verified email before any grant is resolved: an unverified
+      // identity can be neither allowlisted, invited, nor self-registered.
+      if (!identity.emailVerified) {
+        logger.warn({ reason: 'email_unverified' }, 'Rejected Google identity: email not verified');
+      }
+      assertVerifiedEmail(identity);
+
       const registrationGrant = registrationToken
         ? await resolveRegistrationGrant(registrationToken)
         : undefined;

@@ -51,6 +51,11 @@ interface GrantedRow {
   readonly granted?: number;
 }
 
+interface ConsumedRow {
+  readonly _id: null;
+  readonly consumed?: number;
+}
+
 interface TopActivityRow {
   readonly activityId: Types.ObjectId;
   readonly name?: string;
@@ -198,16 +203,25 @@ async function loadGrantedCredits(tenantId: Types.ObjectId, range: Range): Promi
 }
 
 /**
- * Credits taken by bookings made inside the window. A cancelled booking refunds
- * its credit, so only live rows count as consumption.
+ * Credits taken by bookings made inside the window. Each booking consumed the
+ * amount persisted in `creditsUsed` (legacy rows predate it and always cost
+ * one), so summing the field is the real consumption — the row count is not.
+ * A cancelled booking refunds its credit, so only live rows count.
  */
 async function loadConsumedCredits(tenantId: Types.ObjectId, range: Range): Promise<number> {
-  return BookingModel.countDocuments({
-    tenantId,
-    passId: { $ne: null },
-    status: { $ne: 'cancelled' },
-    bookedAt: { $gte: range.from, $lt: range.to },
-  });
+  const [row] = await BookingModel.aggregate<ConsumedRow>([
+    {
+      $match: {
+        tenantId,
+        passId: { $ne: null },
+        status: { $ne: 'cancelled' },
+        bookedAt: { $gte: range.from, $lt: range.to },
+      },
+    },
+    { $group: { _id: null, consumed: { $sum: { $ifNull: ['$creditsUsed', 1] } } } },
+  ]);
+
+  return row?.consumed ?? 0;
 }
 
 /** Top five activities by live bookings on non-cancelled, in-window sessions. */

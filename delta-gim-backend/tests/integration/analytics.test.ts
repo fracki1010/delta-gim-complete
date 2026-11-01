@@ -120,6 +120,7 @@ interface BookingOptions {
   status?: 'booked' | 'cancelled' | 'attended' | 'no_show';
   bookedAt?: Date;
   passId?: string;
+  creditsUsed?: number;
 }
 
 async function createBooking(
@@ -135,6 +136,7 @@ async function createBooking(
     status: options.status ?? 'booked',
     bookedAt: options.bookedAt ?? new Date(),
     passId: options.passId ? new Types.ObjectId(options.passId) : null,
+    ...(options.creditsUsed !== undefined ? { creditsUsed: options.creditsUsed } : {}),
   });
   return String(booking._id);
 }
@@ -337,6 +339,43 @@ describe('GET /api/analytics/overview', () => {
       bookings: 3,
     });
     expect(response.body.topActivities[1]).toMatchObject({ name: 'Yoga', bookings: 1 });
+  });
+
+  it('sums creditsUsed per booking instead of counting bookings', async () => {
+    const now = new Date();
+    const activityId = await createActivity(TENANT_A, 'Pilates');
+    const sessionId = await createScheduledSession(
+      TENANT_A,
+      activityId,
+      new Date(now.getTime() - DAY_MS),
+      { capacity: 10 },
+    );
+    const passId = '64b7f0c2f1a2b3c4d5e6f901';
+
+    await createBooking(TENANT_A, sessionId, '64b7f0c2f1a2b3c4d5e6f831', {
+      status: 'booked',
+      passId,
+      creditsUsed: 3,
+    });
+    await createBooking(TENANT_A, sessionId, '64b7f0c2f1a2b3c4d5e6f832', {
+      status: 'attended',
+      passId,
+      // Legacy row: no persisted amount, so it counts as one credit.
+    });
+    await createBooking(TENANT_A, sessionId, '64b7f0c2f1a2b3c4d5e6f833', {
+      status: 'cancelled',
+      passId,
+      creditsUsed: 5,
+    });
+    await createBooking(TENANT_A, sessionId, '64b7f0c2f1a2b3c4d5e6f834', {
+      status: 'booked',
+      creditsUsed: 7,
+    });
+
+    const response = await overviewRequest(adminA);
+
+    expect(response.status).toBe(200);
+    expect(response.body.credits.consumed).toBe(4);
   });
 
   it('returns the next scheduled sessions with their occupancy', async () => {

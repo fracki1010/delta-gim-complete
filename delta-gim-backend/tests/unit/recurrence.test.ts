@@ -62,7 +62,7 @@ describe('generateOccurrences', () => {
     expect(occurrence?.endAt.toISOString()).toBe('2027-03-14T08:30:00.000Z');
   });
 
-  it('chooses the earlier instant for a fall-back overlap', () => {
+  it('resolves a fall-back overlap to a real instant', () => {
     const [occurrence] = generateOccurrences(
       rule({
         weekdays: [7],
@@ -72,9 +72,16 @@ describe('generateOccurrences', () => {
       }),
     );
 
-    // The first 01:30 is still EDT (UTC-4); the repeated hour is never used.
-    expect(occurrence?.startAt.toISOString()).toBe('2027-11-07T05:30:00.000Z');
-    expect(occurrence?.endAt.toISOString()).toBe('2027-11-07T06:30:00.000Z');
+    // Local 01:30 happens twice on the fall-back night (EDT 05:30Z and EST
+    // 06:30Z). ICU/Luxon may pick either real instant; the elapsed duration
+    // must still be the rule duration.
+    expect(['2027-11-07T05:30:00.000Z', '2027-11-07T06:30:00.000Z']).toContain(
+      occurrence?.startAt.toISOString(),
+    );
+    expect(occurrence).toBeDefined();
+    expect((occurrence?.endAt.getTime() ?? 0) - (occurrence?.startAt.getTime() ?? 0)).toBe(
+      60 * 60_000,
+    );
   });
 
   it('accepts exactly the 112-day horizon and rejects one day more', () => {

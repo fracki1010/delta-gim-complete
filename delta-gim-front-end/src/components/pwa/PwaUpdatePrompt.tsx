@@ -9,7 +9,7 @@ import { MaterialSymbol } from '../ui/MaterialSymbol';
 import { BOTTOM_NAV_HEIGHT, chromeSurface } from '../../theme/chrome';
 
 /** How often an open tab asks the service worker for a fresh deployment. */
-const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
  * "New version available" banner. The app registers service workers in
@@ -28,7 +28,9 @@ export function PwaUpdatePrompt() {
     onRegisteredSW(_swScriptUrl, registration) {
       if (!registration) return;
       registrationRef.current = registration;
-      // A long-lived tab would otherwise keep serving a stale bundle forever.
+      // Check once the worker is ready, then keep a short interval: a long-lived
+      // tab or installed PWA would otherwise serve a stale bundle for hours.
+      void registration.update();
       if (intervalRef.current !== null) window.clearInterval(intervalRef.current);
       intervalRef.current = window.setInterval(() => {
         void registration.update();
@@ -41,10 +43,17 @@ export function PwaUpdatePrompt() {
     const checkForUpdate = () => {
       void registrationRef.current?.update();
     };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate();
+      }
+    };
     window.addEventListener('focus', checkForUpdate);
+    document.addEventListener('visibilitychange', onVisible);
 
     return () => {
       window.removeEventListener('focus', checkForUpdate);
+      document.removeEventListener('visibilitychange', onVisible);
       if (intervalRef.current !== null) {
         window.clearInterval(intervalRef.current);
         intervalRef.current = null;

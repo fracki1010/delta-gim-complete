@@ -39,6 +39,8 @@ export function BottomSheet({
   const theme = useTheme();
   const { color } = theme.tokens;
   const titleId = useId();
+  // Desktops get a right-side panel; phones keep the thumb-friendly sheet.
+  const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
   // The slide is already subtle; honor the OS preference by removing it.
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)', { noSsr: true });
   const transitionDuration = reduceMotion ? 0 : { enter: 240, exit: 180 };
@@ -51,7 +53,7 @@ export function BottomSheet({
 
   return (
     <Drawer
-      anchor="bottom"
+      anchor={isDesktop ? 'right' : 'bottom'}
       open={open}
       onClose={handleClose}
       keepMounted={false}
@@ -60,38 +62,53 @@ export function BottomSheet({
         paper: {
           'aria-labelledby': titleId,
           sx: {
-            width: '100%',
-            maxWidth: { xs: '100%', sm: 640 },
-            // Cap the sheet below the standalone viewport, with a vh fallback.
-            maxHeight: '90vh',
-            '@supports (max-height: 90dvh)': { maxHeight: '90dvh' },
-            mx: 'auto',
             display: 'flex',
             flexDirection: 'column',
             bgcolor: color.surfaceContainerLow,
             backgroundImage: 'none',
-            borderTop: `1px solid ${color.outlineVariant}`,
-            borderTopLeftRadius: PANEL_RADIUS,
-            borderTopRightRadius: PANEL_RADIUS,
-            pb: 'env(safe-area-inset-bottom)',
-            boxShadow: `0 -18px 48px ${alpha(color.surfaceContainerLowest, 0.6)}`,
+            ...(isDesktop
+              ? {
+                  height: '100%',
+                  maxHeight: '100%',
+                  width: { xs: '100%', sm: 420 },
+                  maxWidth: '100%',
+                  borderLeft: `1px solid ${color.outlineVariant}`,
+                  borderTopLeftRadius: PANEL_RADIUS,
+                  borderBottomLeftRadius: PANEL_RADIUS,
+                  boxShadow: `-18px 0 48px ${alpha(color.surfaceContainerLowest, 0.6)}`,
+                }
+              : {
+                  width: '100%',
+                  maxWidth: { xs: '100%', sm: 640 },
+                  // Cap the sheet below the standalone viewport, with a vh fallback.
+                  maxHeight: '90vh',
+                  '@supports (max-height: 90dvh)': { maxHeight: '90dvh' },
+                  mx: 'auto',
+                  borderTop: `1px solid ${color.outlineVariant}`,
+                  borderTopLeftRadius: PANEL_RADIUS,
+                  borderTopRightRadius: PANEL_RADIUS,
+                  pb: 'env(safe-area-inset-bottom)',
+                  boxShadow: `0 -18px 48px ${alpha(color.surfaceContainerLowest, 0.6)}`,
+                }),
           },
         },
       }}
     >
-      <Box
-        aria-hidden
-        sx={{
-          width: 40,
-          height: 4,
-          flexShrink: 0,
-          borderRadius: 999,
-          bgcolor: color.outline,
-          opacity: 0.6,
-          mx: 'auto',
-          mt: 1.25,
-        }}
-      />
+      {isDesktop ? null : (
+        <Box
+          aria-hidden
+          sx={{
+            width: 40,
+            height: 4,
+            flexShrink: 0,
+            borderRadius: 999,
+            bgcolor: color.outline,
+            opacity: 0.6,
+            mx: 'auto',
+            mt: 1.25,
+          }}
+        />
+      )}
 
       <Box
         sx={{
@@ -99,7 +116,7 @@ export function BottomSheet({
           alignItems: 'center',
           gap: 1,
           px: { xs: 2, sm: 3 },
-          pt: 1,
+          pt: isDesktop ? 2 : 1,
           pb: 1.25,
           flexShrink: 0,
         }}

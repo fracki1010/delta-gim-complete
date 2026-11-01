@@ -2,12 +2,7 @@ import { createContext, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react';
 import { AUTH_EXPIRED_EVENT } from '../../lib/api-client';
 import { queryClient } from '../../lib/query-client';
-import {
-  SessionUnavailableError,
-  bootstrapSession,
-  loginWithGoogle,
-  logoutSession,
-} from './api';
+import { SessionUnavailableError, bootstrapSession, loginWithGoogle, logoutSession } from './api';
 import { clearTokens, getRefreshToken, setTokens } from './token-store';
 import type { AuthContextValue, AuthUser } from './types';
 

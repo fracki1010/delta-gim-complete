@@ -95,10 +95,13 @@ describe('useLiveEvents', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/auth/refresh') {
-        return new Response(JSON.stringify({ accessToken: 'access-2', refreshToken: 'refresh-2' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
+        return new Response(
+          JSON.stringify({ accessToken: 'access-2', refreshToken: 'refresh-2' }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
       }
 
       const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -126,7 +129,7 @@ describe('useLiveEvents', () => {
 
     const streamCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/events');
     expect(streamCalls).toHaveLength(2);
-    expect((streamCalls[1][1] as RequestInit).headers).toMatchObject({
+    expect((streamCalls[1]?.[1] as RequestInit).headers).toMatchObject({
       Authorization: 'Bearer access-2',
     });
 

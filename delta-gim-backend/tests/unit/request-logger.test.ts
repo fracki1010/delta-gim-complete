@@ -76,7 +76,10 @@ describe('requestLogger', () => {
   });
 
   it('drops query values when no route matched', async () => {
-    const entry = await logRequest(fakeRequest({ originalUrl: '/api/users?search=ana+maria' }), 404);
+    const entry = await logRequest(
+      fakeRequest({ originalUrl: '/api/users?search=ana+maria' }),
+      404,
+    );
 
     expect(entry).toMatchObject({ route: '/api/users', status: 404 });
     expect(JSON.stringify(entry)).not.toContain('ana');

@@ -47,7 +47,12 @@ describe('health api', () => {
 
   it('returns the degraded document from a 503 probe', async () => {
     stubFetch(
-      { status: 'degraded', database: 'disconnected', uptime: 2, timestamp: '2026-01-01T00:00:00Z' },
+      {
+        status: 'degraded',
+        database: 'disconnected',
+        uptime: 2,
+        timestamp: '2026-01-01T00:00:00Z',
+      },
       503,
     );
 

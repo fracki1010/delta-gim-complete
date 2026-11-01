@@ -1,7 +1,7 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
@@ -188,9 +188,9 @@ describe('rolling materialization on agenda reads', () => {
     expect(afterSecondRead).toBe(afterFirstRead);
   });
 
-  it('respects the 112-day generator guard per run', async () => {
+  it('caps each materialization window at 112 days but reaches `through`', async () => {
     const activityId = await seedActivity(TENANT_A);
-    const startsOn = addUtcDays(today(), -300);
+    const startsOn = today();
 
     const rule = await SessionRuleModel.create({
       tenantId: new Types.ObjectId(TENANT_A),
@@ -209,12 +209,143 @@ describe('rolling materialization on agenda reads', () => {
       ruleKey: 'guard-test',
     });
 
-    await expect(ensureInfiniteRules(TENANT_A, today())).resolves.toBe(112);
+    const through = addUtcDays(today(), 112);
+    await expect(ensureInfiniteRules(TENANT_A, through)).resolves.toBe(112);
 
     const updated = await SessionRuleModel.findById(rule._id).lean();
     // from = cursor + 1 day, to = from + 111 days -> 112 inclusive days.
-    expect(updated!.materializedThrough!.getTime()).toBe(addUtcDays(startsOn, 112).getTime());
+    expect(updated!.materializedThrough!.getTime()).toBe(through.getTime());
     expect(await ScheduledSessionModel.countDocuments({ ruleId: rule._id })).toBe(112);
+  });
+
+  it('fills the current week first when the cursor is far behind', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const rule = await SessionRuleModel.create({
+      tenantId: new Types.ObjectId(TENANT_A),
+      activityId: new Types.ObjectId(activityId),
+      coachId: null,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      startTime: '10:00',
+      durationMinutes: 60,
+      capacity: 10,
+      timezone: 'America/New_York',
+      startsOn: addUtcDays(today(), -300),
+      endsOn: null,
+      exceptions: [],
+      // Dormant for 200 days: this is the scenario that used to replay a full
+      // 112-day past window before the current week existed.
+      materializedThrough: addUtcDays(today(), -200),
+      isActive: true,
+      ruleKey: 'stale-cursor',
+    });
+
+    const from = dateOnly(today());
+    const to = dateOnly(addUtcDays(today(), 6));
+    const response = await request(app)
+      .get(`/api/sessions?from=${from}&to=${to}`)
+      .set(readHeaders(memberA));
+
+    expect(response.status).toBe(200);
+    expect(response.body.sessions).toHaveLength(7);
+
+    const updated = await SessionRuleModel.findById(rule._id).lean();
+    expect(updated!.materializedThrough!.getTime()).toBeGreaterThanOrEqual(
+      addUtcDays(today(), 6).getTime(),
+    );
+
+    // The stale cursor resumes at most one day in the past, never 200 days.
+    expect(
+      await ScheduledSessionModel.countDocuments({ ruleId: rule._id, startAt: { $lt: today() } }),
+    ).toBeLessThanOrEqual(1);
+    expect(await ScheduledSessionModel.countDocuments({ ruleId: rule._id })).toBeLessThan(120);
+  });
+
+  it('isolates a corrupt rule so the agenda and other rules still work', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    await SessionRuleModel.create({
+      tenantId: new Types.ObjectId(TENANT_A),
+      activityId: new Types.ObjectId(activityId),
+      coachId: null,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      startTime: '10:00',
+      durationMinutes: 60,
+      capacity: 10,
+      // An invalid IANA zone makes the occurrence generator throw.
+      timezone: 'Not/AZone',
+      startsOn: today(),
+      endsOn: null,
+      exceptions: [],
+      materializedThrough: null,
+      isActive: true,
+      ruleKey: 'corrupt-rule',
+    });
+
+    const valid = await SessionRuleModel.create({
+      tenantId: new Types.ObjectId(TENANT_A),
+      activityId: new Types.ObjectId(activityId),
+      coachId: null,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      startTime: '12:00',
+      durationMinutes: 60,
+      capacity: 10,
+      timezone: 'America/New_York',
+      startsOn: today(),
+      endsOn: null,
+      exceptions: [],
+      materializedThrough: null,
+      isActive: true,
+      ruleKey: 'valid-rule',
+    });
+
+    const response = await request(app)
+      .get(`/api/sessions?from=${dateOnly(today())}&to=${dateOnly(addUtcDays(today(), 6))}`)
+      .set(readHeaders(memberA));
+
+    expect(response.status).toBe(200);
+    expect(response.body.sessions).toHaveLength(7);
+    expect(
+      response.body.sessions.every(
+        (session: { ruleId: string }) => session.ruleId === String(valid._id),
+      ),
+    ).toBe(true);
+
+    const validAfter = await SessionRuleModel.findById(valid._id).lean();
+    expect(validAfter!.materializedThrough).not.toBeNull();
+  });
+
+  it('serves the agenda when materialization itself throws', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const startAt = new Date(today().getTime() + 15 * 60 * 60 * 1000);
+    await ScheduledSessionModel.create({
+      tenantId: new Types.ObjectId(TENANT_A),
+      activityId: new Types.ObjectId(activityId),
+      coachId: null,
+      startAt,
+      endAt: new Date(startAt.getTime() + 60 * 60 * 1000),
+      timezone: 'America/Argentina/Buenos_Aires',
+      capacity: 10,
+      bookedCount: 0,
+      status: 'scheduled',
+      source: 'manual',
+    });
+
+    // A real `find` returns a query, so the failure must throw synchronously.
+    const spy = vi.spyOn(SessionRuleModel, 'find').mockImplementationOnce((() => {
+      throw new Error('materialization unavailable');
+    }) as unknown as typeof SessionRuleModel.find);
+
+    try {
+      const response = await request(app)
+        .get(`/api/sessions?from=${dateOnly(today())}&to=${dateOnly(today())}`)
+        .set(readHeaders(memberA));
+
+      expect(response.status).toBe(200);
+      expect(response.body.sessions).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

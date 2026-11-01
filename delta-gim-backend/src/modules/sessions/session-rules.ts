@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
+import { logger } from '../../lib/logger.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { SessionRuleModel, type SessionRule } from '../../models/session-rule.js';
 import {
@@ -10,6 +11,20 @@ import {
   type RecurrenceOccurrence,
 } from './recurrence.js';
 import { syncPools } from './session-pool.js';
+
+/**
+ * Upper bound on the number of 112-day windows one rule may materialize in a
+ * single run. It bounds catch-up work when the cursor is stale or `through` is
+ * far in the future, keeping the run predictable even for corrupt data.
+ */
+export const MAX_MATERIALIZATION_RUNS = 6;
+
+/**
+ * How far back a stale cursor may resume. Materializing months of sessions that
+ * are already in the past delays the current window, so a behind cursor starts
+ * at most one day before today.
+ */
+export const STALE_CURSOR_LOOKBACK_DAYS = 1;
 
 /** A lean rule with its Mongo id. */
 export type SessionRuleRecord = SessionRule & { _id: Types.ObjectId };
@@ -267,41 +282,39 @@ export async function materializeRuleOccurrences(
 }
 
 /**
- * Advance every active infinite rule of a tenant up to `through`.
+ * Materialize one rule in 112-day windows until `through` or the run cap.
  *
- * Only rules whose cursor is behind are read, so the common case (everything
- * already materialized) costs a single index query. Each rule materializes at
- * most `MAX_RECURRENCE_DAYS` days per run, honouring the generator guard, and
- * the cursor is only advanced when the write actually moves it forward.
+ * The first window starts at the stale floor (never deep in the past), so an
+ * agenda read repairs the current week before any remaining history. Every
+ * window is idempotent because the occurrence upsert is keyed by its unique
+ * tuple, and the cursor write is guarded so a concurrent run cannot rewind it.
  */
-export async function ensureInfiniteRules(tenantId: string, through: Date): Promise<number> {
-  const tenant = new Types.ObjectId(tenantId);
-  const throughDay = startOfUtcDay(through);
-
-  const rules = await SessionRuleModel.find({
-    tenantId: tenant,
-    isActive: true,
-    endsOn: null,
-    $or: [{ materializedThrough: null }, { materializedThrough: { $lt: throughDay } }],
-  }).lean<SessionRuleRecord[]>();
+async function materializeRuleUntil(
+  tenant: Types.ObjectId,
+  rule: SessionRuleRecord,
+  throughDay: Date,
+  staleFloor: Date,
+): Promise<number> {
+  const startsOn = startOfUtcDay(rule.startsOn);
+  const lastDone = rule.materializedThrough ? startOfUtcDay(rule.materializedThrough) : null;
+  const resumeFrom = lastDone ? addUtcDays(lastDone, 1) : startsOn;
+  let windowStart = maxDate(resumeFrom, staleFloor);
+  if (windowStart.getTime() < startsOn.getTime()) windowStart = startsOn;
+  if (windowStart.getTime() > throughDay.getTime()) return 0;
 
   let created = 0;
 
-  for (const rule of rules) {
-    const startsOn = startOfUtcDay(rule.startsOn);
-    const lastDone = rule.materializedThrough ? startOfUtcDay(rule.materializedThrough) : null;
-    let from = lastDone ? addUtcDays(lastDone, 1) : startsOn;
-    if (from.getTime() < startsOn.getTime()) from = startsOn;
-    if (from.getTime() > throughDay.getTime()) continue;
+  for (let run = 0; run < MAX_MATERIALIZATION_RUNS; run += 1) {
+    if (windowStart.getTime() > throughDay.getTime()) break;
 
-    const cappedEnd = addUtcDays(from, MAX_RECURRENCE_DAYS - 1);
+    const cappedEnd = addUtcDays(windowStart, MAX_RECURRENCE_DAYS - 1);
     const to = cappedEnd.getTime() < throughDay.getTime() ? cappedEnd : throughDay;
 
     const occurrences = generateOccurrences({
       weekdays: rule.weekdays,
       startTime: rule.startTime,
       timezone: rule.timezone,
-      from: utcDateToDateOnly(from),
+      from: utcDateToDateOnly(windowStart),
       to: utcDateToDateOnly(to),
       exceptions: rule.exceptions,
       durationMinutes: rule.durationMinutes,
@@ -317,6 +330,49 @@ export async function ensureInfiniteRules(tenantId: string, through: Date): Prom
       },
       { $set: { materializedThrough: to } },
     );
+
+    windowStart = addUtcDays(to, 1);
+  }
+
+  return created;
+}
+
+/**
+ * Advance every active infinite rule of a tenant up to `through`.
+ *
+ * Only rules whose cursor is behind are read, so the common case (everything
+ * already materialized) costs a single index query. A stale cursor resumes at
+ * `max(cursor + 1, today - 1 day)` so the current window exists first, and each
+ * rule is isolated: a corrupt rule or a per-rule DB error is logged and skipped
+ * instead of failing the whole run.
+ */
+export async function ensureInfiniteRules(
+  tenantId: string,
+  through: Date,
+  now: Date = new Date(),
+): Promise<number> {
+  const tenant = new Types.ObjectId(tenantId);
+  const throughDay = startOfUtcDay(through);
+  const staleFloor = addUtcDays(startOfUtcDay(now), -STALE_CURSOR_LOOKBACK_DAYS);
+
+  const rules = await SessionRuleModel.find({
+    tenantId: tenant,
+    isActive: true,
+    endsOn: null,
+    $or: [{ materializedThrough: null }, { materializedThrough: { $lt: throughDay } }],
+  }).lean<SessionRuleRecord[]>();
+
+  let created = 0;
+
+  for (const rule of rules) {
+    try {
+      created += await materializeRuleUntil(tenant, rule, throughDay, staleFloor);
+    } catch (error) {
+      logger.error(
+        { err: error, tenantId, ruleId: String(rule._id) },
+        'Infinite session materialization failed for rule',
+      );
+    }
   }
 
   return created;

@@ -327,9 +327,16 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       assertAgendaWindow(window);
 
       // Lazy rolling materialization: any agenda read guarantees that the
-      // current and next calendar month exist. Once a rule is caught up this is
-      // a single indexed query, so the hot path stays cheap.
-      await ensureInfiniteRules(tenantId, maxDate(window.end, endOfNextUtcMonth(new Date())));
+      // current and next calendar month exist. It is best-effort — a broken
+      // rule or a materialization failure must never fail the read itself.
+      try {
+        await ensureInfiniteRules(tenantId, maxDate(window.end, endOfNextUtcMonth(new Date())));
+      } catch (error) {
+        logger.error(
+          { err: error, tenantId },
+          'Agenda materialization failed; serving the stored sessions',
+        );
+      }
 
       const filter: Record<string, unknown> = {
         tenantId: tenant,

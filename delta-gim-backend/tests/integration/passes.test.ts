@@ -142,7 +142,6 @@ describe('POST /api/passes', () => {
       userId: memberA1.actor.userId,
       credits: 10,
       expiresAt: futureDate(30).toISOString(),
-      type: 'pack',
     });
 
     expect(response.status).toBe(201);
@@ -158,7 +157,7 @@ describe('POST /api/passes', () => {
     expect(response.body.pass.expiresAt).toBeTruthy();
   });
 
-  it('defaults the bundle type to pack', async () => {
+  it('derives a pack for a multi-credit grant', async () => {
     const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 3,
@@ -167,6 +166,17 @@ describe('POST /api/passes', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.pass.type).toBe('pack');
+  });
+
+  it('derives a single pass for a one-credit grant', async () => {
+    const response = await grantRequest(adminA, {
+      userId: memberA1.actor.userId,
+      credits: 1,
+      expiresAt: futureDate(10).toISOString(),
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.pass).toMatchObject({ remaining: 1, granted: 1, type: 'single' });
   });
 
   it('records a credit sale in the ledger when a price is provided', async () => {

@@ -312,7 +312,6 @@ describe('notification producers', () => {
         userId: memberA1.actor.userId,
         credits: 3,
         expiresAt: futureDate(30).toISOString(),
-        type: 'pack',
       });
 
     expect(response.status).toBe(201);

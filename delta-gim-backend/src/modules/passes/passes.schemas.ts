@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import type { BookingStatus } from '../../models/booking.js';
-import { CREDIT_KINDS, PASS_TYPES, type CreditKind, type PassType } from '../../models/pass.js';
+import { CREDIT_KINDS, type CreditKind, type PassType } from '../../models/pass.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -33,7 +33,6 @@ export const grantPassBody = z.object({
   userId: objectId,
   credits: z.coerce.number().int().min(1).max(1000),
   expiresAt: isoInstant,
-  type: z.enum(PASS_TYPES).optional(),
   /** Credit family the bundle grants; defaults to `general`. */
   creditKind: z.enum(CREDIT_KINDS).optional(),
   /** Money collected for the bundle; `0`/omitted records no sale. */

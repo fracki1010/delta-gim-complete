@@ -245,7 +245,9 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
         userId: user,
         remaining: input.credits,
         granted: input.credits,
-        type: input.type ?? 'pack',
+        // The bundle type is derived, never chosen: one credit is a single
+        // pass and anything larger is a pack.
+        type: input.credits === 1 ? 'single' : 'pack',
         creditKind,
         expiresAt: input.expiresAt,
         grantedBy: new Types.ObjectId(grantedBy),

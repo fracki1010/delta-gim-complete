@@ -12,7 +12,12 @@ import { activateBooking } from './booking-core.js';
 import { chargeActivity } from './credit-charge.js';
 import { resolveActivityPricing } from './credit-cost.js';
 import { refundBookingCredit } from './credit.js';
-import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
+import {
+  toBookingView,
+  type BookingView,
+  type BookingsPage,
+  type ListMyBookingsQuery,
+} from './bookings.schemas.js';
 import { noopNotificationPort, type NotificationPort } from './ports.js';
 import { createPassService, type PassService } from '../passes/passes.service.js';
 import { createSettingsService, type SettingsService } from '../settings/settings.service.js';
@@ -36,10 +41,17 @@ export interface BookingService {
     roles: readonly Role[],
     bookingId: string,
   ): Promise<void>;
-  listMine(tenantId: string, actorId: string, query: ListMyBookingsQuery): Promise<BookingView[]>;
-  listForSession(tenantId: string, sessionId: string): Promise<BookingView[]>;
+  listMine(tenantId: string, actorId: string, query: ListMyBookingsQuery): Promise<BookingsPage>;
+  listForSession(
+    tenantId: string,
+    actorId: string,
+    roles: readonly Role[],
+    sessionId: string,
+  ): Promise<BookingView[]>;
   markAttendance(
     tenantId: string,
+    actorId: string,
+    roles: readonly Role[],
     sessionId: string,
     bookingId: string,
     status: 'attended' | 'no_show',
@@ -61,6 +73,20 @@ function isDuplicateKeyError(error: unknown): boolean {
 
 function isStaff(roles: readonly Role[]): boolean {
   return roles.some((role) => STAFF_ROLES.has(role));
+}
+
+/**
+ * Coaches only see and check in their own sessions; reception and admin keep
+ * the tenant-wide desk view. The RBAC middleware already rejected members, so
+ * this guard only narrows the coach role.
+ */
+function assertSessionScope(session: SessionLike, actorId: string, roles: readonly Role[]): void {
+  if (roles.some((role) => STAFF_ROLES.has(role))) return;
+  if (!roles.includes('coach')) return;
+
+  if (session.coachId && String(session.coachId) === actorId) return;
+
+  throw new AppError(403, 'FORBIDDEN', 'Solo puedes gestionar tus propias sesiones');
 }
 
 async function loadSession(
@@ -388,9 +414,11 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
     },
 
     async listMine(tenantId, actorId, query) {
+      const tenant = new Types.ObjectId(tenantId);
+      const user = new Types.ObjectId(actorId);
       const filter: Record<string, unknown> = {
-        tenantId: new Types.ObjectId(tenantId),
-        userId: new Types.ObjectId(actorId),
+        tenantId: tenant,
+        userId: user,
       };
 
       if (query.status) filter.status = query.status;
@@ -401,15 +429,46 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         };
       }
 
-      const bookings = await BookingModel.find(filter).sort({ bookedAt: -1, _id: -1 }).lean();
+      if (query.before) {
+        // The cursor is one of the member's own rows, so it can never leak or
+        // be used to probe another member's history.
+        const cursor = await BookingModel.findOne({
+          _id: new Types.ObjectId(query.before),
+          tenantId: tenant,
+          userId: user,
+        }).lean();
 
-      return bookings.map((booking) => toBookingView(booking));
+        if (!cursor) {
+          throw new AppError(400, 'INVALID_CURSOR', 'Cursor no válido');
+        }
+
+        filter.$or = [
+          { bookedAt: { $lt: cursor.bookedAt } },
+          { bookedAt: cursor.bookedAt, _id: { $lt: cursor._id } },
+        ];
+      }
+
+      // Fetch one extra row to know whether another page exists without a
+      // second count query.
+      const rows = await BookingModel.find(filter)
+        .sort({ bookedAt: -1, _id: -1 })
+        .limit(query.limit + 1)
+        .lean();
+
+      const hasMore = rows.length > query.limit;
+      const page = hasMore ? rows.slice(0, query.limit) : rows;
+
+      return {
+        bookings: page.map((booking) => toBookingView(booking)),
+        nextCursor: hasMore ? String(page[page.length - 1]?._id) : null,
+      } satisfies BookingsPage;
     },
 
-    async listForSession(tenantId, sessionId) {
+    async listForSession(tenantId, actorId, roles, sessionId) {
       const tenant = new Types.ObjectId(tenantId);
       const sessionObjectId = new Types.ObjectId(sessionId);
-      await loadSession(tenant, sessionObjectId);
+      const session = await loadSession(tenant, sessionObjectId);
+      assertSessionScope(session, actorId, roles);
 
       // Cancelled rows are history; the roster shows seats that were held.
       const bookings = await BookingModel.find({
@@ -432,12 +491,13 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       });
     },
 
-    async markAttendance(tenantId, sessionId, bookingId, status) {
+    async markAttendance(tenantId, actorId, roles, sessionId, bookingId, status) {
       const tenant = new Types.ObjectId(tenantId);
       const sessionObjectId = new Types.ObjectId(sessionId);
       const bookingObjectId = new Types.ObjectId(bookingId);
 
       const session = await loadSession(tenant, sessionObjectId);
+      assertSessionScope(session, actorId, roles);
       const now = new Date();
 
       // Check-in opens exactly at the start and stays open through the end plus

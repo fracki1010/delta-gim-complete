@@ -50,11 +50,26 @@ export const attendanceBody = z.object({
 
 export type AttendanceBody = z.infer<typeof attendanceBody>;
 
+/**
+ * Member booking history query.
+ *
+ * `before` is an opaque cursor: the id of the last row already seen. The page
+ * walks `(bookedAt, _id)` descending, so a booking id is a stable boundary even
+ * when several rows share an instant. `limit` defaults to 50 and is capped at
+ * 200, which keeps the current UI (no cursor) on a single default page.
+ */
 export const listMyBookingsQuery = z
   .object({
     status: z.enum(BOOKING_STATUSES).optional(),
     from: isoInstant.optional(),
     to: isoInstant.optional(),
+    limit: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(50)
+      .transform((value) => Math.min(value, 200)),
+    before: z.string().regex(OBJECT_ID_PATTERN, 'debe ser un ObjectId de Mongo').optional(),
   })
   .refine(
     (value) =>
@@ -65,6 +80,13 @@ export const listMyBookingsQuery = z
   );
 
 export type ListMyBookingsQuery = z.infer<typeof listMyBookingsQuery>;
+
+/** One page of member bookings plus the cursor for the next older page. */
+export interface BookingsPage {
+  bookings: BookingView[];
+  /** Booking id to pass as `before`, or `null` when the page is the last one. */
+  nextCursor: string | null;
+}
 
 /** Public booking shape: ids are strings, instants are ISO-8601. */
 export interface BookingView {

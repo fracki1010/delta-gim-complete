@@ -405,6 +405,76 @@ describe('GET /api/bookings/me', () => {
     expect(cancelled.body.bookings[0].id).toBe(newer);
     expect(ranged.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([older]);
   });
+
+  it('clamps the page size to the 200 maximum and defaults to 50', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 10 });
+    await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const defaultPage = await request(app).get('/api/bookings/me').set(readHeaders(memberA1));
+    const clamped = await request(app).get('/api/bookings/me?limit=500').set(readHeaders(memberA1));
+    const invalid = await request(app).get('/api/bookings/me?limit=0').set(readHeaders(memberA1));
+
+    expect(defaultPage.status).toBe(200);
+    expect(defaultPage.body.nextCursor).toBeNull();
+    expect(clamped.status).toBe(200);
+    expect(clamped.body.bookings).toHaveLength(1);
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('pages older bookings through the `before` cursor', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const firstSession = await seedSession(TENANT_A, activityId, {
+      capacity: 10,
+      startAt: futureDate(7),
+    });
+    const secondSession = await seedSession(TENANT_A, activityId, {
+      capacity: 10,
+      startAt: futureDate(8),
+    });
+    const thirdSession = await seedSession(TENANT_A, activityId, {
+      capacity: 10,
+      startAt: futureDate(9),
+    });
+    const oldest = await seedBooking(TENANT_A, firstSession, memberA1.actor.userId, {
+      bookedAt: new Date(Date.now() - 3 * 3_600_000),
+    });
+    const middle = await seedBooking(TENANT_A, secondSession, memberA1.actor.userId, {
+      bookedAt: new Date(Date.now() - 2 * 3_600_000),
+    });
+    const newest = await seedBooking(TENANT_A, thirdSession, memberA1.actor.userId, {
+      bookedAt: new Date(Date.now() - 3_600_000),
+    });
+
+    const firstPage = await request(app).get('/api/bookings/me?limit=2').set(readHeaders(memberA1));
+    const secondPage = await request(app)
+      .get(`/api/bookings/me?limit=2&before=${firstPage.body.nextCursor}`)
+      .set(readHeaders(memberA1));
+
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([
+      newest,
+      middle,
+    ]);
+    expect(firstPage.body.nextCursor).toBe(middle);
+    expect(secondPage.status).toBe(200);
+    expect(secondPage.body.bookings.map((booking: { id: string }) => booking.id)).toEqual([oldest]);
+    expect(secondPage.body.nextCursor).toBeNull();
+  });
+
+  it("rejects another member's booking id as a cursor", async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 10 });
+    const foreign = await seedBooking(TENANT_A, sessionId, memberA2.actor.userId);
+
+    const response = await request(app)
+      .get(`/api/bookings/me?before=${foreign}`)
+      .set(readHeaders(memberA1));
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_CURSOR');
+  });
 });
 
 describe('DELETE /api/bookings/:id', () => {
@@ -451,6 +521,7 @@ describe('DELETE /api/bookings/:id', () => {
     const sessionId = await seedSession(TENANT_A, activityId, {
       startAt: pastDate(),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
 
@@ -572,12 +643,42 @@ describe('GET /api/sessions/:id/bookings', () => {
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('SESSION_NOT_FOUND');
   });
+
+  it('scopes a coach roster read to their own sessions', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const ownSession = await seedSession(TENANT_A, activityId, {
+      coachId: coachA.actor.userId,
+      startAt: futureDate(7),
+    });
+    const otherSession = await seedSession(TENANT_A, activityId, {
+      coachId: '64b7f0c2f1a2b3c4d5e6f799',
+      startAt: futureDate(8),
+    });
+
+    const own = await request(app)
+      .get(`/api/sessions/${ownSession}/bookings`)
+      .set(readHeaders(coachA));
+    const other = await request(app)
+      .get(`/api/sessions/${otherSession}/bookings`)
+      .set(readHeaders(coachA));
+    const reception = await request(app)
+      .get(`/api/sessions/${otherSession}/bookings`)
+      .set(readHeaders(receptionA));
+
+    expect(own.status).toBe(200);
+    expect(other.status).toBe(403);
+    expect(other.body.error.code).toBe('FORBIDDEN');
+    expect(reception.status).toBe(200);
+  });
 });
 
 describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => {
   it('rejects attendance before the start', async () => {
     const activityId = await seedActivity(TENANT_A);
-    const sessionId = await seedSession(TENANT_A, activityId, { startAt: futureDate() });
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: futureDate(),
+      coachId: coachA.actor.userId,
+    });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
 
     const response = await request(app)
@@ -595,6 +696,7 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
     const sessionId = await seedSession(TENANT_A, activityId, {
       startAt: new Date(Date.now() + 20 * 60_000),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
 
@@ -613,6 +715,7 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
     const sessionId = await seedSession(TENANT_A, activityId, {
       startAt: new Date(Date.now() - 1_000),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
 
@@ -632,6 +735,7 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
       startAt: new Date(Date.now() - 120 * 60_000),
       endAt: new Date(Date.now() - 60 * 60_000),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     await seedTenantSettings(TENANT_A, { checkInGraceMinutes: 120 });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
@@ -652,6 +756,7 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
       startAt: new Date(Date.now() - 180 * 60_000),
       endAt: new Date(Date.now() - 120 * 60_000),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
 
@@ -672,6 +777,7 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
       startAt: new Date(Date.now() - 120 * 60_000),
       endAt: new Date(Date.now() - 60 * 60_000),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     await seedTenantSettings(TENANT_A, { checkInGraceMinutes: 0 });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
@@ -693,7 +799,10 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
       endAt: new Date(Date.now() - 60 * 60_000),
       bookedCount: 1,
     };
-    const sessionA = await seedSession(TENANT_A, activityA, endedSession);
+    const sessionA = await seedSession(TENANT_A, activityA, {
+      ...endedSession,
+      coachId: coachA.actor.userId,
+    });
     const sessionB = await seedSession(TENANT_B, activityB, endedSession);
     await seedTenantSettings(TENANT_A, { checkInGraceMinutes: 120 });
     await seedTenantSettings(TENANT_B, { checkInGraceMinutes: 0 });
@@ -719,6 +828,7 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
     const sessionId = await seedSession(TENANT_A, activityId, {
       startAt: pastDate(),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
 
@@ -743,6 +853,7 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
     const sessionId = await seedSession(TENANT_A, activityId, {
       startAt: pastDate(),
       bookedCount: 1,
+      coachId: coachA.actor.userId,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
 
@@ -758,5 +869,52 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
     expect(forbidden.status).toBe(403);
     expect(invalid.status).toBe(400);
     expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it("forbids a coach from marking another coach's session", async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const otherSession = await seedSession(TENANT_A, activityId, {
+      startAt: pastDate(),
+      bookedCount: 1,
+      coachId: '64b7f0c2f1a2b3c4d5e6f799',
+    });
+    const bookingId = await seedBooking(TENANT_A, otherSession, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${otherSession}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+    expect((await BookingModel.findById(bookingId).lean())?.status).toBe('booked');
+  });
+
+  it('keeps reception and admin tenant-wide for attendance', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const receptionSession = await seedSession(TENANT_A, activityId, {
+      startAt: pastDate(),
+      bookedCount: 1,
+      coachId: '64b7f0c2f1a2b3c4d5e6f799',
+    });
+    const adminSession = await seedSession(TENANT_A, activityId, {
+      startAt: new Date(Date.now() - 30 * 60_000),
+      bookedCount: 1,
+      coachId: '64b7f0c2f1a2b3c4d5e6f799',
+    });
+    const receptionBooking = await seedBooking(TENANT_A, receptionSession, memberA1.actor.userId);
+    const adminBooking = await seedBooking(TENANT_A, adminSession, memberA1.actor.userId);
+
+    const reception = await request(app)
+      .patch(`/api/sessions/${receptionSession}/bookings/${receptionBooking}/attendance`)
+      .set(writeHeaders(receptionA))
+      .send({ status: 'attended' });
+    const admin = await request(app)
+      .patch(`/api/sessions/${adminSession}/bookings/${adminBooking}/attendance`)
+      .set(writeHeaders(adminA))
+      .send({ status: 'attended' });
+
+    expect(reception.status).toBe(200);
+    expect(admin.status).toBe(200);
   });
 });

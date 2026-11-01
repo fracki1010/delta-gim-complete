@@ -76,6 +76,8 @@ export interface SeedSessionOptions {
   capacity?: number;
   bookedCount?: number;
   status?: 'scheduled' | 'cancelled';
+  /** Coach assigned to the occurrence; `null` keeps it unassigned. */
+  coachId?: string | null;
 }
 
 export async function seedSession(
@@ -87,6 +89,7 @@ export async function seedSession(
   const session = await ScheduledSessionModel.create({
     tenantId: new Types.ObjectId(tenantId),
     activityId: new Types.ObjectId(activityId),
+    coachId: options.coachId ? new Types.ObjectId(options.coachId) : null,
     startAt,
     endAt: options.endAt ?? new Date(startAt.getTime() + 60 * 60_000),
     timezone: 'America/New_York',

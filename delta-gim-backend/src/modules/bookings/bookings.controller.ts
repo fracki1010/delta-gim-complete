@@ -64,17 +64,22 @@ export function createBookingController(service: BookingService, bus: EventBus):
     },
 
     listMine: async (req, res) => {
-      const bookings = await service.listMine(
+      const page = await service.listMine(
         tenantOf(req),
         actorOf(req),
         req.validated.query as ListMyBookingsQuery,
       );
-      res.status(200).json({ bookings });
+      res.status(200).json(page);
     },
 
     roster: async (req, res) => {
       const { id } = req.validated.params as { id: string };
-      const bookings = await service.listForSession(tenantOf(req), id);
+      const bookings = await service.listForSession(
+        tenantOf(req),
+        actorOf(req),
+        req.context.roles,
+        id,
+      );
       res.status(200).json({ bookings });
     },
 
@@ -84,7 +89,14 @@ export function createBookingController(service: BookingService, bus: EventBus):
         bookingId: string;
       };
       const { status } = req.validated.body as AttendanceBody;
-      const booking = await service.markAttendance(tenantOf(req), sessionId, bookingId, status);
+      const booking = await service.markAttendance(
+        tenantOf(req),
+        actorOf(req),
+        req.context.roles,
+        sessionId,
+        bookingId,
+        status,
+      );
       res.status(200).json({ booking });
     },
   };

@@ -1,4 +1,4 @@
-import { createTheme } from '@mui/material/styles';
+import { alpha, createTheme } from '@mui/material/styles';
 import { brandTokens } from './tokens';
 
 // MUI v9 only types `colorSchemes` / `theme.vars` when `CssThemeVariables` is
@@ -19,7 +19,10 @@ declare module '@mui/material/styles' {
   }
 }
 
-const { color, font } = brandTokens;
+const { color, font, motion } = brandTokens;
+
+const { fast, base } = motion.duration;
+const EASE = motion.easing.standard;
 
 /**
  * Phones and installed PWAs are driven by a thumb, not a pointer: every control
@@ -48,8 +51,33 @@ export const theme = createTheme({
   },
   shape: { borderRadius: 12 },
   components: {
+    // Every control inherits one motion grammar: quick colour changes and a
+    // small press-down. Card areas are excluded because their parent card owns
+    // the tactile lift.
+    MuiButtonBase: {
+      styleOverrides: {
+        root: {
+          transition: [
+            `background-color ${fast} ${EASE}`,
+            `color ${fast} ${EASE}`,
+            `border-color ${fast} ${EASE}`,
+            `box-shadow ${fast} ${EASE}`,
+            `transform ${fast} ${EASE}`,
+          ].join(', '),
+          '&:active:not(.Mui-disabled):not(.MuiCardActionArea-root)': {
+            transform: 'scale(0.97)',
+          },
+          '@media (prefers-reduced-motion: reduce)': {
+            transition: 'none',
+            '&:active': { transform: 'none' },
+          },
+        },
+      },
+    },
     // Surfaces stay flat and quiet: a hairline border reads better than a
-    // shadow on the dark palette, and radius follows the theme scale.
+    // shadow on the dark palette, and radius follows the theme scale. Only
+    // cards that are clickable through a CardActionArea lift on hover, and only
+    // on devices that can hover.
     MuiCard: {
       defaultProps: { elevation: 0 },
       styleOverrides: {
@@ -57,6 +85,26 @@ export const theme = createTheme({
           backgroundImage: 'none',
           border: `1px solid ${color.outlineVariant}`,
           borderRadius: 24,
+          boxShadow: `0 0 0 0 ${alpha(color.surfaceContainerLowest, 0)}`,
+          transition: `transform ${base} ${EASE}, box-shadow ${base} ${EASE}`,
+          '@media (hover: hover)': {
+            '&:has(.MuiCardActionArea-root:not(.Mui-disabled)):hover': {
+              transform: 'translateY(-2px)',
+              boxShadow: `0 10px 28px ${alpha(color.surfaceContainerLowest, 0.55)}`,
+            },
+          },
+          '@media (prefers-reduced-motion: reduce)': {
+            transition: 'none',
+            '&:hover': { transform: 'none' },
+          },
+        },
+      },
+    },
+    MuiCardActionArea: {
+      styleOverrides: {
+        root: {
+          transition: `background-color ${fast} ${EASE}`,
+          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
         },
       },
     },

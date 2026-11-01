@@ -32,6 +32,22 @@ export const brandTokens = {
     body: '"Lexend", system-ui, -apple-system, sans-serif',
     icon: '"Material Symbols Outlined"',
   },
+  // Motion stays short and consistent: one ease, three durations, and a capped
+  // stagger so a long agenda settles instead of rippling forever.
+  motion: {
+    duration: {
+      fast: '120ms',
+      base: '200ms',
+      slow: '320ms',
+    },
+    easing: {
+      standard: 'cubic-bezier(0.2, 0, 0, 1)',
+    },
+    stagger: {
+      stepMs: 30,
+      maxItems: 8,
+    },
+  },
 } as const;
 
 export type BrandTokens = typeof brandTokens;

@@ -72,21 +72,33 @@ async function requeueEntrySafely(
   }
 }
 
-/** Give back the credits consumed before the promoted booking row existed. */
+/**
+ * Give back the credits consumed before the promoted booking row existed.
+ * Returns whether the ledger actually credited the pass, so a rejected update
+ * is never reported as a successful compensation.
+ */
 async function refundPromotedCredit(
   passService: PassService,
   tenantId: Types.ObjectId,
   passId: Types.ObjectId,
   userId: Types.ObjectId,
   credits: number,
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await passService.refundCredit(String(tenantId), passId, userId, credits);
+    const refunded = await passService.refundCredit(String(tenantId), passId, userId, credits);
+    if (!refunded) {
+      logger.error(
+        { passId: String(passId), userId: String(userId), credits },
+        'Pass rejected the promotion credit refund; nothing was credited',
+      );
+    }
+    return refunded;
   } catch (error) {
     logger.error(
       { err: error, passId: String(passId), userId: String(userId) },
       'Failed to refund a promotion credit',
     );
+    return false;
   }
 }
 
@@ -183,11 +195,26 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
       throw error;
     }
 
-    const reserved = await reserveSeat({
-      tenantId: input.tenantId,
-      sessionId: input.sessionId,
-      now,
-    });
+    // A throw from the reservation path must give the promotion credit back:
+    // a waiter is never charged for a seat that was not secured.
+    let reserved;
+    try {
+      reserved = await reserveSeat({
+        tenantId: input.tenantId,
+        sessionId: input.sessionId,
+        now,
+      });
+    } catch (error) {
+      await refundPromotedCredit(
+        input.passService,
+        input.tenantId,
+        charge.credit.passId,
+        entry.userId,
+        charge.cost,
+      );
+      await requeueEntrySafely(input.tenantId, entry._id);
+      throw error;
+    }
 
     if (!reserved) {
       await refundPromotedCredit(
@@ -212,14 +239,18 @@ export async function promoteNextWaiter(input: PromoteNextWaiterInput): Promise<
         bookedAt: now,
       });
     } catch (error) {
-      await releaseSeat({ tenantId: input.tenantId, sessionId: input.sessionId });
-      await refundPromotedCredit(
-        input.passService,
-        input.tenantId,
-        charge.credit.passId,
-        entry.userId,
-        charge.cost,
-      );
+      // Independent compensations: a failing seat release must not skip the
+      // refund of the credit that was already consumed.
+      await Promise.allSettled([
+        releaseSeat({ tenantId: input.tenantId, sessionId: input.sessionId }),
+        refundPromotedCredit(
+          input.passService,
+          input.tenantId,
+          charge.credit.passId,
+          entry.userId,
+          charge.cost,
+        ),
+      ]);
       if (isDuplicateKeyError(error)) {
         await expireEntry(input.tenantId, entry._id, now);
         continue;

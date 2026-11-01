@@ -28,6 +28,8 @@ export interface BookingRecord {
   passId?: Types.ObjectId | null;
   creditsUsed?: number;
   creditRefundedAt?: Date;
+  creditRefundClaimedAt?: Date;
+  seatReleasedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -63,9 +65,17 @@ export async function activateBooking(input: ActivateBookingInput): Promise<Book
         passId: input.passId ?? null,
         creditsUsed,
       },
-      // A reactivation is a new booking, so a prior refund marker must not
-      // suppress the refund for the credit consumed this time.
-      $unset: { cancelledAt: 1, cancelledBy: 1, attendedAt: 1, creditRefundedAt: 1 },
+      // A reactivation is a new booking, so prior refund and release markers
+      // must not suppress the compensation owed for the credit and seat this
+      // activation just took.
+      $unset: {
+        cancelledAt: 1,
+        cancelledBy: 1,
+        attendedAt: 1,
+        creditRefundedAt: 1,
+        creditRefundClaimedAt: 1,
+        seatReleasedAt: 1,
+      },
     },
     { returnDocument: 'after' },
   ).lean();

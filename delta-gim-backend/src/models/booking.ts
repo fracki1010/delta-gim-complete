@@ -36,6 +36,10 @@ export interface Booking {
   creditsUsed?: number;
   /** Set once the consumed credit has been refunded, making refunds idempotent. */
   creditRefundedAt?: Date;
+  /** In-flight refund claim; prevents concurrent cancellations from refunding twice. */
+  creditRefundClaimedAt?: Date;
+  /** Set once this booking's pooled seat has been released, so it releases once. */
+  seatReleasedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,6 +61,8 @@ const bookingSchema = new Schema<Booking>(
       validate: { validator: Number.isInteger, message: 'creditsUsed must be an integer' },
     },
     creditRefundedAt: { type: Date },
+    creditRefundClaimedAt: { type: Date },
+    seatReleasedAt: { type: Date },
   },
   { timestamps: true },
 );

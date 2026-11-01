@@ -7,7 +7,7 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { attendanceClosesAt, attendanceOpensAt } from './attendance-window.js';
-import { releaseSeat, reserveSeat } from './capacity.js';
+import { releaseBookingSeat, releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
 import { chargeActivity } from './credit-charge.js';
 import { resolveActivityPricing } from './credit-cost.js';
@@ -112,21 +112,30 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
   /**
    * Give back a credit that was consumed before a booking row existed. Failures
    * are logged instead of masking the original booking error; a real outage
-   * still surfaces through the pass service on the next attempt.
+   * still surfaces through the pass service on the next attempt. The boolean
+   * return distinguishes a real refund from a pass update the ledger rejected.
    */
   async function refundOrphanCredit(
     passId: Types.ObjectId,
     userId: Types.ObjectId,
     tenantId: Types.ObjectId,
     credits: number,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
-      await passService.refundCredit(String(tenantId), passId, userId, credits);
+      const refunded = await passService.refundCredit(String(tenantId), passId, userId, credits);
+      if (!refunded) {
+        logger.error(
+          { passId: String(passId), userId: String(userId), credits },
+          'Pass rejected the unconsumed booking credit refund; nothing was credited',
+        );
+      }
+      return refunded;
     } catch (error) {
       logger.error(
         { err: error, passId: String(passId), userId: String(userId) },
         'Failed to refund an unconsumed booking credit',
       );
+      return false;
     }
   }
 
@@ -180,7 +189,17 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       now,
     });
 
-    const reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
+    // A throw from the reservation path (not just a `null` full-pool result)
+    // must return the already-spent credit: the seat was never secured, so the
+    // member cannot be charged for it.
+    let reserved;
+    try {
+      reserved = await reserveSeat({ tenantId: tenant, sessionId: sessionObjectId, now });
+    } catch (error) {
+      await refundOrphanCredit(charge.credit.passId, user, tenant, charge.cost);
+      throw error;
+    }
+
     if (!reserved) {
       await refundOrphanCredit(charge.credit.passId, user, tenant, charge.cost);
       const latest = await ScheduledSessionModel.findOne({
@@ -203,8 +222,12 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         bookedAt: now,
       });
     } catch (error) {
-      await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-      await refundOrphanCredit(charge.credit.passId, user, tenant, charge.cost);
+      // The seat release and the credit refund are independent compensations:
+      // one failing must never skip the other.
+      await Promise.allSettled([
+        releaseSeat({ tenantId: tenant, sessionId: sessionObjectId }),
+        refundOrphanCredit(charge.credit.passId, user, tenant, charge.cost),
+      ]);
       if (isDuplicateKeyError(error)) {
         throw new AppError(409, 'ALREADY_BOOKED', 'Ya tienes una reserva para esta sesión');
       }
@@ -230,12 +253,23 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
           },
         },
       );
-      await releaseSeat({ tenantId: tenant, sessionId: sessionObjectId });
-      await refundBookingCredit({
-        tenantId: tenant,
-        bookingId: booking._id,
-        passService,
-      });
+      // The calendar cascade may already have released this seat and refunded
+      // this credit. Both helpers are identity-guarded, so whichever path wins
+      // performs each compensation exactly once.
+      await Promise.allSettled([
+        releaseBookingSeat({
+          tenantId: tenant,
+          sessionId: sessionObjectId,
+          bookingId: booking._id,
+        }),
+        refundBookingCredit({
+          tenantId: tenant,
+          bookingId: booking._id,
+          expectedPassId: charge.credit.passId,
+          expectedBookedAt: booking.bookedAt,
+          passService,
+        }),
+      ]);
       throw new AppError(409, 'SESSION_CANCELLED', 'La sesión fue cancelada');
     }
 
@@ -318,18 +352,29 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
         );
       }
 
-      await releaseSeat({ tenantId: tenant, sessionId: booking.sessionId });
-
-      // Member and staff cancellations carry no penalty: the consumed credit
-      // goes back to the bundle at most once, even under concurrent cancels.
-      if (booking.passId) {
-        await refundBookingCredit({
+      // Seat release and credit refund are independent compensations: a pool
+      // write failure must never swallow the refund, and vice versa. The
+      // booking-scoped identities keep both side effects at exactly once even
+      // when the session cancellation cascade races this request. The snapshot
+      // pass id and activation instant stop a cancel→rebook race from refunding
+      // the replacement booking.
+      await Promise.allSettled([
+        releaseBookingSeat({
           tenantId: tenant,
+          sessionId: booking.sessionId,
           bookingId: cancelled._id,
-          passService,
-          now,
-        });
-      }
+        }),
+        booking.passId
+          ? refundBookingCredit({
+              tenantId: tenant,
+              bookingId: cancelled._id,
+              expectedPassId: booking.passId,
+              expectedBookedAt: booking.bookedAt,
+              passService,
+              now,
+            })
+          : Promise.resolve(false),
+      ]);
 
       if (session.status === 'scheduled') {
         await promoteNextWaiter({

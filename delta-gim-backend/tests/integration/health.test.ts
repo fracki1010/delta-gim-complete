@@ -27,3 +27,21 @@ describe('GET /health', () => {
     expect(typeof response.body.timestamp).toBe('string');
   });
 });
+
+describe('GET /health when the database is down', () => {
+  it('fails the probe (503) instead of reporting a healthy API', async () => {
+    await disconnect();
+
+    const app = buildApp();
+    const [health, ready] = await Promise.all([
+      request(app).get('/health'),
+      request(app).get('/ready'),
+    ]);
+
+    expect(health.status).toBe(503);
+    expect(health.body).toMatchObject({ status: 'degraded', database: 'disconnected' });
+    expect(typeof health.body.uptime).toBe('number');
+    expect(ready.status).toBe(503);
+    expect(ready.body).toMatchObject({ status: 'not_ready' });
+  });
+});

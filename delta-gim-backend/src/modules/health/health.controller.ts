@@ -4,10 +4,13 @@ import { connectionState, isDatabaseReady } from '../../lib/db.js';
 
 /**
  * `GET /health` — overall status plus database readiness.
+ *
+ * The probe fails with 503 while the database is unavailable, so an orchestrator
+ * or container healthcheck never marks an unusable API as healthy.
  */
 export const getHealth: RequestHandler = (_req, res) => {
   const databaseReady = isDatabaseReady();
-  res.status(200).json({
+  res.status(databaseReady ? 200 : 503).json({
     status: databaseReady ? 'ok' : 'degraded',
     database: connectionState(),
     uptime: Math.round(process.uptime()),

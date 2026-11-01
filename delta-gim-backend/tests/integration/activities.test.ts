@@ -164,6 +164,17 @@ describe('POST /api/activities', () => {
     });
   });
 
+  it('ignores a legacy location and zone in the create payload', async () => {
+    const response = await postActivity(adminA, { location: 'Sala 1', zone: 'Planta baja' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.activity).not.toHaveProperty('location');
+    expect(response.body.activity).not.toHaveProperty('zone');
+    const stored = await ActivityModel.findById(response.body.activity.id).lean();
+    expect(stored?.location).toBeUndefined();
+    expect(stored?.zone).toBeUndefined();
+  });
+
   it('accepts a per-activity credit cost and rejects out-of-range values', async () => {
     const priced = await postActivity(adminA, { creditCost: 3 });
     const zero = await postActivity(adminA, { name: 'Free', creditCost: 0 });

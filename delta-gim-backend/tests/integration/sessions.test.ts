@@ -167,6 +167,24 @@ describe('POST /api/sessions', () => {
     });
   });
 
+  it('ignores a legacy location and zone in the create payload', async () => {
+    const activityId = await seedActivity(TENANT_A);
+
+    const response = await createSessionRequest(adminA, {
+      ...BASE_SESSION,
+      activityId,
+      location: 'Sala 1',
+      zone: 'Planta baja',
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.session).not.toHaveProperty('location');
+    expect(response.body.session).not.toHaveProperty('zone');
+    const stored = await ScheduledSessionModel.findById(response.body.session.id).lean();
+    expect(stored?.location).toBeUndefined();
+    expect(stored?.zone).toBeUndefined();
+  });
+
   it('rejects a non-IANA timezone without persisting', async () => {
     const activityId = await seedActivity(TENANT_A);
 
@@ -436,6 +454,24 @@ describe('GET /api/sessions agenda', () => {
     });
     expect(foreignCoachSession?.coach).toBeNull();
     expect(foreignCoachSession?.waitingCount).toBe(0);
+  });
+
+  it('carries the activity identity even when the activity is inactive', async () => {
+    const activityId = await seedActivity(TENANT_A, { isActive: false });
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date('2026-01-05T12:00:00.000Z'),
+    });
+
+    const agenda = await request(app)
+      .get('/api/sessions?from=2026-01-01&to=2026-01-31')
+      .set(readHeaders(memberA));
+    const detail = await request(app).get(`/api/sessions/${sessionId}`).set(readHeaders(memberA));
+
+    const expected = { id: activityId, name: 'CrossFit', category: 'cross' };
+    expect(agenda.status).toBe(200);
+    expect(agenda.body.sessions[0]).toMatchObject({ activityId, activity: expected });
+    expect(detail.status).toBe(200);
+    expect(detail.body.session).toMatchObject({ activityId, activity: expected });
   });
 
   it('keeps the enriched single-session read consistent with the agenda', async () => {

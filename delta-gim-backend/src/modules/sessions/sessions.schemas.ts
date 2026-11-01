@@ -2,6 +2,7 @@ import { DateTime, IANAZone } from 'luxon';
 import type { Types } from 'mongoose';
 import { z } from 'zod';
 
+import type { ActivityCategory } from '../../models/activity.js';
 import type { SessionSource, SessionStatus } from '../../models/scheduled-session.js';
 import type { CoachSummary } from '../users/coach-lookup.js';
 
@@ -68,8 +69,6 @@ export const createSessionBody = z.object({
   timezone,
   durationMinutes: z.coerce.number().int().min(1).optional(),
   capacity: z.coerce.number().int().min(1).optional(),
-  location: z.string().trim().max(200).optional(),
-  zone: z.string().trim().max(100).optional(),
 });
 
 export type CreateSessionBody = z.infer<typeof createSessionBody>;
@@ -87,8 +86,6 @@ export const generateSessionsBody = z
     startTime,
     durationMinutes: z.coerce.number().int().min(1).optional(),
     capacity: z.coerce.number().int().min(1).optional(),
-    location: z.string().trim().max(200).optional(),
-    zone: z.string().trim().max(100).optional(),
     timezone,
     from: dateOnly,
     to: dateOnly.nullable().optional(),
@@ -101,15 +98,13 @@ export const generateSessionsBody = z
 
 export type GenerateSessionsBody = z.infer<typeof generateSessionsBody>;
 
-/** Partial update: absent keys are never written; `null` clears coach/location/zone. */
+/** Partial update: absent keys are never written; `null` clears the coach. */
 export const updateSessionBody = z
   .object({
     startAt: isoInstant.optional(),
     coachId: objectId.nullable().optional(),
     capacity: z.coerce.number().int().min(1).optional(),
     timezone: timezone.optional(),
-    location: z.string().trim().max(200).nullable().optional(),
-    zone: z.string().trim().max(100).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: 'se requiere al menos un campo',
@@ -178,6 +173,11 @@ export interface SessionView {
   id: string;
   tenantId: string;
   activityId: string;
+  /**
+   * Display identity of the activity, resolved in the same tenant. It stays
+   * available for inactive activities so historical sessions keep their name.
+   */
+  activity: SessionActivitySummary | null;
   coachId: string | null;
   /** Display identity resolved in the same tenant, or `null` when unassigned. */
   coach: CoachSummary | null;
@@ -189,8 +189,6 @@ export interface SessionView {
   availableSpots: number;
   /** Number of `waiting` entries in this session's FIFO queue. */
   waitingCount: number;
-  location?: string;
-  zone?: string;
   status: SessionStatus;
   cancelledAt?: string;
   cancellationReason?: string;
@@ -200,6 +198,15 @@ export interface SessionView {
   ruleId?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Tenant-scoped summary of the activity a session belongs to. */
+export interface SessionActivitySummary {
+  id: string;
+  name: string;
+  category: ActivityCategory;
+  color?: string;
+  icon?: string;
 }
 
 /** Result of one idempotent materialization call. */
@@ -219,8 +226,6 @@ export interface SessionLike {
   timezone: string;
   capacity: number;
   bookedCount: number;
-  location?: string | null;
-  zone?: string | null;
   status: SessionStatus;
   cancelledAt?: Date;
   cancellationReason?: string;
@@ -235,6 +240,7 @@ export function toSessionView(
   session: SessionLike,
   enrichment: {
     coach?: CoachSummary | null;
+    activity?: SessionActivitySummary | null;
     waitingCount?: number;
     /** Shared-pool availability; defaults to this session's own remaining seats. */
     availableSpots?: number;
@@ -244,6 +250,7 @@ export function toSessionView(
     id: String(session._id),
     tenantId: String(session.tenantId),
     activityId: String(session.activityId),
+    activity: enrichment.activity ?? null,
     coachId: session.coachId ? String(session.coachId) : null,
     coach: enrichment.coach ?? null,
     startAt: session.startAt.toISOString(),
@@ -254,10 +261,6 @@ export function toSessionView(
     availableSpots:
       enrichment.availableSpots ?? Math.max(session.capacity - session.bookedCount, 0),
     waitingCount: enrichment.waitingCount ?? 0,
-    ...(session.location !== undefined && session.location !== null
-      ? { location: session.location }
-      : {}),
-    ...(session.zone !== undefined && session.zone !== null ? { zone: session.zone } : {}),
     status: session.status,
     ...(session.cancelledAt ? { cancelledAt: session.cancelledAt.toISOString() } : {}),
     ...(session.cancellationReason !== undefined

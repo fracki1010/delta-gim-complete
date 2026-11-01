@@ -20,8 +20,6 @@ const baseActivityFields = {
   durationMinutes: z.coerce.number().int().min(1),
   defaultCapacity: z.coerce.number().int().min(1),
   defaultCoachId: objectId.nullable().optional(),
-  location: z.string().trim().max(200).optional(),
-  zone: z.string().trim().max(100).optional(),
   color: z.string().regex(ACTIVITY_COLOR_PATTERN, 'debe ser un color #RRGGBB').optional(),
   icon: z.string().trim().max(100).optional(),
   // `null` explicitly inherits the tenant default, so a union keeps `null`
@@ -105,8 +103,6 @@ export interface ActivityView {
   durationMinutes: number;
   defaultCapacity: number;
   defaultCoachId: string | null;
-  location?: string;
-  zone?: string;
   color?: string;
   icon?: string;
   /** Credits per seat; `null` inherits the tenant default. */
@@ -149,8 +145,6 @@ export function toActivityView(activity: ActivityLike): ActivityView {
     durationMinutes: activity.durationMinutes,
     defaultCapacity: activity.defaultCapacity,
     defaultCoachId: activity.defaultCoachId ? String(activity.defaultCoachId) : null,
-    ...(activity.location !== undefined ? { location: activity.location } : {}),
-    ...(activity.zone !== undefined ? { zone: activity.zone } : {}),
     ...(activity.color !== undefined ? { color: activity.color } : {}),
     ...(activity.icon !== undefined ? { icon: activity.icon } : {}),
     creditCost: activity.creditCost ?? null,

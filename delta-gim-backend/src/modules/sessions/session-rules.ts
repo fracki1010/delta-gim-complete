@@ -24,8 +24,6 @@ export interface SessionRuleView {
   startTime: string;
   durationMinutes: number;
   capacity: number;
-  location?: string;
-  zone?: string;
   timezone: string;
   startsOn: string;
   endsOn: string | null;
@@ -44,8 +42,6 @@ export interface UpsertSessionRuleInput {
   startTime: string;
   durationMinutes: number;
   capacity: number;
-  location?: string | null;
-  zone?: string | null;
   timezone: string;
   startsOn: Date;
   endsOn: Date | null;
@@ -143,8 +139,6 @@ export async function upsertSessionRule(
       startTime: input.startTime,
       durationMinutes: input.durationMinutes,
       capacity: input.capacity,
-      location: input.location ?? null,
-      zone: input.zone ?? null,
       timezone: input.timezone,
       startsOn: startOfUtcDay(input.startsOn),
       endsOn: input.endsOn ? startOfUtcDay(input.endsOn) : null,
@@ -339,8 +333,6 @@ export function toSessionRuleView(rule: SessionRuleRecord): SessionRuleView {
     startTime: rule.startTime,
     durationMinutes: rule.durationMinutes,
     capacity: rule.capacity,
-    ...(rule.location != null ? { location: rule.location } : {}),
-    ...(rule.zone != null ? { zone: rule.zone } : {}),
     timezone: rule.timezone,
     startsOn: utcDateToDateOnly(rule.startsOn),
     endsOn: rule.endsOn ? utcDateToDateOnly(rule.endsOn) : null,

@@ -34,6 +34,7 @@ import {
   type GenerateSessionsBody,
   type GenerationResult,
   type ListSessionsQuery,
+  type SessionActivitySummary,
   type SessionLike,
   type SessionView,
   type SuspendSessionsBody,
@@ -62,6 +63,40 @@ async function countWaitingBySession(
     counts.set(String(row._id), row.count);
   }
   return counts;
+}
+
+/**
+ * Resolve the activity identity of a batch of sessions inside one tenant.
+ *
+ * Active and inactive templates are both included: a deactivated activity must
+ * keep naming its historical occurrences. One indexed `$in` query replaces the
+ * per-session lookup, so a full agenda costs a single extra read.
+ */
+async function resolveActivitySummaries(
+  tenantId: Types.ObjectId,
+  activityIds: readonly Types.ObjectId[],
+): Promise<Map<string, SessionActivitySummary>> {
+  const summaries = new Map<string, SessionActivitySummary>();
+  const unique = [...new Set(activityIds.map((id) => String(id)))];
+  if (unique.length === 0) return summaries;
+
+  const activities = await ActivityModel.find({
+    _id: { $in: unique.map((id) => new Types.ObjectId(id)) },
+    tenantId,
+  })
+    .select('name category color icon')
+    .lean();
+
+  for (const activity of activities) {
+    summaries.set(String(activity._id), {
+      id: String(activity._id),
+      name: activity.name,
+      category: activity.category,
+      ...(activity.color !== undefined ? { color: activity.color } : {}),
+      ...(activity.icon !== undefined ? { icon: activity.icon } : {}),
+    });
+  }
+  return summaries;
 }
 
 /**
@@ -116,8 +151,12 @@ async function enrichSessionViews(
     .map((session) => session.coachId)
     .filter((coachId): coachId is Types.ObjectId => coachId !== null && coachId !== undefined);
 
-  const [coaches, waitingCounts, availability] = await Promise.all([
+  const [coaches, activities, waitingCounts, availability] = await Promise.all([
     resolveCoaches(tenant, coachIds),
+    resolveActivitySummaries(
+      tenant,
+      sessions.map((session) => session.activityId),
+    ),
     countWaitingBySession(
       tenant,
       sessions.map((session) => session._id),
@@ -128,6 +167,7 @@ async function enrichSessionViews(
   return sessions.map((session) =>
     toSessionView(session, {
       coach: session.coachId ? (coaches.get(String(session.coachId)) ?? null) : null,
+      activity: activities.get(String(session.activityId)) ?? null,
       waitingCount: waitingCounts.get(String(session._id)) ?? 0,
       availableSpots: availability.get(String(session._id)),
     }),
@@ -305,8 +345,6 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
           bookedCount: 0,
           status: 'scheduled',
           source: 'manual',
-          ...(input.location !== undefined ? { location: input.location } : {}),
-          ...(input.zone !== undefined ? { zone: input.zone } : {}),
         });
 
         // The new occurrence joins its window's shared pool.
@@ -374,8 +412,6 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         startsOn,
         endsOn,
         exceptions: input.exceptions ?? [],
-        ...(input.location !== undefined ? { location: input.location } : {}),
-        ...(input.zone !== undefined ? { zone: input.zone } : {}),
       });
 
       const created = await materializeRuleOccurrences(tenant, rule, occurrences);
@@ -426,8 +462,6 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         if (input.timezone !== undefined) set.timezone = input.timezone;
         set.endAt = new Date(nextStart.getTime() + durationMs);
       }
-      if (input.location !== undefined) set.location = input.location;
-      if (input.zone !== undefined) set.zone = input.zone;
       if (input.capacity !== undefined) set.capacity = input.capacity;
       if (input.coachId !== undefined) {
         await assertCoach(tenant, input.coachId);

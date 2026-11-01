@@ -9,6 +9,7 @@ import { useLiveEvents } from '../features/live/useLiveEvents';
 import { queryClient } from '../lib/query-client';
 import { theme } from '../theme/theme';
 import { router } from './router';
+import { SplashGate } from './SplashGate';
 
 /**
  * Google Web Client ID; login is disabled until it is configured. The login
@@ -28,6 +29,7 @@ export function AppProviders() {
   return (
     <ThemeProvider theme={theme} defaultMode="dark">
       <CssBaseline />
+      <SplashGate />
       <QueryClientProvider client={queryClient}>
         <GoogleOAuthProvider clientId={googleClientId}>
           <AuthProvider>

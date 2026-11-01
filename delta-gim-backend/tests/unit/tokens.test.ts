@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { createTokenService, hashToken, parseDuration } from '../../src/auth/tokens.js';
+import {
+  PERMANENT_REGISTRATION_TTL_MS,
+  createTokenService,
+  hashToken,
+  parseDuration,
+} from '../../src/auth/tokens.js';
 import type { AccessTokenInput } from '../../src/auth/tokens.js';
 
 const accessSecret = 'a'.repeat(32);
@@ -185,6 +190,19 @@ describe('registration tokens', () => {
     const claims = await service.verifyRegistrationToken(token);
 
     expect(claims.exp - claims.iat).toBe(2 * 86_400);
+  });
+
+  it('mints a permanent member token that still verifies', async () => {
+    const token = await service.signRegistrationToken({
+      tenantId,
+      role: 'member',
+      ttlMs: PERMANENT_REGISTRATION_TTL_MS,
+    });
+    const claims = await service.verifyRegistrationToken(token);
+
+    expect(claims.role).toBe('member');
+    expect(claims.exp).toBeGreaterThan(claims.iat);
+    expect(claims.exp - claims.iat).toBe(10 * 365 * 86_400);
   });
 
   it('rejects an access token as a registration token', async () => {

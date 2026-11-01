@@ -26,6 +26,13 @@ export const REGISTRATION_DAY_MS = 86_400_000;
 /** Default registration token lifetime when the request omits one. */
 export const DEFAULT_REGISTRATION_TTL_MS = 7 * REGISTRATION_DAY_MS;
 
+/**
+ * Lifetime for a permanent member registration token (a "welcome QR" printed
+ * for the gym wall/door). Ten years is effectively "never" for a gym while
+ * keeping a concrete `exp` claim so stale tokens still expire eventually.
+ */
+export const PERMANENT_REGISTRATION_TTL_MS = 10 * 365 * REGISTRATION_DAY_MS;
+
 /** Minimum HMAC secret length. Mirrors the fail-fast env contract. */
 const MIN_TOKEN_SECRET_LENGTH = 32;
 

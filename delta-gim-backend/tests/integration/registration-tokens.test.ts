@@ -4,6 +4,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
+import { createTokenService, parseDuration } from '../../src/auth/tokens.js';
+import { env } from '../../src/config/env.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { createSession, writeHeaders } from '../helpers/session.js';
 
@@ -55,6 +57,43 @@ describe('POST /registration-tokens', () => {
     const expiresInDays = (new Date(response.body.expiresAt).getTime() - Date.now()) / 86_400_000;
     expect(expiresInDays).toBeGreaterThan(2.9);
     expect(expiresInDays).toBeLessThanOrEqual(3);
+  });
+
+  it('mints a permanent member token with no expiry', async () => {
+    const response = await mintToken(await adminSession(), { role: 'member', permanent: true });
+
+    expect(response.status).toBe(201);
+    expect(response.body.role).toBe('member');
+    expect(response.body.expiresAt).toBeNull();
+
+    const tokens = createTokenService({
+      accessSecret: env.JWT_ACCESS_SECRET,
+      refreshSecret: env.JWT_REFRESH_SECRET,
+      accessTtlMs: parseDuration(env.ACCESS_TOKEN_TTL),
+      refreshTtlMs: parseDuration(env.REFRESH_TOKEN_TTL),
+    });
+    const claims = await tokens.verifyRegistrationToken(response.body.token);
+    expect(claims.role).toBe('member');
+    expect(claims.tenantId).toBe(TENANT_A);
+    expect(claims.exp).toBeGreaterThan(claims.iat);
+  });
+
+  it('rejects a permanent token for a staff role', async () => {
+    const response = await mintToken(await adminSession(), { role: 'coach', permanent: true });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('keeps time-limited tokens time-limited when permanent is false', async () => {
+    const response = await mintToken(await adminSession(), {
+      role: 'coach',
+      expiresInDays: 7,
+      permanent: false,
+    });
+
+    expect(response.status).toBe(201);
+    expect(typeof response.body.expiresAt).toBe('string');
   });
 
   it('rejects the elevated super_admin role', async () => {

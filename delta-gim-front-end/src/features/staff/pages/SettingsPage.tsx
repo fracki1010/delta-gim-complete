@@ -26,6 +26,8 @@ const WHATSAPP_DIGITS_MESSAGE = 'El WhatsApp debe tener entre 8 y 15 dígitos.';
 const CREDITS_PER_CLASS_MESSAGE = 'Los créditos por clase deben ser un entero de al menos 1.';
 const GENERAL_CREDITS_MESSAGE =
   'Los créditos generales por personalizada deben ser un entero de al menos 1.';
+const CHECK_IN_GRACE_MESSAGE = 'Los minutos de gracia deben ser un entero entre 0 y 1440.';
+const MAX_CHECK_IN_GRACE_MINUTES = 1440;
 const PACKAGE_NAME_MESSAGE = 'El nombre del paquete es obligatorio.';
 const PACKAGE_CREDITS_MESSAGE = 'Los créditos deben ser un entero de al menos 1.';
 const PACKAGE_PRICE_MESSAGE = 'El precio debe ser un número mayor o igual a 0.';
@@ -56,6 +58,15 @@ function isNonNegativeNumber(value: string): boolean {
 function isPositiveInteger(value: string): boolean {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= 1;
+}
+
+/** Mirrors the API range so the form can reject an out-of-bounds grace early. */
+function validateCheckInGrace(value: string): string | null {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > MAX_CHECK_IN_GRACE_MINUTES) {
+    return CHECK_IN_GRACE_MESSAGE;
+  }
+  return null;
 }
 
 /** Raw string fields for one editable credit package. */
@@ -171,8 +182,10 @@ export function SettingsPage() {
   const [supportHours, setSupportHours] = useState('');
   const [creditsPerClass, setCreditsPerClass] = useState('1');
   const [generalCreditsForPersonal, setGeneralCreditsForPersonal] = useState('3');
+  const [checkInGraceMinutes, setCheckInGraceMinutes] = useState('60');
   const [packages, setPackages] = useState<PackageRowForm[]>([]);
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [checkInGraceError, setCheckInGraceError] = useState<string | null>(null);
   const [pricingErrors, setPricingErrors] = useState<PricingErrors>({ packages: {} });
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -186,6 +199,7 @@ export function SettingsPage() {
     setSupportHours(settingsQuery.data.supportHours ?? '');
     setCreditsPerClass(String(settingsQuery.data.creditsPerClass));
     setGeneralCreditsForPersonal(String(settingsQuery.data.generalCreditsForPersonal));
+    setCheckInGraceMinutes(String(settingsQuery.data.checkInGraceMinutes ?? 60));
     setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
   }, [settingsQuery.data]);
 
@@ -240,10 +254,13 @@ export function SettingsPage() {
     const error = validateWhatsapp(whatsappNumber);
     setWhatsappError(error);
 
+    const graceError = validateCheckInGrace(checkInGraceMinutes);
+    setCheckInGraceError(graceError);
+
     const nextPricingErrors = validatePricing(creditsPerClass, generalCreditsForPersonal, packages);
     setPricingErrors(nextPricingErrors);
 
-    if (error || hasPricingErrors(nextPricingErrors)) {
+    if (error || graceError || hasPricingErrors(nextPricingErrors)) {
       return;
     }
 
@@ -255,6 +272,7 @@ export function SettingsPage() {
         supportHours: hours === '' ? null : hours,
         creditsPerClass: Number(creditsPerClass),
         generalCreditsForPersonal: Number(generalCreditsForPersonal),
+        checkInGraceMinutes: Number(checkInGraceMinutes),
         creditPackages: packages.map((row) => ({
           name: row.name.trim(),
           credits: Number(row.credits),
@@ -568,6 +586,45 @@ export function SettingsPage() {
                       </Stack>
                     )}
                   </Box>
+                </Stack>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                <Stack spacing={2.5}>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                      <MaterialSymbol name="how_to_reg" size={22} />
+                    </Box>
+                    <Box>
+                      <Typography variant="h6" component="h2">
+                        Check-in
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Definí hasta cuándo se puede marcar la asistencia después de una clase.
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  <TextField
+                    label="Minutos de gracia para el check-in"
+                    type="number"
+                    value={checkInGraceMinutes}
+                    onChange={(event) => {
+                      setCheckInGraceMinutes(event.target.value);
+                      if (checkInGraceError) {
+                        setCheckInGraceError(null);
+                      }
+                    }}
+                    error={Boolean(checkInGraceError)}
+                    helperText={
+                      checkInGraceError ?? 'Cuánto después del fin se puede marcar presente'
+                    }
+                    slotProps={{ htmlInput: { min: 0, max: 1440, step: 1 } }}
+                    sx={{ maxWidth: { sm: 320 } }}
+                    fullWidth
+                  />
                 </Stack>
               </CardContent>
             </Card>

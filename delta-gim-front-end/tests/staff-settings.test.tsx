@@ -26,6 +26,7 @@ interface Settings {
   creditsPerClass: number;
   generalCreditsForPersonal: number;
   creditPackages: CreditPackage[];
+  checkInGraceMinutes: number;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -36,6 +37,7 @@ const DEFAULT_SETTINGS: Settings = {
   creditPackages: [
     { name: '8 clases', credits: 8, price: 32000, validityDays: 30, kind: 'general' },
   ],
+  checkInGraceMinutes: 60,
 };
 
 /** In-memory settings stub: a PATCH mutates the document the GET returns. */
@@ -136,6 +138,7 @@ describe('admin settings page', () => {
       supportHours: 'Lunes a sábado de 9 a 20 h',
       creditsPerClass: 2,
       generalCreditsForPersonal: 3,
+      checkInGraceMinutes: 60,
       creditPackages: [
         { name: '8 clases', credits: 8, price: 32000, validityDays: 30, kind: 'general' },
       ],
@@ -199,6 +202,42 @@ describe('admin settings page', () => {
     expect(body.generalCreditsForPersonal).toBe(4);
     expect(body.creditPackages).toHaveLength(1);
     expect(body.creditPackages[0]).toMatchObject({ name: '10 personales', kind: 'personal' });
+  });
+
+  it('loads and saves the check-in grace minutes', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const grace = await screen.findByLabelText('Minutos de gracia para el check-in');
+    expect(grace).toHaveValue(60);
+    expect(screen.getByText('Cuánto después del fin se puede marcar presente')).toBeInTheDocument();
+
+    await user.clear(grace);
+    await user.type(grace, '90');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(patch?.path).toBe('/settings');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({ checkInGraceMinutes: 90 });
+  });
+
+  it('rejects check-in grace minutes outside 0 to 1440', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings', 'admin');
+
+    const grace = await screen.findByLabelText('Minutos de gracia para el check-in');
+    await user.clear(grace);
+    await user.type(grace, '1441');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(
+      screen.getByText('Los minutos de gracia deben ser un entero entre 0 y 1440.'),
+    ).toBeInTheDocument();
+    expect(calls.some((call) => call.init?.method === 'PATCH')).toBe(false);
   });
 
   it('does not offer a cuota price field', async () => {

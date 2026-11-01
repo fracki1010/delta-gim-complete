@@ -20,6 +20,8 @@ export interface TenantSettings {
   generalCreditsForPersonal: number;
   /** Catalog of credit bundles the tenant sells. */
   creditPackages: CreditPackage[];
+  /** Minutes after a class ends during which attendance stays open. */
+  checkInGraceMinutes: number;
 }
 
 /** Writable settings accepted by the admin form. */
@@ -29,4 +31,5 @@ export interface SettingsInput {
   creditsPerClass?: number;
   generalCreditsForPersonal?: number;
   creditPackages?: CreditPackage[];
+  checkInGraceMinutes?: number;
 }

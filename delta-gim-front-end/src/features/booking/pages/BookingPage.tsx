@@ -55,7 +55,9 @@ export function BookingPage() {
   const weekEnd = days[6] ?? weekStart;
 
   const agenda = useAgenda(weekStart, weekEnd);
-  const activitiesQuery = useActivities();
+  // Inactive templates stay in the map so an existing session can still be
+  // filtered and named while its category lives outside the active catalog.
+  const activitiesQuery = useActivities(true);
   const myBookings = useMyBookings();
   const bookMutation = useBookSession();
   const waitlistMutation = useJoinWaitlist();

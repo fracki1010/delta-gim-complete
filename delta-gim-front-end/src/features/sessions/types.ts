@@ -1,3 +1,5 @@
+import type { ActivityCategory } from '../activities/types';
+
 /** A session is either a live occurrence or a cancelled one that still holds its slot. */
 export type SessionStatus = 'scheduled' | 'cancelled';
 
@@ -11,11 +13,22 @@ export interface SessionCoach {
   avatarUrl: string | null;
 }
 
+/** Display identity of the activity a session belongs to. */
+export interface SessionActivitySummary {
+  id: string;
+  name: string;
+  category: ActivityCategory;
+  color?: string;
+  icon?: string;
+}
+
 /** Public session shape returned by the backend agenda. Instants are ISO-8601 UTC. */
 export interface Session {
   id: string;
   tenantId: string;
   activityId: string;
+  /** Resolved activity identity; present even when the template is inactive. */
+  activity?: SessionActivitySummary | null;
   coachId: string | null;
   /** Resolved coach identity, or `null` when the session has no coach. */
   coach: SessionCoach | null;
@@ -27,8 +40,6 @@ export interface Session {
   availableSpots: number;
   /** Number of members currently waiting for a seat. */
   waitingCount: number;
-  location?: string;
-  zone?: string;
   status: SessionStatus;
   cancelledAt?: string;
   cancellationReason?: string;
@@ -46,8 +57,6 @@ export interface SessionInput {
   timezone: string;
   durationMinutes?: number;
   capacity?: number;
-  location?: string;
-  zone?: string;
 }
 
 /** Partial write accepted by `PATCH /sessions/:id`; `null` clears optional fields. */
@@ -56,8 +65,6 @@ export interface SessionUpdateInput {
   coachId?: string | null;
   capacity?: number;
   timezone?: string;
-  location?: string | null;
-  zone?: string | null;
 }
 
 /** Weekly grid materialized by `POST /sessions/generate`. */
@@ -69,8 +76,6 @@ export interface GenerationInput {
   startTime: string;
   durationMinutes?: number;
   capacity?: number;
-  location?: string;
-  zone?: string;
   timezone: string;
   from: string;
   /** `null` or omitted means the recurrence is infinite and rolls month by month. */

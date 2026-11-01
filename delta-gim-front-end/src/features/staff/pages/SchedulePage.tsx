@@ -1254,20 +1254,6 @@ export function SchedulePage() {
               helperText={formErrors.capacity ?? 'Se usa la capacidad de la actividad por defecto'}
               fullWidth
             />
-            <TextField
-              label="Ubicación"
-              value={form.location}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, location: event.target.value }))
-              }
-              fullWidth
-            />
-            <TextField
-              label="Zona"
-              value={form.zone}
-              onChange={(event) => setForm((current) => ({ ...current, zone: event.target.value }))}
-              fullWidth
-            />
           </Box>
         </Stack>
       </FormDialog>

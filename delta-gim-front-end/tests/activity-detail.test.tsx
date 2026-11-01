@@ -32,8 +32,6 @@ const activity: Activity = {
   durationMinutes: 60,
   defaultCapacity: 12,
   defaultCoachId: 'coach-1',
-  location: 'Sala 1',
-  zone: 'Planta baja',
   color: '#FF6B00',
   icon: 'fitness_center',
   creditCost: 2,
@@ -156,7 +154,7 @@ describe('ActivityDetailPage', () => {
     expect(screen.getByText('Entrenamiento funcional de alta intensidad.')).toBeInTheDocument();
     expect(screen.getByText('60 min')).toBeInTheDocument();
     expect(screen.getByText('12 lugares')).toBeInTheDocument();
-    expect(screen.getByText('Sala 1 · Planta baja')).toBeInTheDocument();
+    expect(screen.queryByText('Ubicación')).toBeNull();
     expect(screen.getByText('2 créditos por clase')).toBeInTheDocument();
 
     // Schedule times stay in 24-hour format.

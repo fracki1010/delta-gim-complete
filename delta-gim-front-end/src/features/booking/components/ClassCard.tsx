@@ -56,10 +56,6 @@ function formatTimeRange(session: Session): string {
   return `${formatter.format(new Date(session.startAt))} – ${formatter.format(new Date(session.endAt))}`;
 }
 
-function formatPlace(session: Session): string {
-  return [session.location, session.zone].filter(Boolean).join(' · ') || 'Ubicación por confirmar';
-}
-
 /** Class card with a single action: book, or join the waitlist when sold out. */
 export function ClassCard({
   session,
@@ -74,6 +70,10 @@ export function ClassCard({
 }: ClassCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
+  // The session carries its own activity identity, so an inactive template
+  // that dropped out of the active catalog still shows its real name.
+  const activityName = session.activity?.name ?? activity?.name ?? 'Clase';
+  const accentColor = session.activity?.color ?? activity?.color ?? 'primary.main';
   const availability = getAvailabilityState(session.availableSpots);
   const started = Date.parse(session.startAt) <= Date.now();
   const soldOut = availability === 'sold-out';
@@ -100,7 +100,7 @@ export function ClassCard({
         border: 1,
         borderColor: 'divider',
         borderLeft: 4,
-        borderLeftColor: activity?.color ?? 'primary.main',
+        borderLeftColor: accentColor,
       }}
     >
       <CardContent sx={{ pb: started ? 1.5 : 1 }}>
@@ -131,15 +131,15 @@ export function ClassCard({
                   '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
                 }}
               >
-                {activity?.name ?? 'Clase'}
+                {activityName}
               </Typography>
             ) : (
               <Typography variant="h6" component="h2" noWrap>
-                {activity?.name ?? 'Clase'}
+                {activityName}
               </Typography>
             )}
             <Typography variant="body2" color="text.secondary">
-              {formatTimeRange(session)} · {formatPlace(session)}
+              {formatTimeRange(session)}
             </Typography>
             <CoachBadge coach={session.coach} />
             {activity?.creditKind === 'personal' ? (

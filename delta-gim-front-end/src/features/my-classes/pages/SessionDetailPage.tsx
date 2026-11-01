@@ -135,7 +135,8 @@ export function SessionDetailPage() {
   const { sessionId = '' } = useParams();
 
   const sessionQuery = useSession(sessionId);
-  const activitiesQuery = useActivities();
+  // Inactive templates remain available so a historical class keeps its name.
+  const activitiesQuery = useActivities(true);
   const bookingsQuery = useMyBookings();
   const waitlistQuery = useMyWaitlist();
   const settingsQuery = useSettings();
@@ -173,13 +174,11 @@ export function SessionDetailPage() {
     !cancelledLocally,
   );
 
-  const accent = activity?.color ?? CATEGORY_COLORS[activity?.category ?? 'other'];
-  const icon = activity?.icon ?? ACTIVITY_CATEGORY_ICONS[activity?.category ?? 'other'];
-  const place = session
-    ? [session.location ?? activity?.location, session.zone ?? activity?.zone]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
+  const category = session?.activity?.category ?? activity?.category ?? 'other';
+  const activityLabel = session?.activity?.name ?? activity?.name ?? null;
+  const activityName = activityLabel ?? 'Clase';
+  const accent = session?.activity?.color ?? activity?.color ?? CATEGORY_COLORS[category];
+  const icon = session?.activity?.icon ?? activity?.icon ?? ACTIVITY_CATEGORY_ICONS[category];
   const credits = activity
     ? (activity.creditCost ?? settingsQuery.data?.creditsPerClass ?? null)
     : null;
@@ -310,11 +309,11 @@ export function SessionDetailPage() {
 
             <Stack spacing={0.75} sx={{ flexGrow: 1, minWidth: 0 }}>
               <Typography variant="h5" component="h1" noWrap>
-                {activity?.name ?? 'Clase'}
+                {activityName}
               </Typography>
               <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-                {activity ? (
-                  <Chip size="small" label={ACTIVITY_CATEGORY_LABELS[activity.category]} />
+                {session.activity || activity ? (
+                  <Chip size="small" label={ACTIVITY_CATEGORY_LABELS[category]} />
                 ) : null}
                 {status ? (
                   <Chip
@@ -423,7 +422,6 @@ export function SessionDetailPage() {
                   )}`}
                 />
                 <InfoItem icon="timer" label="Duración" value={`${durationMinutes(session)} min`} />
-                {place ? <InfoItem icon="location_on" label="Ubicación" value={place} /> : null}
                 <InfoItem
                   icon="groups"
                   label="Ocupación"
@@ -486,7 +484,7 @@ export function SessionDetailPage() {
         }
       >
         <Typography variant="body2">
-          ¿Seguro que quieres cancelar tu reserva para {activity?.name ?? 'esta clase'}? El lugar
+          ¿Seguro que quieres cancelar tu reserva para {activityLabel ?? 'esta clase'}? El lugar
           quedará libre para otro miembro.
         </Typography>
       </BottomSheet>

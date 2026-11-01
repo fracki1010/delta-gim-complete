@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BookingPage } from '../src/features/booking/pages/BookingPage';
 import { addDaysToKey, formatDayAriaLabel, todayDateKey } from '../src/features/booking/lib/dates';
@@ -96,10 +96,10 @@ function json(body: unknown): Response {
   });
 }
 
-function stubAgenda(sessions: Session[]) {
+function stubAgenda(sessions: Session[], catalog: Activity[] = activities) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.includes('/activities')) return Promise.resolve(json({ activities }));
+    if (url.includes('/activities')) return Promise.resolve(json({ activities: catalog }));
     if (url.includes('/sessions')) return Promise.resolve(json({ sessions }));
     return Promise.resolve(json({}));
   });
@@ -164,6 +164,40 @@ describe('BookingPage', () => {
 
     expect(await screen.findByText(/14:00 – 15:00/)).toBeInTheDocument();
     expect(screen.queryByText(/2:00/)).toBeNull();
+  });
+
+  it('shows the activity name from the session when the catalog is inactive', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    const today = todayDateKey();
+    stubAgenda(
+      [
+        sessionFixture('today-yoga', 'activity-yoga', `${today}T15:00:00.000Z`, 5, {
+          activity: { id: 'activity-yoga', name: 'Yoga', category: 'flexibility' },
+        }),
+      ],
+      [],
+    );
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    // The active-only catalog is empty, so the name must come from the session.
+    expect(await screen.findByText('Yoga')).toBeInTheDocument();
+    expect(screen.queryByText('Clase')).toBeNull();
+  });
+
+  it('does not render a place line on the class card', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    const today = todayDateKey();
+    stubAgenda([sessionFixture('today-cross', 'activity-cross', `${today}T15:00:00.000Z`, 5)]);
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    const card = await screen.findByTestId('class-card');
+    expect(within(card).getByText(/15:00 – 16:00/)).toBeInTheDocument();
+    expect(within(card).queryByText(/Ubicación/)).toBeNull();
+    expect(within(card).queryByText(/Sala|Zona/)).toBeNull();
   });
 
   it('renders an empty state for a classless day', async () => {

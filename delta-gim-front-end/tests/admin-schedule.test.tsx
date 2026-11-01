@@ -612,10 +612,26 @@ describe('admin weekly schedule', () => {
       ([input, init]) =>
         String(input).endsWith('/sessions') && (init?.method ?? 'GET').toUpperCase() === 'POST',
     );
-    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({
+    const payload = JSON.parse(String(postCall?.[1]?.body)) as Record<string, unknown>;
+    expect(payload).toMatchObject({
       activityId: 'activity-1',
       capacity: 10,
     });
+    expect(payload).not.toHaveProperty('location');
+    expect(payload).not.toHaveProperty('zone');
+  });
+
+  it('does not offer location or zone in the session form', async () => {
+    stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    await user.click(screen.getByRole('button', { name: 'Nueva sesión' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Ubicación')).toBeNull();
+    expect(within(dialog).queryByLabelText('Zona')).toBeNull();
   });
 
   it('refuses capacity below the booked count and leaves the session unchanged', async () => {

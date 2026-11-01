@@ -126,7 +126,6 @@ export function ActivityDetailPage() {
 
   const accent = activity?.color ?? CATEGORY_COLORS[activity?.category ?? 'other'];
   const icon = activity?.icon ?? ACTIVITY_CATEGORY_ICONS[activity?.category ?? 'other'];
-  const place = activity ? [activity.location, activity.zone].filter(Boolean).join(' · ') : '';
   const credits = activity
     ? (activity.creditCost ?? settingsQuery.data?.creditsPerClass ?? null)
     : null;
@@ -275,7 +274,6 @@ export function ActivityDetailPage() {
                   label="Capacidad"
                   value={`${activity.defaultCapacity} lugares`}
                 />
-                {place ? <InfoItem icon="location_on" label="Ubicación" value={place} /> : null}
                 {credits != null ? (
                   <InfoItem icon="toll" label="Créditos" value={describeCredits(credits)} />
                 ) : null}

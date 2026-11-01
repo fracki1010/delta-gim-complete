@@ -17,8 +17,6 @@ export interface SessionFormValues {
   time: string;
   durationMinutes: string;
   capacity: string;
-  location: string;
-  zone: string;
 }
 
 export type SessionFormErrors = Partial<Record<keyof SessionFormValues, string>>;
@@ -35,8 +33,6 @@ export interface RecurrenceFormValues {
   endless: boolean;
   durationMinutes: string;
   capacity: string;
-  location: string;
-  zone: string;
   timezone: string;
   exceptions: string;
 }
@@ -56,8 +52,6 @@ export function emptySessionForm(date: string): SessionFormValues {
     time: '09:00',
     durationMinutes: '',
     capacity: '',
-    location: '',
-    zone: '',
   };
 }
 
@@ -83,8 +77,6 @@ export function toSessionFormValues(session: Session): SessionFormValues {
     time: timeInZone(session.startAt, session.timezone),
     durationMinutes: String(durationMinutes),
     capacity: String(session.capacity),
-    location: session.location ?? '',
-    zone: session.zone ?? '',
   };
 }
 
@@ -124,16 +116,9 @@ export function validateSessionForm(
   return errors;
 }
 
-function optionalText(value: string): string | undefined {
-  const trimmed = value.trim();
-  return trimmed ? trimmed : undefined;
-}
-
 export function toSessionInput(values: SessionFormValues): SessionInput {
   const durationMinutes = positiveInteger(values.durationMinutes);
   const capacity = positiveInteger(values.capacity);
-  const location = optionalText(values.location);
-  const zone = optionalText(values.zone);
 
   return {
     activityId: values.activityId,
@@ -142,20 +127,16 @@ export function toSessionInput(values: SessionFormValues): SessionInput {
     ...(values.coachId ? { coachId: values.coachId } : {}),
     ...(durationMinutes !== null ? { durationMinutes } : {}),
     ...(capacity !== null ? { capacity } : {}),
-    ...(location ? { location } : {}),
-    ...(zone ? { zone } : {}),
   };
 }
 
-/** `null` clears coach, location and zone; absent activity/duration are immutable. */
+/** `null` clears the coach; absent activity/duration are immutable. */
 export function toSessionUpdateInput(values: SessionFormValues): SessionUpdateInput {
   return {
     startAt: startAtFromInputs(values.date, values.time),
     coachId: values.coachId || null,
     capacity: Number(values.capacity),
     timezone: browserTimezone(),
-    location: values.location.trim() || null,
-    zone: values.zone.trim() || null,
   };
 }
 
@@ -170,8 +151,6 @@ export function emptyRecurrenceForm(from: string, to: string): RecurrenceFormVal
     endless: false,
     durationMinutes: '',
     capacity: '',
-    location: '',
-    zone: '',
     timezone: browserTimezone(),
     exceptions: '',
   };
@@ -225,8 +204,6 @@ export function validateRecurrenceForm(values: RecurrenceFormValues): Recurrence
 export function toGenerationInput(values: RecurrenceFormValues): GenerationInput {
   const durationMinutes = positiveInteger(values.durationMinutes);
   const capacity = positiveInteger(values.capacity);
-  const location = optionalText(values.location);
-  const zone = optionalText(values.zone);
   const exceptions = values.exceptions
     .split(',')
     .map((value) => value.trim())
@@ -242,8 +219,6 @@ export function toGenerationInput(values: RecurrenceFormValues): GenerationInput
     ...(values.coachId ? { coachId: values.coachId } : {}),
     ...(durationMinutes !== null ? { durationMinutes } : {}),
     ...(capacity !== null ? { capacity } : {}),
-    ...(location ? { location } : {}),
-    ...(zone ? { zone } : {}),
     ...(exceptions.length > 0 ? { exceptions } : {}),
   };
 }

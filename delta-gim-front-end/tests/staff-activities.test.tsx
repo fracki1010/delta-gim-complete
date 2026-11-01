@@ -198,15 +198,10 @@ describe('staff activity catalog', () => {
     expect(screen.getByText('Old cycle')).toHaveStyle({ textDecoration: 'line-through' });
   });
 
-  it('filters by accent-insensitive search across name, location and zone', async () => {
+  it('filters by accent-insensitive name search', async () => {
     stubCatalog([
-      makeActivity({ id: 'activity-1', name: 'Pilátes', location: 'Sala Norte' }),
-      makeActivity({
-        id: 'activity-2',
-        name: 'Cross training',
-        category: 'cross',
-        zone: 'Terraza',
-      }),
+      makeActivity({ id: 'activity-1', name: 'Pilátes' }),
+      makeActivity({ id: 'activity-2', name: 'Cross training', category: 'cross' }),
     ]);
     const user = userEvent.setup();
     renderActivities();
@@ -221,7 +216,7 @@ describe('staff activity catalog', () => {
     expect(screen.getByRole('article', { name: 'Pilátes' })).toBeInTheDocument();
 
     await user.clear(search);
-    await user.type(search, 'TERRAZA');
+    await user.type(search, 'cross');
     await waitFor(() => expect(screen.queryByRole('article', { name: 'Pilátes' })).toBeNull());
     expect(screen.getByRole('article', { name: 'Cross training' })).toBeInTheDocument();
   });
@@ -343,6 +338,28 @@ describe('staff activity catalog', () => {
     const card = await screen.findByRole('article', { name: 'Aqua' }, WAIT);
     expect(within(card).getByText('Cardio')).toBeInTheDocument();
     expect(within(card).getByText('pool')).toBeInTheDocument();
+  });
+
+  it('does not offer location or zone in the activity form', async () => {
+    const { fetchMock } = stubCatalog([]);
+    const user = userEvent.setup();
+    renderActivities();
+
+    await screen.findByText('No hay actividades activas. Crea una para empezar.', {}, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Nueva actividad' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).queryByLabelText('Ubicación')).toBeNull();
+    expect(within(dialog).queryByLabelText('Zona')).toBeNull();
+
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Pilates');
+    await user.click(within(dialog).getByRole('button', { name: 'Crear actividad' }));
+
+    await screen.findByRole('article', { name: 'Pilates' }, WAIT);
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    const payload = JSON.parse(String(postCall?.[1]?.body)) as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('location');
+    expect(payload).not.toHaveProperty('zone');
   });
 
   it('creates a valid activity and refreshes the catalog without reloading', async () => {

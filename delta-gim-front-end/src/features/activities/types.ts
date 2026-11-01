@@ -15,8 +15,6 @@ export interface Activity {
   durationMinutes: number;
   defaultCapacity: number;
   defaultCoachId: string | null;
-  location?: string;
-  zone?: string;
   color?: string;
   icon?: string;
   /** Credits this activity costs per seat; `null` inherits the tenant default. */
@@ -52,8 +50,6 @@ export interface ActivityInput {
   durationMinutes: number;
   defaultCapacity: number;
   description?: string;
-  location?: string;
-  zone?: string;
   color?: string;
   icon?: string;
   /** `null` explicitly inherits the tenant default; omit to leave untouched. */

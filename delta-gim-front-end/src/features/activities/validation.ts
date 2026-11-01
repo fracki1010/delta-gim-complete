@@ -8,8 +8,6 @@ export interface ActivityFormValues {
   readonly durationMinutes: string;
   readonly defaultCapacity: string;
   readonly color: string;
-  readonly location: string;
-  readonly zone: string;
   readonly icon: string;
   /** Blank inherits the tenant-wide credits-per-class setting. */
   readonly creditCost: string;
@@ -37,8 +35,6 @@ export const EMPTY_ACTIVITY_FORM: ActivityFormValues = {
   durationMinutes: '45',
   defaultCapacity: '12',
   color: '#FF6B00',
-  location: '',
-  zone: '',
   icon: '',
   creditCost: '',
   creditKind: 'general',
@@ -52,8 +48,6 @@ export function toActivityFormValues(activity: Activity): ActivityFormValues {
     durationMinutes: String(activity.durationMinutes),
     defaultCapacity: String(activity.defaultCapacity),
     color: activity.color ?? '',
-    location: activity.location ?? '',
-    zone: activity.zone ?? '',
     icon: activity.icon ?? '',
     creditCost: activity.creditCost === null ? '' : String(activity.creditCost),
     creditKind: activity.creditKind,
@@ -102,8 +96,6 @@ export function validateActivityForm(values: ActivityFormValues): ActivityFormEr
 /** Strip blanks so optional fields are omitted from the request body. */
 export function toActivityInput(values: ActivityFormValues): ActivityInput {
   const color = values.color.trim();
-  const location = values.location.trim();
-  const zone = values.zone.trim();
   const icon = values.icon.trim();
   const creditCost = values.creditCost.trim();
 
@@ -113,8 +105,6 @@ export function toActivityInput(values: ActivityFormValues): ActivityInput {
     durationMinutes: Number(values.durationMinutes),
     defaultCapacity: Number(values.defaultCapacity),
     ...(color ? { color } : {}),
-    ...(location ? { location } : {}),
-    ...(zone ? { zone } : {}),
     ...(icon ? { icon } : {}),
     // Always explicit: a blank field means "inherit the tenant default".
     creditCost: creditCost === '' ? null : Number(creditCost),

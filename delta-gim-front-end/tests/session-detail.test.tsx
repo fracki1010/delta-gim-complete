@@ -32,8 +32,6 @@ const activity: Activity = {
   durationMinutes: 60,
   defaultCapacity: 10,
   defaultCoachId: 'coach-1',
-  location: 'Sala 1',
-  zone: 'Planta baja',
   color: '#FF6B00',
   icon: 'fitness_center',
   creditCost: 2,
@@ -58,8 +56,6 @@ const session: Session = {
   bookedCount: 6,
   availableSpots: 4,
   waitingCount: 0,
-  location: 'Sala 1',
-  zone: 'Planta baja',
   status: 'scheduled',
   source: 'manual',
   createdAt: startAt,
@@ -190,7 +186,7 @@ describe('SessionDetailPage', () => {
     expect(screen.queryByText(/2:00/)).toBeNull();
 
     expect(screen.getByText('60 min')).toBeInTheDocument();
-    expect(screen.getByText('Sala 1 · Planta baja')).toBeInTheDocument();
+    expect(screen.queryByText('Ubicación')).toBeNull();
     expect(screen.getByText('6 de 10 lugares')).toBeInTheDocument();
     expect(screen.getByText('4 lugares disponibles')).toBeInTheDocument();
     expect(screen.getByText('2 créditos por clase')).toBeInTheDocument();

@@ -180,7 +180,6 @@ function ActivityCard({
   const accent = activity.color ?? color.primaryContainer;
   const occupancy = week ? occupancyOf(week.booked, week.capacity) : null;
   const progress = occupancy === null ? 0 : Math.round(occupancy * 100);
-  const place = [activity.location, activity.zone].filter(Boolean).join(' · ');
 
   return (
     <Card
@@ -251,17 +250,6 @@ function ActivityCard({
               <Typography variant="caption">
                 {ACTIVITY_CATEGORY_LABELS[activity.category]}
               </Typography>
-              {place ? (
-                <>
-                  <Typography variant="caption" aria-hidden>
-                    ·
-                  </Typography>
-                  <MaterialSymbol name="location_on" size={14} />
-                  <Typography variant="caption" noWrap>
-                    {place}
-                  </Typography>
-                </>
-              ) : null}
               {activity.creditKind === 'personal' ? (
                 <Chip
                   size="small"
@@ -455,9 +443,7 @@ export function ActivitiesPage() {
       if (!term) {
         return true;
       }
-      return [activity.name, activity.location ?? '', activity.zone ?? ''].some((value) =>
-        normalizeText(value).includes(term),
-      );
+      return normalizeText(activity.name).includes(term);
     });
   }, [activities, categoryFilter, search]);
 
@@ -606,7 +592,7 @@ export function ActivitiesPage() {
                   size="small"
                   fullWidth
                   label="Buscar actividades"
-                  placeholder="Nombre, ubicación o zona"
+                  placeholder="Nombre"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   slotProps={{
@@ -784,22 +770,6 @@ export function ActivitiesPage() {
               }
               error={Boolean(formErrors.defaultCapacity)}
               helperText={formErrors.defaultCapacity}
-              fullWidth
-            />
-            <TextField
-              label="Ubicación"
-              value={formValues.location}
-              onChange={(event) =>
-                setFormValues((current) => ({ ...current, location: event.target.value }))
-              }
-              fullWidth
-            />
-            <TextField
-              label="Zona"
-              value={formValues.zone}
-              onChange={(event) =>
-                setFormValues((current) => ({ ...current, zone: event.target.value }))
-              }
               fullWidth
             />
             <TextField

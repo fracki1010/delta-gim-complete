@@ -83,7 +83,10 @@ function ClassRow({
   entranceDelay,
 }: ClassRowProps) {
   const theme = useTheme();
-  const title = activity?.name ?? (session ? 'Clase' : 'Detalles de la clase no disponibles');
+  const title =
+    session?.activity?.name ??
+    activity?.name ??
+    (session ? 'Clase' : 'Detalles de la clase no disponibles');
 
   const content = (
     <CardContent sx={{ pb: 1 }}>
@@ -149,7 +152,8 @@ export function MisClasesPage() {
   const windowStart = startOfWeek();
   const windowEnd = addDaysToKey(windowStart, AGENDA_WINDOW_DAYS);
   const agenda = useAgenda(windowStart, windowEnd);
-  const activitiesQuery = useActivities();
+  // Inactive templates keep their sessions readable in the member history.
+  const activitiesQuery = useActivities(true);
   const bookingsQuery = useMyBookings();
   const waitlistQuery = useMyWaitlist();
 

@@ -26,6 +26,38 @@ describe('theme tokens', () => {
     expect(theme.tokens).toStrictEqual(brandTokens);
   });
 
+  it('exposes the shared motion tokens', () => {
+    expect(theme.tokens.motion).toStrictEqual(brandTokens.motion);
+    expect(brandTokens.motion.duration.fast).toBe('120ms');
+    expect(brandTokens.motion.duration.base).toBe('200ms');
+    expect(brandTokens.motion.duration.slow).toBe('320ms');
+    expect(brandTokens.motion.easing.standard).toBe('cubic-bezier(0.2, 0, 0, 1)');
+  });
+
+  it('gives controls a press feedback with a reduced-motion escape hatch', () => {
+    const root = theme.components?.MuiButtonBase?.styleOverrides?.root as
+      Record<string, unknown> | undefined;
+
+    expect(root?.['&:active:not(.Mui-disabled):not(.MuiCardActionArea-root)']).toEqual({
+      transform: 'scale(0.97)',
+    });
+    expect(root?.['@media (prefers-reduced-motion: reduce)']).toEqual({
+      transition: 'none',
+      '&:active': { transform: 'none' },
+    });
+  });
+
+  it('lifts only interactive cards, and only where hover exists', () => {
+    const root = theme.components?.MuiCard?.styleOverrides?.root as
+      Record<string, unknown> | undefined;
+    const hover = root?.['@media (hover: hover)'] as Record<string, unknown> | undefined;
+
+    expect(hover?.['&:has(.MuiCardActionArea-root:not(.Mui-disabled)):hover']).toMatchObject({
+      transform: 'translateY(-2px)',
+    });
+    expect(root?.['&:hover']).toBeUndefined();
+  });
+
   it('keeps 44px touch targets on phone widths', () => {
     const phoneRules = (component: 'MuiButton' | 'MuiIconButton' | 'MuiToggleButton') => {
       const root = theme.components?.[component]?.styleOverrides?.root as

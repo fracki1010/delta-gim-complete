@@ -84,6 +84,7 @@ function makeBooking(overrides: Partial<Booking> = {}): Booking {
     status: 'booked',
     bookedAt: '2026-10-20T10:00:00.000Z',
     member: { id: 'member-1', name: 'Ada Lovelace', email: 'ada@example.com' },
+    medicalAlert: false,
     createdAt: '2026-10-20T10:00:00.000Z',
     updatedAt: '2026-10-20T10:00:00.000Z',
     ...overrides,
@@ -337,6 +338,21 @@ describe('coach console', () => {
 
     await user.click(roster.getByRole('button', { name: 'Cerrar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('flags a member with a medical record in the roster without exposing details', async () => {
+    stubConsoles({ roster: [makeBooking({ medicalAlert: true })] });
+    const user = userEvent.setup();
+    renderCoach();
+
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
+
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    expect(await within(roster).findByText('Ficha médica', {}, WAIT)).toBeInTheDocument();
+    // The coach sees the flag, never the conditions or allergies behind it.
+    expect(within(roster).queryByText(/Asma|Penicillin/)).toBeNull();
   });
 
   it('opens the next class in a sticky roster panel on a desktop viewport', async () => {

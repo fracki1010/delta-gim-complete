@@ -4,8 +4,10 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
@@ -106,6 +108,11 @@ function RosterCard({ booking, pending, attendedLabel, onMark }: RosterCardProps
             spacing={1}
             sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
           >
+            {booking.medicalAlert ? (
+              <Tooltip title="Tiene condiciones o alergias registradas">
+                <Chip size="small" color="warning" variant="outlined" label="Ficha médica" />
+              </Tooltip>
+            ) : null}
             <StatusChip label={status.label} tone={status.tone} />
             {booking.status === 'booked' ? (
               <>

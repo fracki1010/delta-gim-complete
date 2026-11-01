@@ -19,6 +19,8 @@ export interface Booking {
   attendedAt?: string;
   /** Resolved identity on staff roster reads; `null` on booking/attendance writes. */
   member?: MemberSummary | null;
+  /** Derived flag from the member record; never carries the underlying details. */
+  medicalAlert?: boolean;
   createdAt: string;
   updatedAt: string;
 }

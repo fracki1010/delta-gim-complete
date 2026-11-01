@@ -14,6 +14,7 @@ import { createAuthenticate } from './middleware/authenticate.js';
 import { createCsrfProtection } from './middleware/csrf.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFound } from './middleware/not-found.js';
+import { createRateLimiter } from './middleware/rate-limit.js';
 import { requestContext } from './middleware/request-context.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { createSecurityHeaders } from './middleware/security-headers.js';
@@ -71,6 +72,20 @@ export interface BuildAppOptions {
    * deterministically; production gets one private in-process instance.
    */
   eventBus?: EventBus;
+  /** Override `TRUST_PROXY`; tests use it to simulate distinct client IPs. */
+  trustProxy?: boolean;
+  /**
+   * Override rate-limit defaults. Tests enable it and can inject a clock to
+   * exercise window resets without waiting in real time.
+   */
+  rateLimit?: {
+    enabled?: boolean;
+    authMax?: number;
+    authWindowMs?: number;
+    qrMax?: number;
+    qrWindowMs?: number;
+    now?: () => number;
+  };
 }
 
 /** Session cookie and token lifetimes derived from the validated environment. */
@@ -101,6 +116,27 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const eventBus = options.eventBus ?? createEventBus();
 
   const apiBase = options.apiBasePath ?? env.API_BASE_PATH;
+
+  // Rate limiting is on in production and development; tests stay unthrottled
+  // unless a suite opts in through `options.rateLimit.enabled`.
+  const rateLimit = options.rateLimit;
+  const rateLimitEnabled = rateLimit?.enabled ?? env.RATE_LIMIT_ENABLED ?? env.NODE_ENV !== 'test';
+  const now = rateLimit?.now;
+
+  const authRateLimiter = createRateLimiter({
+    bucket: 'auth',
+    enabled: rateLimitEnabled,
+    max: rateLimit?.authMax ?? env.AUTH_RATE_LIMIT_MAX,
+    windowMs: rateLimit?.authWindowMs ?? env.AUTH_RATE_LIMIT_WINDOW_MS,
+    ...(now ? { now } : {}),
+  });
+  const qrRateLimiter = createRateLimiter({
+    bucket: 'users:by-qr',
+    enabled: rateLimitEnabled,
+    max: rateLimit?.qrMax ?? env.QR_RATE_LIMIT_MAX,
+    windowMs: rateLimit?.qrWindowMs ?? env.QR_RATE_LIMIT_WINDOW_MS,
+    ...(now ? { now } : {}),
+  });
 
   // In-app notifications are best-effort, so every producer receives the same
   // service and owns its own failure handling.
@@ -148,6 +184,11 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const eventController = createEventController(eventBus);
 
   app.disable('x-powered-by');
+  // Behind nginx the socket peer is the proxy; trust its X-Forwarded-For so
+  // rate limits key on the real client instead of every visitor sharing one IP.
+  if (options.trustProxy ?? env.TRUST_PROXY) {
+    app.set('trust proxy', true);
+  }
   app.use(createSecurityHeaders(apiBase));
   app.use(requestLogger);
   app.use(
@@ -164,7 +205,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   app.use(createCsrfProtection(apiBase));
 
   const api = Router();
-  api.use('/auth', createAuthRouter(authController, authenticate));
+  api.use('/auth', createAuthRouter(authController, authenticate, authRateLimiter));
   api.use('/activities', createActivityRouter(activityController, authenticate));
   api.use('/analytics', createAnalyticsRouter(analyticsController, authenticate));
   api.use('/passes', createPassRouter(passController, authenticate));
@@ -178,7 +219,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
     '/registration-tokens',
     createRegistrationTokenRouter(registrationTokenController, authenticate),
   );
-  api.use('/users', createUserRouter(userController, authenticate));
+  api.use('/users', createUserRouter(userController, authenticate, qrRateLimiter));
   api.use('/cash', createCashRouter(cashController, authenticate));
   api.use('/settings', createSettingsRouter(settingsController, authenticate));
   api.use('/notifications', createNotificationRouter(notificationController, authenticate));

@@ -85,6 +85,27 @@ export const envSchema = z
     // Tenant self-registered members join. Falls back to
     // `SUPER_ADMIN_DEFAULT_TENANT_ID` when absent.
     DEFAULT_TENANT_ID: z.string().min(1).optional(),
+
+    // Trust the reverse proxy's `X-Forwarded-For` so `req.ip` is the real
+    // client. Keep it off when the process is directly exposed.
+    TRUST_PROXY: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+
+    // Rate limiting. When absent, it is on everywhere except tests.
+    RATE_LIMIT_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === 'true')),
+
+    // Unauthenticated auth routes (google/refresh/logout) per client IP.
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+
+    // Scanned QR lookups per client IP.
+    QR_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+    QR_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   })
   // Well-typed but insecure production configurations must fail fast.
   .superRefine((value, ctx) => {

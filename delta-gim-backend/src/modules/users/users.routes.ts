@@ -13,11 +13,21 @@ import {
   userIdParams,
 } from './users.schemas.js';
 
+/** No-op limiter for callers that do not wire one (e.g. isolated route tests). */
+const allowAll: RequestHandler = (_req, _res, next) => next();
+
 /**
  * `/users` directory routes. Staff-only and always tenant-scoped: the tenant
  * comes from the verified token, never from the request.
+ *
+ * `qrRateLimit` throttles scanned-token lookups per client IP; the rest of the
+ * directory is already behind authentication and role gates.
  */
-export function createUserRouter(controller: UserController, authenticate: RequestHandler): Router {
+export function createUserRouter(
+  controller: UserController,
+  authenticate: RequestHandler,
+  qrRateLimit: RequestHandler = allowAll,
+): Router {
   const router = Router();
 
   router.use(authenticate);
@@ -39,6 +49,7 @@ export function createUserRouter(controller: UserController, authenticate: Reque
   // be mistaken for an id.
   router.get(
     '/by-qr/:token',
+    qrRateLimit,
     requireRole('reception', 'admin'),
     validate({ params: qrTokenParams }),
     controller.resolveByQr,

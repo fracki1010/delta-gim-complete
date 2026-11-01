@@ -131,6 +131,48 @@ describe('self-registration configuration', () => {
   });
 });
 
+describe('rate limit and proxy configuration', () => {
+  it('defaults to safe auth and QR windows with trust proxy off', () => {
+    const env = parseEnv(validSource);
+
+    expect(env.AUTH_RATE_LIMIT_MAX).toBe(20);
+    expect(env.AUTH_RATE_LIMIT_WINDOW_MS).toBe(60_000);
+    expect(env.QR_RATE_LIMIT_MAX).toBe(30);
+    expect(env.QR_RATE_LIMIT_WINDOW_MS).toBe(60_000);
+    expect(env.TRUST_PROXY).toBe(false);
+    expect(env.RATE_LIMIT_ENABLED).toBeUndefined();
+  });
+
+  it('parses overrides and the explicit enable flag', () => {
+    const env = parseEnv({
+      ...validSource,
+      TRUST_PROXY: 'true',
+      RATE_LIMIT_ENABLED: 'true',
+      AUTH_RATE_LIMIT_MAX: '5',
+      AUTH_RATE_LIMIT_WINDOW_MS: '1000',
+      QR_RATE_LIMIT_MAX: '7',
+      QR_RATE_LIMIT_WINDOW_MS: '2000',
+    });
+
+    expect(env.TRUST_PROXY).toBe(true);
+    expect(env.RATE_LIMIT_ENABLED).toBe(true);
+    expect(env.AUTH_RATE_LIMIT_MAX).toBe(5);
+    expect(env.AUTH_RATE_LIMIT_WINDOW_MS).toBe(1_000);
+    expect(env.QR_RATE_LIMIT_MAX).toBe(7);
+    expect(env.QR_RATE_LIMIT_WINDOW_MS).toBe(2_000);
+  });
+
+  it('rejects non-positive limits naming the key', () => {
+    try {
+      parseEnv({ ...validSource, AUTH_RATE_LIMIT_MAX: '0' });
+      throw new Error('expected AUTH_RATE_LIMIT_MAX to be rejected');
+    } catch (error) {
+      expect(error).toBeInstanceOf(EnvValidationError);
+      expect((error as EnvValidationError).issues.join('\n')).toContain('AUTH_RATE_LIMIT_MAX');
+    }
+  });
+});
+
 describe('parseAllowedOrigins', () => {
   it('splits a comma-separated list, trimming entries and dropping empties', () => {
     expect(parseAllowedOrigins(' https://deltagim.web.app , http://localhost:5173, , ')).toEqual([

@@ -172,7 +172,8 @@ describe('SessionDetailPage', () => {
 
     const { router } = renderAt('/member/mis-clases');
 
-    await user.click(await screen.findByRole('button', { name: 'CrossFit' }));
+    // The whole card is the tap target now, not just the class name.
+    await user.click(await screen.findByRole('button', { name: 'Ver detalle de CrossFit' }));
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/member/mis-clases/${session.id}`),

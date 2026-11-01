@@ -3,6 +3,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
+import CardActionArea from '@mui/material/CardActionArea';
 import CardActions from '@mui/material/CardActions';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
@@ -80,6 +81,27 @@ function ClassRow({
   const theme = useTheme();
   const title = activity?.name ?? (session ? 'Clase' : 'Detalles de la clase no disponibles');
 
+  const content = (
+    <CardContent sx={{ pb: 1 }}>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
+      >
+        <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+          <Typography variant="h6" component="h3" noWrap>
+            {title}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {session ? formatWhen(session) : 'La hora aparecerá cuando se publique el horario.'}
+          </Typography>
+          <CoachBadge coach={session?.coach ?? null} />
+        </Stack>
+        <Chip size="small" label={statusLabel} sx={{ fontWeight: 600, flexShrink: 0 }} />
+      </Stack>
+    </CardContent>
+  );
+
   return (
     <Card
       data-testid="my-class-card"
@@ -90,49 +112,17 @@ function ClassRow({
         borderColor: 'divider',
       }}
     >
-      <CardContent sx={{ pb: 1 }}>
-        <Stack
-          direction="row"
-          spacing={1.5}
-          sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
+      {onOpen ? (
+        <CardActionArea
+          onClick={onOpen}
+          aria-label={`Ver detalle de ${title}`}
+          sx={{ textAlign: 'left', alignItems: 'stretch' }}
         >
-          <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-            {onOpen ? (
-              <Typography
-                variant="h6"
-                component="button"
-                type="button"
-                noWrap
-                onClick={onOpen}
-                sx={{
-                  p: 0,
-                  border: 0,
-                  background: 'none',
-                  color: 'inherit',
-                  textAlign: 'left',
-                  minHeight: 44,
-                  display: 'flex',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  '&:hover': { textDecoration: 'underline' },
-                  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
-                }}
-              >
-                {title}
-              </Typography>
-            ) : (
-              <Typography variant="h6" component="h3" noWrap>
-                {title}
-              </Typography>
-            )}
-            <Typography variant="body2" color="text.secondary">
-              {session ? formatWhen(session) : 'La hora aparecerá cuando se publique el horario.'}
-            </Typography>
-            <CoachBadge coach={session?.coach ?? null} />
-          </Stack>
-          <Chip size="small" label={statusLabel} sx={{ fontWeight: 600, flexShrink: 0 }} />
-        </Stack>
-      </CardContent>
+          {content}
+        </CardActionArea>
+      ) : (
+        content
+      )}
 
       {onAction ? (
         <CardActions sx={{ px: 2, pt: 0, pb: 2 }}>

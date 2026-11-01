@@ -31,6 +31,8 @@ export interface ClassCardProps {
    * detail. Staff usages omit it, so the title stays a plain heading.
    */
   readonly onOpenActivity?: (activityId: string) => void;
+  /** CSS animation delay for the list entrance; omitted in static usages. */
+  readonly entranceDelay?: string;
 }
 
 const timeFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -68,6 +70,7 @@ export function ClassCard({
   onBook,
   onJoinWaitlist,
   onOpenActivity,
+  entranceDelay,
 }: ClassCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
@@ -90,6 +93,8 @@ export function ClassCard({
     <Card
       data-testid="class-card"
       elevation={0}
+      className={entranceDelay ? 'stagger-enter' : undefined}
+      style={entranceDelay ? { animationDelay: entranceDelay } : undefined}
       sx={{
         bgcolor: color.surfaceContainerLow,
         border: 1,

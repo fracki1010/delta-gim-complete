@@ -26,6 +26,7 @@ export function CreditBalanceTile({ kind, value, size = 'md', testId }: CreditBa
   return (
     <Box
       data-testid={testId}
+      className="pop-in"
       sx={{
         p: compact ? 1.25 : 1.5,
         height: '100%',

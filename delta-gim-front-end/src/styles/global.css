@@ -1,5 +1,10 @@
 :root {
   color-scheme: dark;
+  /* Mirror of the motion tokens in src/theme/tokens.ts; keep both in sync. */
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-slow: 320ms;
+  --motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
 html,
@@ -19,14 +24,76 @@ body {
   outline-offset: 2px;
 }
 
+/* Signature moment: each route fades and rises a few pixels on arrival. The
+   wrapper is keyed by pathname so the animation restarts only on navigation. */
+.page-transition {
+  animation: page-enter var(--motion-duration-base) var(--motion-easing-standard) backwards;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Capped entrance for agenda and booking rows. The animation runs on mount, so
+   polling or query updates never replay it. */
+.stagger-enter {
+  animation: stagger-enter var(--motion-duration-base) var(--motion-easing-standard) backwards;
+}
+
+@keyframes stagger-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* One quiet pop for the credit balance tiles when their data arrives. */
+.pop-in {
+  animation: pop-in var(--motion-duration-slow) var(--motion-easing-standard) backwards;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    /* Zero the delay too, otherwise staggered items would stay invisible
+       during their delay before snapping into place. */
+    animation-delay: 0ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .page-transition,
+  .stagger-enter,
+  .pop-in {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 

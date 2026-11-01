@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { staggerDelay } from '../../../components/ui/motion';
 import { Toast, describeMutationError } from '../../../components/ui/Toast';
 import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import type { ToastMessage } from '../../../components/ui/Toast';
@@ -65,6 +66,8 @@ interface ClassRowProps {
   readonly pendingLabel?: string;
   readonly pending?: boolean;
   readonly onAction?: () => void;
+  /** CSS animation delay for the list entrance. */
+  readonly entranceDelay?: string;
 }
 
 /** One booking or waitlist row with a single destructive action. */
@@ -77,6 +80,7 @@ function ClassRow({
   pending,
   onOpen,
   onAction,
+  entranceDelay,
 }: ClassRowProps) {
   const theme = useTheme();
   const title = activity?.name ?? (session ? 'Clase' : 'Detalles de la clase no disponibles');
@@ -106,6 +110,8 @@ function ClassRow({
     <Card
       data-testid="my-class-card"
       elevation={0}
+      className={entranceDelay ? 'stagger-enter' : undefined}
+      style={entranceDelay ? { animationDelay: entranceDelay } : undefined}
       sx={{
         bgcolor: theme.tokens.color.surfaceContainerLow,
         border: 1,
@@ -290,7 +296,7 @@ export function MisClasesPage() {
                   gap: 1.5,
                 }}
               >
-                {bookings.map((booking) => {
+                {bookings.map((booking, index) => {
                   const session = sessionsById.get(booking.sessionId);
                   return (
                     <ClassRow
@@ -299,6 +305,7 @@ export function MisClasesPage() {
                       activity={session ? activitiesById.get(session.activityId) : undefined}
                       statusLabel="Reservada"
                       onOpen={() => navigate(`/member/mis-clases/${booking.sessionId}`)}
+                      entranceDelay={staggerDelay(index)}
                     />
                   );
                 })}
@@ -322,7 +329,7 @@ export function MisClasesPage() {
                   gap: 1.5,
                 }}
               >
-                {waitlist.map((entry) => {
+                {waitlist.map((entry, index) => {
                   const session = sessionsById.get(entry.sessionId);
                   return (
                     <ClassRow
@@ -335,6 +342,7 @@ export function MisClasesPage() {
                       pending={leavingId === entry.id}
                       onOpen={() => navigate(`/member/mis-clases/${entry.sessionId}`)}
                       onAction={() => handleLeave(entry)}
+                      entranceDelay={staggerDelay(index)}
                     />
                   );
                 })}

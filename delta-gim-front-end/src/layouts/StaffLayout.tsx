@@ -14,6 +14,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
+import { PageTransition } from '../components/ui/PageTransition';
 import { useAuth } from '../features/auth/hooks';
 import {
   resolveStaffDestination,
@@ -206,7 +207,9 @@ export function StaffLayout() {
             },
           }}
         >
-          <Outlet />
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
         </Box>
       </Box>
     </Box>

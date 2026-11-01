@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { staggerDelay } from '../../../components/ui/motion';
 import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { Toast, describeMutationError } from '../../../components/ui/Toast';
 import type { ToastMessage } from '../../../components/ui/Toast';
@@ -244,7 +245,7 @@ export function BookingPage() {
             gap: 1.5,
           }}
         >
-          {filtered.map((session) => (
+          {filtered.map((session, index) => (
             <ClassCard
               key={session.id}
               session={session}
@@ -255,6 +256,7 @@ export function BookingPage() {
               onBook={handleBook}
               onJoinWaitlist={handleJoinWaitlist}
               onOpenActivity={(activityId) => navigate(`/member/actividades/${activityId}`)}
+              entranceDelay={staggerDelay(index)}
             />
           ))}
         </Box>

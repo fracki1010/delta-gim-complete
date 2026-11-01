@@ -12,6 +12,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { UserMenu } from '../components/auth/UserMenu';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { MaterialSymbol } from '../components/ui/MaterialSymbol';
+import { PageTransition } from '../components/ui/PageTransition';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
 import { MemberQrButton } from '../features/users/components/MemberQrButton';
 import { BOTTOM_NAV_HEIGHT, chromeSurface } from '../theme/chrome';
@@ -155,7 +156,9 @@ export function MemberLayout() {
           },
         }}
       >
-        <Outlet />
+        <PageTransition>
+          <Outlet />
+        </PageTransition>
       </Box>
 
       {isDesktop ? null : (

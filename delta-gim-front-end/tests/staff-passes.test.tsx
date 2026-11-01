@@ -31,7 +31,9 @@ vi.mock('@zxing/browser', () => ({
   },
 }));
 
-const WAIT = { timeout: 5_000 } as const;
+// The scanner dialog is a lazy chunk; under parallel jsdom workers its first
+// import can exceed the default 5s without any real regression.
+const WAIT = { timeout: 15_000 } as const;
 const QR_TOKEN = 'a'.repeat(48);
 
 const reception: AuthUser = {

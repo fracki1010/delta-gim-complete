@@ -5,16 +5,19 @@ import { UserModel } from '../../models/user.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 import { ensureQrToken, replaceQrToken } from './qr-token.js';
 import {
+  toUserDetail,
   toUserSummary,
+  type HealthRecordBody,
   type ListUsersQuery,
   type UpdateUserBody,
+  type UserDetail,
   type UserPage,
   type UserSummary,
 } from './users.schemas.js';
 
 export interface UserService {
   list(tenantId: string, query: ListUsersQuery): Promise<UserPage>;
-  detail(tenantId: string, userId: string): Promise<UserSummary>;
+  detail(tenantId: string, userId: string): Promise<UserDetail>;
   update(
     tenantId: string,
     actorId: string | null,
@@ -22,6 +25,12 @@ export interface UserService {
     input: UpdateUserBody,
   ): Promise<UserSummary>;
   updateMedical(tenantId: string, userId: string, expiresAt: Date | null): Promise<UserSummary>;
+  updateHealth(
+    tenantId: string,
+    actorId: string,
+    userId: string,
+    input: HealthRecordBody,
+  ): Promise<UserDetail>;
   getMyQr(actorId: string): Promise<string>;
   rotateMyQr(actorId: string): Promise<string>;
   resolveByQr(tenantId: string, token: string): Promise<UserSummary>;
@@ -31,6 +40,9 @@ const GRANTABLE_ROLES: ReadonlySet<string> = new Set(INVITABLE_ROLES);
 
 /** Every column the directory summary needs; never selects credentials. */
 const USER_SUMMARY_FIELDS = 'name email avatarUrl roles status memberNumber medicalExpiresAt';
+
+/** The detail view additionally carries the optional medical record. */
+const USER_DETAIL_FIELDS = `${USER_SUMMARY_FIELDS} healthRecord`;
 
 /** Escape user input before building a case-insensitive regex. */
 function escapeRegex(value: string): string {
@@ -91,7 +103,7 @@ export function createUserService(): UserService {
         _id: new Types.ObjectId(userId),
         tenantId: new Types.ObjectId(tenantId),
       })
-        .select(USER_SUMMARY_FIELDS)
+        .select(USER_DETAIL_FIELDS)
         .lean();
 
       // Foreign-tenant ids are indistinguishable from unknown ids.
@@ -99,7 +111,7 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserSummary(user);
+      return toUserDetail(user);
     },
 
     async update(tenantId, actorId, userId, input) {
@@ -173,6 +185,31 @@ export function createUserService(): UserService {
       }
 
       return toUserSummary(updated);
+    },
+
+    async updateHealth(tenantId, actorId, userId, input) {
+      const updated = await UserModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(userId), tenantId: new Types.ObjectId(tenantId) },
+        {
+          $set: {
+            healthRecord: {
+              ...input,
+              declaredBy: new Types.ObjectId(actorId),
+              declaredAt: new Date(),
+            },
+          },
+        },
+        { returnDocument: 'after' },
+      )
+        .select(USER_DETAIL_FIELDS)
+        .lean();
+
+      // Foreign-tenant ids are indistinguishable from unknown ids.
+      if (!updated) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      return toUserDetail(updated);
     },
 
     async getMyQr(actorId) {

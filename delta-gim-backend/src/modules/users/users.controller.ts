@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 
 import { AppError } from '../../errors/app-error.js';
 import type {
+  HealthRecordBody,
   ListUsersQuery,
   QrTokenParams,
   UpdateMedicalBody,
@@ -14,6 +15,7 @@ export interface UserController {
   detail: RequestHandler;
   update: RequestHandler;
   updateMedical: RequestHandler;
+  updateHealth: RequestHandler;
   myQr: RequestHandler;
   rotateMyQr: RequestHandler;
   resolveByQr: RequestHandler;
@@ -68,6 +70,17 @@ export function createUserController(service: UserService): UserController {
         tenantOf(req),
         id,
         expiresAt === null ? null : new Date(expiresAt),
+      );
+      res.status(200).json({ user });
+    },
+
+    updateHealth: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const user = await service.updateHealth(
+        tenantOf(req),
+        actorOf(req),
+        id,
+        req.validated.body as HealthRecordBody,
       );
       res.status(200).json({ user });
     },

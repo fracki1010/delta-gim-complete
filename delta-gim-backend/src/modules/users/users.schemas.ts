@@ -2,6 +2,12 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import { isRole, type Role, type UserStatus } from '../../auth/roles.js';
+import {
+  HEALTH_CONDITIONS,
+  type EmergencyContact,
+  type HealthCondition,
+  type HealthRecord,
+} from '../../models/health-record.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 
 /** Comma-separated roles (`roles=reception,coach`); unknown values are rejected. */
@@ -90,6 +96,51 @@ export const updateMedicalBody = z.object({
 
 export type UpdateMedicalBody = z.infer<typeof updateMedicalBody>;
 
+const healthContact = z.object({
+  name: z.string().trim().min(1, 'es obligatorio').max(40, 'no puede superar 40 caracteres'),
+  relationship: z
+    .string()
+    .trim()
+    .min(1, 'es obligatorio')
+    .max(30, 'no puede superar 30 caracteres'),
+  phone: z.string().trim().min(1, 'es obligatorio').max(40, 'no puede superar 40 caracteres'),
+});
+
+const healthText = z.string().trim().max(500, 'no puede superar 500 caracteres');
+
+/**
+ * Structured medical record saved from reception or administration.
+ *
+ * `declaredBy` and `declaredAt` are set by the server from the verified token,
+ * never accepted from the client. `emergencyContact` is required because a
+ * record without a person to call in an emergency is useless at the desk.
+ */
+export const healthRecordBody = z
+  .object({
+    bloodType: z.string().trim().max(5, 'no puede superar 5 caracteres').optional(),
+    insurance: healthText.optional(),
+    doctorName: z.string().trim().max(40, 'no puede superar 40 caracteres').optional(),
+    conditions: z.array(z.enum(HEALTH_CONDITIONS)).default([]),
+    otherCondition: healthText.optional(),
+    allergies: healthText.optional(),
+    medications: healthText.optional(),
+    restrictions: healthText.optional(),
+    emergencyContact: healthContact,
+    emergencyContact2: healthContact.optional(),
+    notes: healthText.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.conditions.includes('other') && !value.otherCondition) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['otherCondition'],
+        message: 'describe la otra condición',
+      });
+    }
+  });
+
+export type HealthRecordBody = z.infer<typeof healthRecordBody>;
+
 /** Minimal identity used to enrich rosters; never carries secrets. */
 export interface MemberSummary {
   id: string;
@@ -115,6 +166,37 @@ export interface UserSummary extends MemberSummary {
   medical: MedicalState;
 }
 
+/** Medical record as returned over HTTP; ids are strings and dates are ISO. */
+export interface HealthRecordView {
+  bloodType?: string;
+  insurance?: string;
+  doctorName?: string;
+  conditions: HealthCondition[];
+  otherCondition?: string;
+  allergies?: string;
+  medications?: string;
+  restrictions?: string;
+  emergencyContact: EmergencyContact;
+  emergencyContact2?: EmergencyContact;
+  notes?: string;
+  declaredBy: string | null;
+  declaredAt: string | null;
+}
+
+/** Derived flag set used to highlight a member without exposing the record. */
+export interface HealthSummary {
+  alert: boolean;
+  conditions: string[];
+  allergies: boolean;
+  restrictions: boolean;
+}
+
+/** Staff-facing member detail: the summary plus the optional medical record. */
+export interface UserDetail extends UserSummary {
+  healthRecord: HealthRecordView | null;
+  healthSummary: HealthSummary;
+}
+
 /** One directory page: rows plus the slicing metadata the UI needs. */
 export interface UserPage {
   users: UserSummary[];
@@ -135,6 +217,14 @@ export interface UserLike extends MemberLike {
   status: UserStatus;
   memberNumber?: number | null;
   medicalExpiresAt?: Date | null;
+  healthRecord?: HealthRecord | null;
+}
+
+/** Shape shared by the stored record and any partial projection of it. */
+export interface HealthRecordLike {
+  conditions?: readonly string[] | null;
+  allergies?: string | null;
+  restrictions?: string | null;
 }
 
 function isoOrNull(value: Date | null | undefined): string | null {
@@ -166,5 +256,50 @@ export function toUserSummary(user: UserLike, now: Date = new Date()): UserSumma
       status: medicalStatusOf(user.medicalExpiresAt, now),
       expiresAt: isoOrNull(user.medicalExpiresAt),
     },
+  };
+}
+
+/** True when the record carries any condition, allergy, or restriction. */
+export function hasMedicalAlert(record: HealthRecordLike | null | undefined): boolean {
+  if (!record) return false;
+  return (
+    (record.conditions?.length ?? 0) > 0 ||
+    Boolean(record.allergies?.trim()) ||
+    Boolean(record.restrictions?.trim())
+  );
+}
+
+export function toHealthSummary(record: HealthRecordLike | null | undefined): HealthSummary {
+  return {
+    alert: hasMedicalAlert(record),
+    conditions: record?.conditions ? [...record.conditions] : [],
+    allergies: Boolean(record?.allergies?.trim()),
+    restrictions: Boolean(record?.restrictions?.trim()),
+  };
+}
+
+export function toHealthRecordView(record: HealthRecord): HealthRecordView {
+  return {
+    bloodType: record.bloodType,
+    insurance: record.insurance,
+    doctorName: record.doctorName,
+    conditions: [...record.conditions],
+    otherCondition: record.otherCondition,
+    allergies: record.allergies,
+    medications: record.medications,
+    restrictions: record.restrictions,
+    emergencyContact: record.emergencyContact,
+    emergencyContact2: record.emergencyContact2,
+    notes: record.notes,
+    declaredBy: record.declaredBy ? String(record.declaredBy) : null,
+    declaredAt: isoOrNull(record.declaredAt),
+  };
+}
+
+export function toUserDetail(user: UserLike, now: Date = new Date()): UserDetail {
+  return {
+    ...toUserSummary(user, now),
+    healthRecord: user.healthRecord ? toHealthRecordView(user.healthRecord) : null,
+    healthSummary: toHealthSummary(user.healthRecord),
   };
 }

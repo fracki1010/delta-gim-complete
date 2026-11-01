@@ -1,6 +1,7 @@
 import { Schema, model, type Types } from 'mongoose';
 
 import { ROLES, USER_STATUSES, type Role, type UserStatus } from '../auth/roles.js';
+import { healthRecordSchema, type HealthRecord } from './health-record.js';
 
 /**
  * A person authenticated through Google Identity Services.
@@ -25,6 +26,8 @@ export interface User {
   memberNumber?: number | null;
   /** Expiry of the medical certificate presented by the member. */
   medicalExpiresAt?: Date | null;
+  /** Optional structured medical record declared by the member. */
+  healthRecord?: HealthRecord | null;
   /** Opaque, non-guessable token embedded in the member's identity QR. */
   qrToken?: string | null;
 }
@@ -44,6 +47,7 @@ const userSchema = new Schema<User>(
     lastLoginAt: { type: Date },
     memberNumber: { type: Number, min: 1 },
     medicalExpiresAt: { type: Date, default: null },
+    healthRecord: { type: healthRecordSchema, default: null },
     qrToken: { type: String },
   },
   { timestamps: true },

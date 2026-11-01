@@ -5,6 +5,7 @@ import { requireTenant } from '../../middleware/require-tenant.js';
 import { validate } from '../../middleware/validate.js';
 import type { UserController } from './users.controller.js';
 import {
+  healthRecordBody,
   listUsersQuery,
   qrTokenParams,
   updateMedicalBody,
@@ -64,6 +65,14 @@ export function createUserRouter(controller: UserController, authenticate: Reque
     requireRole('reception', 'admin'),
     validate({ params: userIdParams, body: updateMedicalBody }),
     controller.updateMedical,
+  );
+  // Reception completes the structured medical record at the desk. Coaches can
+  // read the derived alert through the roster, but cannot alter the record.
+  router.put(
+    '/:id/health',
+    requireRole('reception', 'admin'),
+    validate({ params: userIdParams, body: healthRecordBody }),
+    controller.updateHealth,
   );
 
   return router;

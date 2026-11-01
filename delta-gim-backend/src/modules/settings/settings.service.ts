@@ -1,6 +1,10 @@
 import { Types } from 'mongoose';
 
-import { TenantSettingsModel, type TenantSettings } from '../../models/tenant-settings.js';
+import {
+  DEFAULT_TENANT_TIMEZONE,
+  TenantSettingsModel,
+  type TenantSettings,
+} from '../../models/tenant-settings.js';
 import type { SettingsView, UpdateSettingsBody } from './settings.schemas.js';
 
 export interface SettingsService {
@@ -12,6 +16,7 @@ type ViewFields = Pick<
   TenantSettings,
   | 'whatsappNumber'
   | 'supportHours'
+  | 'timezone'
   | 'creditsPerClass'
   | 'generalCreditsForPersonal'
   | 'checkInGraceMinutes'
@@ -22,6 +27,8 @@ function toView(settings: ViewFields): SettingsView {
   return {
     whatsappNumber: settings.whatsappNumber ?? null,
     supportHours: settings.supportHours ?? null,
+    // Documents written before the zone existed fall back to the gym default.
+    timezone: settings.timezone ?? DEFAULT_TENANT_TIMEZONE,
     // Documents written before pricing existed lack the field, so the schema
     // default is mirrored here instead of relying on a read-time migration.
     creditsPerClass: settings.creditsPerClass ?? 1,
@@ -69,6 +76,9 @@ export function createSettingsService(): SettingsService {
     }
     if (input.supportHours !== undefined) {
       updates.supportHours = input.supportHours;
+    }
+    if (input.timezone !== undefined) {
+      updates.timezone = input.timezone;
     }
     if (input.creditsPerClass !== undefined) {
       updates.creditsPerClass = input.creditsPerClass;

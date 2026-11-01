@@ -85,6 +85,7 @@ describe('GET /api/settings', () => {
       settings: {
         whatsappNumber: null,
         supportHours: null,
+        timezone: 'America/Argentina/Buenos_Aires',
         creditsPerClass: 1,
         generalCreditsForPersonal: 3,
         checkInGraceMinutes: 60,
@@ -122,6 +123,7 @@ describe('PATCH /api/settings', () => {
       settings: {
         whatsappNumber: '+5491112345678',
         supportHours: 'Lunes a viernes de 8 a 22 h',
+        timezone: 'America/Argentina/Buenos_Aires',
         creditsPerClass: 1,
         generalCreditsForPersonal: 3,
         checkInGraceMinutes: 60,
@@ -158,6 +160,7 @@ describe('PATCH /api/settings', () => {
     expect(response.body.settings).toEqual({
       whatsappNumber: null,
       supportHours: '9 a 18 h',
+      timezone: 'America/Argentina/Buenos_Aires',
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
@@ -175,6 +178,7 @@ describe('PATCH /api/settings', () => {
     expect(response.body.settings).toEqual({
       whatsappNumber: null,
       supportHours: null,
+      timezone: 'America/Argentina/Buenos_Aires',
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
@@ -426,6 +430,7 @@ describe('tenant isolation', () => {
     expect(tenantB.body.settings).toEqual({
       whatsappNumber: null,
       supportHours: null,
+      timezone: 'America/Argentina/Buenos_Aires',
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
@@ -453,5 +458,36 @@ describe('tenant isolation', () => {
 
     expect(tenantA.body.settings.whatsappNumber).toBe('+5491112345678');
     expect(tenantB.body.settings.whatsappNumber).toBe('+5492222222222');
+  });
+});
+
+describe('timezone settings', () => {
+  it('defaults to the gym zone and can be changed by an admin', async () => {
+    const initial = await request(app).get('/api/settings').set(readHeaders(adminA));
+    expect(initial.body.settings.timezone).toBe('America/Argentina/Buenos_Aires');
+
+    const updated = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ timezone: 'America/New_York' });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.settings.timezone).toBe('America/New_York');
+
+    const stored = await request(app).get('/api/settings').set(readHeaders(adminA));
+    expect(stored.body.settings.timezone).toBe('America/New_York');
+  });
+
+  it('rejects a zone that is not a valid IANA identifier', async () => {
+    const response = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ timezone: 'Mars/Olympus' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(response.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'timezone' })]),
+    );
   });
 });

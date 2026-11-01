@@ -1,6 +1,10 @@
+import { IANAZone } from 'luxon';
 import { Schema, model, type Types } from 'mongoose';
 
 import { CREDIT_KINDS, type CreditKind } from './pass.js';
+
+/** Zone used to expand agenda dates when the tenant has not chosen one. */
+export const DEFAULT_TENANT_TIMEZONE = 'America/Argentina/Buenos_Aires';
 
 /**
  * A sellable bundle of class credits configured by the tenant.
@@ -30,6 +34,11 @@ export interface TenantSettings {
   tenantId: Types.ObjectId;
   whatsappNumber: string | null;
   supportHours: string | null;
+  /**
+   * IANA zone of the gym. Agenda date-only bounds and day grouping are resolved
+   * in this zone so a late class never slips into the previous UTC day.
+   */
+  timezone: string;
   /** Default credits a class costs when the activity does not override it. */
   creditsPerClass: number;
   /** General credits a personalized class costs without a personal pass. */
@@ -68,6 +77,15 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
     whatsappNumber: { type: String, default: null, trim: true },
     supportHours: { type: String, default: null, trim: true },
+    timezone: {
+      type: String,
+      default: DEFAULT_TENANT_TIMEZONE,
+      trim: true,
+      validate: {
+        validator: (value: string) => IANAZone.isValidZone(value),
+        message: 'timezone must be a valid IANA zone',
+      },
+    },
     creditsPerClass: {
       type: Number,
       default: 1,

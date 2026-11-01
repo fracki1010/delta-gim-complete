@@ -1,3 +1,4 @@
+import { IANAZone } from 'luxon';
 import { z } from 'zod';
 
 import { CREDIT_KINDS } from '../../models/pass.js';
@@ -52,6 +53,13 @@ const supportHours = z.preprocess(
     .optional(),
 );
 
+/** IANA zone the gym uses to build agenda days; must resolve in the runtime. */
+const timezone = z
+  .string()
+  .trim()
+  .refine((value) => IANAZone.isValidZone(value), 'La zona horaria debe ser IANA válida')
+  .optional();
+
 /** Default credits per class; must be a whole number of at least one. */
 const creditsPerClass = z.coerce
   .number()
@@ -98,6 +106,7 @@ const creditPackage = z.object({
 export const updateSettingsBody = z.object({
   whatsappNumber,
   supportHours,
+  timezone,
   creditsPerClass,
   generalCreditsForPersonal,
   checkInGraceMinutes,
@@ -113,6 +122,8 @@ export type UpdateSettingsBody = z.infer<typeof updateSettingsBody>;
 export interface SettingsView {
   whatsappNumber: string | null;
   supportHours: string | null;
+  /** IANA zone used to resolve agenda days and date-only boundaries. */
+  timezone: string;
   creditsPerClass: number;
   generalCreditsForPersonal: number;
   checkInGraceMinutes: number;

@@ -46,12 +46,15 @@ function stubTeam() {
     const method = (init?.method ?? 'GET').toUpperCase();
 
     if (path.endsWith('/registration-tokens') && method === 'POST') {
-      const body = JSON.parse(String(init?.body ?? '{}')) as { role?: string };
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        role?: string;
+        permanent?: boolean;
+      };
       return Promise.resolve(
         json(
           {
             token: REGISTRATION_TOKEN,
-            expiresAt: REGISTRATION_EXPIRY,
+            expiresAt: body.permanent ? null : REGISTRATION_EXPIRY,
             role: body.role ?? 'member',
           },
           201,
@@ -143,10 +146,38 @@ describe('role-registration share sheet', () => {
       }),
     );
 
+    expect(screen.getByText(/El enlace vence el/)).toBeInTheDocument();
+
     const posts = registrationPosts(fetchMock);
     expect(posts).toHaveLength(1);
     const [, init] = posts[0] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ role: 'coach', expiresInDays: 7 });
+  });
+
+  it('mints a permanent members-only link and shows it never expires', async () => {
+    const { fetchMock } = stubTeam();
+    const user = userEvent.setup();
+
+    renderSheet();
+
+    await user.click(screen.getByRole('switch', { name: 'Nunca vence (solo socios)' }));
+
+    expect(screen.queryByRole('combobox', { name: 'Vigencia' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Rol' })).toHaveTextContent('Socio');
+
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+
+    expect(
+      await screen.findByRole('img', { name: 'Código QR para registrarte' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Enlace para registrarse como Socio')).toBeInTheDocument();
+    expect(screen.getByText('Nunca vence. Compartilo cuando quieras.')).toBeInTheDocument();
+    expect(screen.queryByText(/El enlace vence el/)).toBeNull();
+
+    const posts = registrationPosts(fetchMock);
+    expect(posts).toHaveLength(1);
+    const [, init] = posts[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ role: 'member', permanent: true });
   });
 
   it('copies the generated registration link and confirms it', async () => {

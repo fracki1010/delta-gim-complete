@@ -3,8 +3,10 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -58,6 +60,7 @@ export default function RegistrationShareSheet({ open, onClose }: RegistrationSh
   const [origin, setOrigin] = useState('');
   const [role, setRole] = useState<InvitableRole>('member');
   const [expiresInDays, setExpiresInDays] = useState<number>(DEFAULT_EXPIRY_DAYS);
+  const [permanent, setPermanent] = useState(false);
   const [result, setResult] = useState<RegistrationToken | null>(null);
   const [image, setImage] = useState<string | null>(null);
   const [renderError, setRenderError] = useState(false);
@@ -128,10 +131,21 @@ export default function RegistrationShareSheet({ open, onClose }: RegistrationSh
     generate.reset();
   };
 
+  const handlePermanentChange = (next: boolean) => {
+    setPermanent(next);
+    // Permanent links are members-only, and the role is baked into the token.
+    if (next) setRole('member');
+    setResult(null);
+    setCopyState('idle');
+    generate.reset();
+  };
+
   const handleGenerate = async () => {
     setCopyState('idle');
     try {
-      const token = await generate.mutateAsync({ role, expiresInDays });
+      const token = permanent
+        ? await generate.mutateAsync({ role: 'member', permanent: true })
+        : await generate.mutateAsync({ role, expiresInDays });
       setResult(token);
     } catch {
       // The error is rendered from the mutation state below.
@@ -172,12 +186,24 @@ export default function RegistrationShareSheet({ open, onClose }: RegistrationSh
           Elegí el rol y generá un enlace para que la persona se registre con Google.
         </Typography>
 
+        <FormControlLabel
+          control={
+            <Switch
+              checked={permanent}
+              onChange={(event) => handlePermanentChange(event.target.checked)}
+            />
+          }
+          label="Nunca vence (solo socios)"
+          sx={{ m: 0, minHeight: 44 }}
+        />
+
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
           <TextField
             select
             label="Rol"
-            value={role}
+            value={permanent ? 'member' : role}
             onChange={(event) => handleRoleChange(event.target.value as InvitableRole)}
+            disabled={permanent}
             fullWidth
             size="small"
           >
@@ -188,20 +214,22 @@ export default function RegistrationShareSheet({ open, onClose }: RegistrationSh
             ))}
           </TextField>
 
-          <TextField
-            select
-            label="Vigencia"
-            value={expiresInDays}
-            onChange={(event) => handleExpiryChange(Number(event.target.value))}
-            fullWidth
-            size="small"
-          >
-            {EXPIRY_OPTIONS.map((days) => (
-              <MenuItem key={days} value={days}>
-                {dayLabel(days)}
-              </MenuItem>
-            ))}
-          </TextField>
+          {permanent ? null : (
+            <TextField
+              select
+              label="Vigencia"
+              value={expiresInDays}
+              onChange={(event) => handleExpiryChange(Number(event.target.value))}
+              fullWidth
+              size="small"
+            >
+              {EXPIRY_OPTIONS.map((days) => (
+                <MenuItem key={days} value={days}>
+                  {dayLabel(days)}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
         </Stack>
 
         <Button
@@ -307,12 +335,16 @@ export default function RegistrationShareSheet({ open, onClose }: RegistrationSh
             ) : null}
 
             <Typography variant="caption" color="text.secondary">
-              El enlace vence el {formatExpiryDate(result.expiresAt)}.
+              {result.expiresAt
+                ? `El enlace vence el ${formatExpiryDate(result.expiresAt)}.`
+                : 'Nunca vence. Compartilo cuando quieras.'}
             </Typography>
           </Box>
         ) : (
           <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
-            El enlace se puede compartir por QR o como texto. Dura hasta 30 días.
+            {permanent
+              ? 'El enlace no vence y es solo para socios.'
+              : 'El enlace se puede compartir por QR o como texto. Dura hasta 30 días.'}
           </Typography>
         )}
       </Stack>

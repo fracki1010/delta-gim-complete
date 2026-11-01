@@ -41,12 +41,15 @@ export interface CreateRegistrationTokenInput {
   role: InvitableRole;
   /** Lifetime in days, server-capped to 1–30. Omitted means the 7-day default. */
   expiresInDays?: number;
+  /** Members-only invitation that never expires. Overrides `expiresInDays`. */
+  permanent?: boolean;
 }
 
 /** Signed role-registration token returned by `POST /registration-tokens`. */
 export interface RegistrationToken {
   /** Signed token embedded in the shareable login link (`/login?reg=`). */
   token: string;
-  expiresAt: string;
+  /** ISO expiry, or `null` for a permanent member link. */
+  expiresAt: string | null;
   role: InvitableRole;
 }

@@ -13,6 +13,7 @@ import { refundBookingCredit } from '../bookings/credit.js';
 import type { NotificationService } from '../notifications/notifications.service.js';
 import { createPassService, type PassService } from '../passes/passes.service.js';
 import { resolveCoaches } from '../users/coach-lookup.js';
+import { expandAgendaWindow, resolveTenantTimeZone, type AgendaWindow } from './agenda-window.js';
 import { generateOccurrences } from './recurrence.js';
 import { readWindowState, resolvePools, syncPools, windowKey } from './session-pool.js';
 import {
@@ -45,7 +46,6 @@ import {
 
 /** Longest agenda window accepted in one read. */
 export const MAX_AGENDA_DAYS = 92;
-const DAY_MS = 86_400_000;
 
 /** Grouped count of `waiting` entries for a batch of sessions (one query, no N+1). */
 async function countWaitingBySession(
@@ -288,6 +288,20 @@ function formatSessionStart(startAt: Date, timezone: string): string {
   }
 }
 
+/** Reject inverted ranges and windows wider than the agenda guard. */
+function assertAgendaWindow(window: AgendaWindow): void {
+  if (window.end.getTime() < window.start.getTime()) {
+    throw new AppError(400, 'VALIDATION_ERROR', '`to` debe ser igual o posterior a `from`');
+  }
+  if (window.days > MAX_AGENDA_DAYS) {
+    throw new AppError(
+      400,
+      'RANGE_TOO_LARGE',
+      `La ventana de la agenda no puede superar los ${MAX_AGENDA_DAYS} días`,
+    );
+  }
+}
+
 export interface SessionServiceDeps {
   /** Shared with the booking service so session cancellation can refund credits. */
   passService?: PassService;
@@ -305,25 +319,21 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
 
   const service: SessionService = {
     async list(tenantId, query) {
-      if (query.to.getTime() < query.from.getTime()) {
-        throw new AppError(400, 'VALIDATION_ERROR', '`to` debe ser igual o posterior a `from`');
-      }
-      if (query.to.getTime() - query.from.getTime() > MAX_AGENDA_DAYS * DAY_MS) {
-        throw new AppError(
-          400,
-          'RANGE_TOO_LARGE',
-          `La ventana de la agenda no puede superar los ${MAX_AGENDA_DAYS} días`,
-        );
-      }
+      const tenant = new Types.ObjectId(tenantId);
+      // Date-only bounds belong to the gym calendar, not to UTC: expand them
+      // in the tenant zone so a 21:00 class stays on its own local day.
+      const zone = query.timezone ?? (await resolveTenantTimeZone(tenant));
+      const window = expandAgendaWindow(query.from, query.to, zone);
+      assertAgendaWindow(window);
 
       // Lazy rolling materialization: any agenda read guarantees that the
       // current and next calendar month exist. Once a rule is caught up this is
       // a single indexed query, so the hot path stays cheap.
-      await ensureInfiniteRules(tenantId, maxDate(query.to, endOfNextUtcMonth(new Date())));
+      await ensureInfiniteRules(tenantId, maxDate(window.end, endOfNextUtcMonth(new Date())));
 
       const filter: Record<string, unknown> = {
-        tenantId: new Types.ObjectId(tenantId),
-        startAt: { $gte: query.from, $lte: query.to },
+        tenantId: tenant,
+        startAt: { $gte: window.start, $lte: window.end },
       };
       if (!query.includeCancelled) filter.status = 'scheduled';
       if (query.activityId) filter.activityId = new Types.ObjectId(query.activityId);
@@ -726,20 +736,16 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
     async suspend(tenantId, input) {
       const tenant = new Types.ObjectId(tenantId);
 
-      if (input.to.getTime() - input.from.getTime() > MAX_AGENDA_DAYS * DAY_MS) {
-        throw new AppError(
-          400,
-          'RANGE_TOO_LARGE',
-          `La ventana de la agenda no puede superar los ${MAX_AGENDA_DAYS} días`,
-        );
-      }
+      // Suspend follows the same local-day contract as the agenda read, so a
+      // one-day range cancels exactly the gym day the staff member picked.
+      const zone = input.timezone ?? (await resolveTenantTimeZone(tenant));
+      const window = expandAgendaWindow(input.from, input.to, zone);
+      assertAgendaWindow(window);
 
-      // The schema already normalised the date-only bounds into a `[from, to)`
-      // UTC window, so the last day stays fully included.
       const filter: Record<string, unknown> = {
         tenantId: tenant,
         status: 'scheduled',
-        startAt: { $gte: input.from, $lt: input.to },
+        startAt: { $gte: window.start, $lt: window.endExclusive },
       };
       if (input.activityId) filter.activityId = new Types.ObjectId(input.activityId);
       if (input.coachId) filter.coachId = new Types.ObjectId(input.coachId);

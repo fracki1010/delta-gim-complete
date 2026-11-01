@@ -175,8 +175,10 @@ describe('POST /api/sessions/suspend', () => {
     const lastLate = await seedSessionAt(TENANT_A, activityId, {
       startAt: new Date('2026-04-13T23:30:00.000Z'),
     });
+    // 03:00Z is midnight of April 14 in the gym zone (UTC-3), so it stays
+    // outside the inclusive local window.
     const outside = await seedSessionAt(TENANT_A, activityId, {
-      startAt: new Date('2026-04-14T00:00:00.000Z'),
+      startAt: new Date('2026-04-14T03:00:00.000Z'),
     });
 
     const response = await suspendRequest(adminA, {
@@ -254,10 +256,12 @@ describe('POST /api/sessions/suspend', () => {
       await SessionPoolModel.findOne({ tenantId: tenant, startsAt: startAt }).lean(),
     ).toMatchObject({ capacity: 3, bookedCount: 1 });
 
+    // The UTC override keeps the fixture independent of the gym zone.
     const response = await suspendRequest(adminA, {
       activityId,
       from: utcDay(startAt),
       to: utcDay(startAt),
+      timezone: 'UTC',
     });
 
     expect(response.status).toBe(200);

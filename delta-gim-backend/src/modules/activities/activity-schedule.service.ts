@@ -52,8 +52,8 @@ export function createActivityScheduleService(
 
       const [sessions, coach] = await Promise.all([
         deps.sessionService.list(tenantId, {
-          from,
-          to,
+          from: { instant: from },
+          to: { instant: to },
           activityId: id,
           includeCancelled: false,
         }),

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { ActivityCategory } from '../../models/activity.js';
 import type { SessionSource, SessionStatus } from '../../models/scheduled-session.js';
 import type { CoachSummary } from '../users/coach-lookup.js';
+import type { AgendaBoundary } from './agenda-window.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,24 +43,15 @@ const isoInstant = z
   .refine(isInstant, 'debe ser un instante ISO-8601 con zona horaria explícita')
   .transform((value) => new Date(value));
 
-/** `from` includes the whole day when only a date is supplied. */
-const agendaFrom = z
+/**
+ * A boundary stays unresolved until the service knows the tenant zone: a
+ * date-only key expands to a whole local day, an instant is used as-is.
+ */
+const agendaBoundary = z
   .string()
   .refine(isBoundary, 'debe ser una fecha AAAA-MM-DD o un instante ISO-8601 válido')
-  .transform((value) =>
-    DATE_ONLY_PATTERN.test(value)
-      ? DateTime.fromISO(value, { zone: 'utc' }).startOf('day').toJSDate()
-      : new Date(value),
-  );
-
-/** `to` includes the whole day when only a date is supplied. */
-const agendaTo = z
-  .string()
-  .refine(isBoundary, 'debe ser una fecha AAAA-MM-DD o un instante ISO-8601 válido')
-  .transform((value) =>
-    DATE_ONLY_PATTERN.test(value)
-      ? DateTime.fromISO(value, { zone: 'utc' }).endOf('day').toJSDate()
-      : new Date(value),
+  .transform((value): AgendaBoundary =>
+    DATE_ONLY_PATTERN.test(value) ? { dateKey: value } : { instant: new Date(value) },
   );
 
 export const createSessionBody = z.object({
@@ -123,27 +115,19 @@ export type CancelSessionBody = z.infer<typeof cancelSessionBody>;
 /**
  * Admin bulk cancellation over a date range.
  *
- * `from`/`to` are agenda date-only values: `from` expands to the start of its
- * UTC day and `to` to the start of the next UTC day, so the selectable window
- * is `[from, to)` and every session of the `to` day is still included.
+ * `from`/`to` are agenda date-only values. The service expands them in the
+ * tenant zone, so the window is `[from 00:00 local, to 23:59:59.999 local]`
+ * and every session of the `to` day is still included.
  */
-export const suspendSessionsBody = z
-  .object({
-    activityId: objectId.optional(),
-    coachId: objectId.optional(),
-    from: dateOnly,
-    to: dateOnly,
-    reason: z.string().trim().max(500, 'no puede superar los 500 caracteres').optional(),
-  })
-  .refine((value) => value.to >= value.from, {
-    message: '`to` debe ser igual o posterior a `from`',
-    path: ['to'],
-  })
-  .transform((value) => ({
-    ...value,
-    from: DateTime.fromISO(value.from, { zone: 'utc' }).startOf('day').toJSDate(),
-    to: DateTime.fromISO(value.to, { zone: 'utc' }).startOf('day').plus({ days: 1 }).toJSDate(),
-  }));
+export const suspendSessionsBody = z.object({
+  activityId: objectId.optional(),
+  coachId: objectId.optional(),
+  from: agendaBoundary,
+  to: agendaBoundary,
+  /** Optional IANA override; the tenant zone wins when omitted. */
+  timezone: timezone.optional(),
+  reason: z.string().trim().max(500, 'no puede superar los 500 caracteres').optional(),
+});
 
 export type SuspendSessionsBody = z.infer<typeof suspendSessionsBody>;
 
@@ -156,8 +140,10 @@ export interface SuspendSessionsResult {
 export const sessionIdParams = z.object({ id: objectId });
 
 export const listSessionsQuery = z.object({
-  from: agendaFrom,
-  to: agendaTo,
+  from: agendaBoundary,
+  to: agendaBoundary,
+  /** Optional IANA override; the tenant zone wins when omitted. */
+  timezone: timezone.optional(),
   activityId: objectId.optional(),
   coachId: objectId.optional(),
   includeCancelled: z

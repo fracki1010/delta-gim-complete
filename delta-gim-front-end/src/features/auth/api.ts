@@ -1,4 +1,4 @@
-import { apiFetch } from '../../lib/api-client';
+import { ApiError, apiFetch } from '../../lib/api-client';
 import { clearTokens, getRefreshToken, setTokens } from './token-store';
 import type { AuthUser } from './types';
 
@@ -57,12 +57,32 @@ export async function logoutSession(refreshToken: string | null): Promise<void> 
   await apiFetch<void>('/auth/logout', init);
 }
 
+/**
+ * Thrown when the session could not be restored for a transient reason
+ * (network down, timeout, 5xx). The refresh token is left in place so the next
+ * attempt can succeed; callers should surface an offline/retry state instead of
+ * treating the actor as a guest.
+ */
+export class SessionUnavailableError extends Error {
+  constructor() {
+    super('No pudimos restaurar la sesión. Revisá la conexión y volvé a intentar.');
+    this.name = 'SessionUnavailableError';
+  }
+}
+
+/** Only an explicit rejection of the refresh token ends the local session. */
+function isRefreshRejected(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 let bootstrapPromise: Promise<AuthUser | null> | null = null;
 
 /**
  * Restore the session from the persisted refresh token. Returns `null` for
- * guests. Single-flight so React StrictMode's double effect cannot rotate the
- * same refresh token twice.
+ * guests and for a token the server rejects. A transient failure throws
+ * {@link SessionUnavailableError} and keeps the token, so a reload or retry can
+ * recover the session once the API is reachable again. Single-flight so React
+ * StrictMode's double effect cannot rotate the same refresh token twice.
  */
 export function bootstrapSession(): Promise<AuthUser | null> {
   bootstrapPromise ??= (async () => {
@@ -75,9 +95,12 @@ export function bootstrapSession(): Promise<AuthUser | null> {
       const session = await refreshSession(refreshToken);
       setTokens(session);
       return session.user;
-    } catch {
-      clearTokens();
-      return null;
+    } catch (error) {
+      if (isRefreshRejected(error)) {
+        clearTokens();
+        return null;
+      }
+      throw new SessionUnavailableError();
     }
   })().finally(() => {
     bootstrapPromise = null;

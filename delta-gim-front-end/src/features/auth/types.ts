@@ -26,6 +26,12 @@ export interface AuthContextValue {
   /** True while the session restores from the persisted refresh token. */
   isLoading: boolean;
   /**
+   * True when the last restore failed for a transient reason (offline, timeout,
+   * 5xx). The refresh token is kept, so reloading or retrying can recover the
+   * session without signing in again.
+   */
+  isOffline: boolean;
+  /**
    * Submit a Google Identity Services credential and start a session. An
    * optional registration token applies the role grant from a shared link.
    */

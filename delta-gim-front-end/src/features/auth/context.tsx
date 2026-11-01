@@ -2,7 +2,12 @@ import { createContext, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react';
 import { AUTH_EXPIRED_EVENT } from '../../lib/api-client';
 import { queryClient } from '../../lib/query-client';
-import { bootstrapSession, loginWithGoogle, logoutSession } from './api';
+import {
+  SessionUnavailableError,
+  bootstrapSession,
+  loginWithGoogle,
+  logoutSession,
+} from './api';
 import { clearTokens, getRefreshToken, setTokens } from './token-store';
 import type { AuthContextValue, AuthUser } from './types';
 
@@ -11,6 +16,7 @@ export const AuthContext = createContext<AuthContextValue>({
   roles: [],
   isAuthenticated: false,
   isLoading: false,
+  isOffline: false,
   login: async () => {
     throw new Error('AuthProvider is not mounted');
   },
@@ -31,6 +37,7 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   const isSeeded = initialUser !== undefined;
   const [user, setUser] = useState<AuthUser | null>(initialUser ?? null);
   const [isLoading, setIsLoading] = useState(!isSeeded);
+  const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
     if (isSeeded) {
@@ -45,10 +52,12 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
           setUser(next);
         }
       })
-      .catch(() => {
-        // A failed bootstrap means guest; tokens are already cleared.
+      .catch((error: unknown) => {
+        // A rejected refresh token already cleared the tokens; a transient
+        // failure kept them and needs an offline state instead of a logout.
         if (!cancelled) {
           setUser(null);
+          setIsOffline(error instanceof SessionUnavailableError);
         }
       })
       .finally(() => {
@@ -69,6 +78,7 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
       // never let the expired actor's cached queries survive.
       queryClient.clear();
       setUser(null);
+      setIsOffline(false);
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
@@ -83,6 +93,7 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     queryClient.clear();
     setTokens(session);
     setUser(session.user);
+    setIsOffline(false);
     return session.user;
   }, []);
 
@@ -98,6 +109,7 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
       // readable by whoever signs in next.
       queryClient.clear();
       setUser(null);
+      setIsOffline(false);
     }
   }, []);
 
@@ -107,10 +119,11 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
       roles: user?.roles ?? [],
       isAuthenticated: user !== null,
       isLoading,
+      isOffline,
       login,
       logout,
     }),
-    [user, isLoading, login, logout],
+    [user, isLoading, isOffline, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTH_EXPIRED_EVENT, ApiError, apiFetch } from '../src/lib/api-client';
+import { SessionUnavailableError, bootstrapSession } from '../src/features/auth/api';
 import {
   REFRESH_TOKEN_STORAGE_KEY,
   clearTokens,
@@ -159,5 +160,52 @@ describe('api-client auth behaviour', () => {
     ).rejects.toBeInstanceOf(ApiError);
 
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('bootstrapSession resilience', () => {
+  beforeEach(() => {
+    clearTokens();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    clearTokens();
+    localStorage.clear();
+  });
+
+  it('keeps the refresh token when the API fails with a 5xx', async () => {
+    setTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' });
+    stubFetch(
+      fakeResponse({
+        status: 503,
+        body: { error: { code: 'SERVICE_UNAVAILABLE', message: 'database down' } },
+      }),
+    );
+
+    await expect(bootstrapSession()).rejects.toBeInstanceOf(SessionUnavailableError);
+
+    expect(getRefreshToken()).toBe('refresh-1');
+  });
+
+  it('keeps the refresh token when the network is unreachable', async () => {
+    setTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    await expect(bootstrapSession()).rejects.toBeInstanceOf(SessionUnavailableError);
+
+    expect(getRefreshToken()).toBe('refresh-1');
+  });
+
+  it('clears the tokens when the server rejects the refresh token with 401', async () => {
+    setTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' });
+    stubFetch(unauthorized());
+
+    await expect(bootstrapSession()).resolves.toBeNull();
+
+    expect(getAccessToken()).toBeNull();
+    expect(getRefreshToken()).toBeNull();
   });
 });

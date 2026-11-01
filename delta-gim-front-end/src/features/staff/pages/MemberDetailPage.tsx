@@ -22,8 +22,8 @@ import { CreditBalanceTile } from '../../passes/components/CreditBalanceTile';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useGrantPass, useUserPassHistory, useUserPasses } from '../../passes/hooks';
-import { PASS_TYPE_LABELS, CREDIT_KIND_LABELS } from '../../passes/lib/format';
-import { CREDIT_KINDS, type CreditKind, type PassType } from '../../passes/types';
+import { CREDIT_KIND_LABELS } from '../../passes/lib/format';
+import { CREDIT_KINDS, type CreditKind } from '../../passes/types';
 import { useSettings } from '../../settings/hooks';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
 import { useUpdateMedical, useUser } from '../../users/hooks';
@@ -36,9 +36,6 @@ import { StatusChip, type StatusTone } from '../components/StatusChip';
 
 const MAX_CREDITS = 1000;
 const DEFAULT_GRANT_DAYS = 30;
-
-/** Every booking consumes credits, so bundles are only single passes or packs. */
-const GRANTABLE_PASS_TYPES: readonly PassType[] = ['single', 'pack'];
 
 const STATUS_LABELS: Record<UserSummary['status'], string> = {
   active: 'Activo',
@@ -134,7 +131,6 @@ export function MemberDetailPage() {
   const [grantPackage, setGrantPackage] = useState('custom');
   const [grantCredits, setGrantCredits] = useState('1');
   const [grantDays, setGrantDays] = useState(String(DEFAULT_GRANT_DAYS));
-  const [grantType, setGrantType] = useState<PassType>('pack');
   const [grantCreditKind, setGrantCreditKind] = useState<CreditKind>('general');
   const [grantError, setGrantError] = useState<string | null>(null);
 
@@ -186,7 +182,6 @@ export function MemberDetailPage() {
     setGrantPackage('custom');
     setGrantCredits('1');
     setGrantDays(String(DEFAULT_GRANT_DAYS));
-    setGrantType('pack');
     setGrantCreditKind('general');
     setGrantError(null);
     setGrantOpen(true);
@@ -216,7 +211,6 @@ export function MemberDetailPage() {
         userId: memberId,
         credits: grantCreditsValue,
         expiresAt: grantExpiryIso(grantDaysValue),
-        type: grantType,
         creditKind: selectedPackage ? selectedPackage.kind : grantCreditKind,
         // A selected package is a real sale: its price and name reach the
         // ledger. A custom grant sends neither, so no cash entry is recorded.
@@ -588,20 +582,6 @@ export function MemberDetailPage() {
                 fullWidth
                 required
               />
-
-              <TextField
-                select
-                label="Tipo de pase"
-                value={grantType}
-                onChange={(event) => setGrantType(event.target.value as PassType)}
-                fullWidth
-              >
-                {GRANTABLE_PASS_TYPES.map((passType) => (
-                  <MenuItem key={passType} value={passType}>
-                    {PASS_TYPE_LABELS[passType]}
-                  </MenuItem>
-                ))}
-              </TextField>
 
               <TextField
                 select

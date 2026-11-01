@@ -54,7 +54,6 @@ export interface GrantPassInput {
   credits: number;
   /** ISO-8601 instant with an explicit timezone. */
   expiresAt: string;
-  type?: PassType;
   /** Credit family the bundle grants; defaults to `general`. */
   creditKind?: CreditKind;
   /** Money collected for the bundle; omitted for a courtesy grant. */

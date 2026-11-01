@@ -334,6 +334,9 @@ describe('member detail screen', () => {
       name: 'Otorgar créditos a Ada Lovelace',
     });
 
+    // The bundle type is derived by the backend, so the dialog no longer asks.
+    expect(within(dialog).queryByRole('combobox', { name: 'Tipo de pase' })).toBeNull();
+
     const credits = within(dialog).getByLabelText(/^Créditos/);
     await user.clear(credits);
     await user.type(credits, '5');
@@ -349,14 +352,13 @@ describe('member detail screen', () => {
       userId: string;
       credits: number;
       expiresAt: string;
-      type: string;
       creditKind?: string;
       price?: number;
       packageName?: string;
     };
     expect(body.userId).toBe('member-1');
     expect(body.credits).toBe(5);
-    expect(body.type).toBe('pack');
+    expect(body).not.toHaveProperty('type');
     expect(body.creditKind).toBe('general');
     expect(body.price).toBeUndefined();
     expect(body.packageName).toBeUndefined();
@@ -390,7 +392,6 @@ describe('member detail screen', () => {
     expect(calls.grants[0]).toMatchObject({
       userId: 'member-1',
       credits: 8,
-      type: 'pack',
       price: 32000,
       packageName: 'Pack 8',
     });
@@ -447,26 +448,6 @@ describe('member detail screen', () => {
     await user.click(within(dialog).getByRole('combobox', { name: 'Paquete' }));
     const listbox = await screen.findByRole('listbox');
     expect(within(listbox).getByRole('option', { name: 'Personalizado' })).toBeInTheDocument();
-  });
-
-  it('offers only single and pack passes when granting credits', async () => {
-    stubDetail();
-    const user = userEvent.setup();
-    renderDetail();
-
-    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
-
-    await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Otorgar créditos a Ada Lovelace',
-    });
-
-    await user.click(within(dialog).getByRole('combobox', { name: 'Tipo de pase' }));
-    const listbox = await screen.findByRole('listbox');
-
-    expect(within(listbox).queryByText('Membresía')).toBeNull();
-    expect(within(listbox).getByText('Pase individual')).toBeInTheDocument();
-    expect(within(listbox).getByText('Paquete')).toBeInTheDocument();
   });
 
   it('updates the medical certificate expiry', async () => {

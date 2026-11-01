@@ -19,6 +19,7 @@ let receptionA: TestSession;
 let adminA: TestSession;
 let coachA: TestSession;
 let memberA: TestSession;
+let aliceMember: TestSession;
 let superAdminA: TestSession;
 
 beforeAll(async () => {
@@ -60,6 +61,14 @@ beforeAll(async () => {
     name: 'Root A',
     tenantId: TENANT_A,
     roles: ['super_admin'],
+  });
+  // A member session bound to the seeded Alice record, for the self endpoint.
+  aliceMember = await createSession({
+    userId: ALICE_A,
+    email: 'alice@tenant-a.test',
+    name: 'Alice Runner',
+    tenantId: TENANT_A,
+    roles: ['member'],
   });
 });
 
@@ -260,5 +269,47 @@ describe('PUT /api/users/:id/health', () => {
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('USER_NOT_FOUND');
     expect((await UserModel.findById(ALICE_B).lean())?.healthRecord ?? null).toBeNull();
+  });
+});
+
+describe('GET /api/users/me/health', () => {
+  it('returns the caller record, summary and certificate state', async () => {
+    await saveHealth(receptionA, ALICE_A, FULL_RECORD);
+
+    const response = await request(app).get('/api/users/me/health').set(readHeaders(aliceMember));
+
+    expect(response.status).toBe(200);
+    expect(response.body.healthRecord).toMatchObject({
+      bloodType: 'O+',
+      conditions: ['asthma', 'other'],
+      emergencyContact: EMERGENCY_CONTACT,
+    });
+    expect(response.body.healthSummary).toEqual({
+      alert: true,
+      conditions: ['asthma', 'other'],
+      allergies: true,
+      restrictions: true,
+    });
+    expect(response.body.medical).toEqual({ status: 'none', expiresAt: null });
+  });
+
+  it('returns an empty record for a member without one', async () => {
+    const response = await request(app).get('/api/users/me/health').set(readHeaders(aliceMember));
+
+    expect(response.status).toBe(200);
+    expect(response.body.healthRecord).toBeNull();
+    expect(response.body.healthSummary).toEqual({
+      alert: false,
+      conditions: [],
+      allergies: false,
+      restrictions: false,
+    });
+  });
+
+  it('forbids non-member actors from reading the member endpoint', async () => {
+    const coach = await request(app).get('/api/users/me/health').set(readHeaders(coachA));
+
+    expect(coach.status).toBe(403);
+    expect(coach.body.error.code).toBe('FORBIDDEN');
   });
 });

@@ -16,6 +16,7 @@ export interface UserController {
   update: RequestHandler;
   updateMedical: RequestHandler;
   updateHealth: RequestHandler;
+  myHealth: RequestHandler;
   myQr: RequestHandler;
   rotateMyQr: RequestHandler;
   resolveByQr: RequestHandler;
@@ -83,6 +84,11 @@ export function createUserController(service: UserService): UserController {
         req.validated.body as HealthRecordBody,
       );
       res.status(200).json({ user });
+    },
+
+    myHealth: async (req, res) => {
+      const health = await service.getMyHealth(actorOf(req));
+      res.status(200).json(health);
     },
 
     myQr: async (req, res) => {

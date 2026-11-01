@@ -5,15 +5,28 @@ import { UserModel } from '../../models/user.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 import { ensureQrToken, replaceQrToken } from './qr-token.js';
 import {
+  medicalStatusOf,
+  toHealthRecordView,
+  toHealthSummary,
   toUserDetail,
   toUserSummary,
   type HealthRecordBody,
+  type HealthRecordView,
+  type HealthSummary,
   type ListUsersQuery,
+  type MedicalState,
   type UpdateUserBody,
   type UserDetail,
   type UserPage,
   type UserSummary,
 } from './users.schemas.js';
+
+/** The signed-in member's own record; never carries another member's data. */
+export interface MyHealth {
+  healthRecord: HealthRecordView | null;
+  healthSummary: HealthSummary;
+  medical: MedicalState;
+}
 
 export interface UserService {
   list(tenantId: string, query: ListUsersQuery): Promise<UserPage>;
@@ -31,6 +44,7 @@ export interface UserService {
     userId: string,
     input: HealthRecordBody,
   ): Promise<UserDetail>;
+  getMyHealth(actorId: string): Promise<MyHealth>;
   getMyQr(actorId: string): Promise<string>;
   rotateMyQr(actorId: string): Promise<string>;
   resolveByQr(tenantId: string, token: string): Promise<UserSummary>;
@@ -210,6 +224,25 @@ export function createUserService(): UserService {
       }
 
       return toUserDetail(updated);
+    },
+
+    async getMyHealth(actorId) {
+      const user = await UserModel.findById(actorObjectId(actorId))
+        .select('healthRecord medicalExpiresAt')
+        .lean();
+
+      if (!user) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
+      }
+
+      return {
+        healthRecord: user.healthRecord ? toHealthRecordView(user.healthRecord) : null,
+        healthSummary: toHealthSummary(user.healthRecord),
+        medical: {
+          status: medicalStatusOf(user.medicalExpiresAt, new Date()),
+          expiresAt: user.medicalExpiresAt ? user.medicalExpiresAt.toISOString() : null,
+        },
+      };
     },
 
     async getMyQr(actorId) {

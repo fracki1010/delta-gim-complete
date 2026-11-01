@@ -27,6 +27,10 @@ export function createUserRouter(controller: UserController, authenticate: Reque
   router.get('/me/qr', controller.myQr);
   router.post('/me/qr/rotate', controller.rotateMyQr);
 
+  // Members read their own medical record (read-only). The actor id comes from
+  // the verified token, so this route never needs a tenant or a target id.
+  router.get('/me/health', requireRole('member'), controller.myHealth);
+
   // Everything below is tenant-scoped directory work.
   router.use(requireTenant);
 

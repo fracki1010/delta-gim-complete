@@ -26,10 +26,12 @@ import { CREDIT_KIND_LABELS } from '../../passes/lib/format';
 import { CREDIT_KINDS, type CreditKind } from '../../passes/types';
 import { useSettings } from '../../settings/hooks';
 import { MemberAvatar } from '../../users/components/MemberAvatar';
-import { useUpdateMedical, useUser } from '../../users/hooks';
-import type { UserSummary } from '../../users/types';
+import { useSaveHealthRecord, useUpdateMedical, useUser } from '../../users/hooks';
+import type { SaveHealthRecordInput, UserSummary } from '../../users/types';
 import { BookMemberSessionDialog } from '../components/BookMemberSessionDialog';
 import { FormDialog } from '../components/FormDialog';
+import { HealthRecordFormDialog } from '../components/HealthRecordFormDialog';
+import { HealthRecordSummary } from '../components/HealthRecordSummary';
 import { MEDICAL_STATUS_META } from '../components/memberStatus';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip, type StatusTone } from '../components/StatusChip';
@@ -118,12 +120,16 @@ export function MemberDetailPage() {
   const historyQuery = useUserPassHistory(memberId);
   const settingsQuery = useSettings();
   const medicalMutation = useUpdateMedical();
+  const healthMutation = useSaveHealthRecord(memberId);
   const grantMutation = useGrantPass();
 
   const [medicalOpen, setMedicalOpen] = useState(false);
   const [medicalDate, setMedicalDate] = useState('');
   const [medicalNone, setMedicalNone] = useState(true);
   const [medicalError, setMedicalError] = useState<string | null>(null);
+
+  const [healthOpen, setHealthOpen] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
 
   const [bookOpen, setBookOpen] = useState(false);
 
@@ -176,6 +182,25 @@ export function MemberDetailPage() {
         onError: (error) => setMedicalError(describeMutationError(error)),
       },
     );
+  };
+
+  const openHealth = () => {
+    setHealthError(null);
+    setHealthOpen(true);
+  };
+
+  const submitHealth = (input: SaveHealthRecordInput) => {
+    if (!memberId) {
+      return;
+    }
+
+    healthMutation.mutate(input, {
+      onSuccess: () => {
+        setHealthOpen(false);
+        setToast({ severity: 'success', message: 'Ficha médica guardada.' });
+      },
+      onError: (error) => setHealthError(describeMutationError(error)),
+    });
   };
 
   const openGrant = () => {
@@ -326,6 +351,26 @@ export function MemberDetailPage() {
               </Stack>
             </Card>
 
+            {canBookMember ? (
+              <SectionCard
+                title="Ficha médica"
+                icon="health_and_safety"
+                action={
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={openHealth}
+                    startIcon={<MaterialSymbol name="edit_note" size={18} />}
+                    sx={{ minHeight: 44 }}
+                  >
+                    Editar ficha
+                  </Button>
+                }
+              >
+                <HealthRecordSummary user={user} />
+              </SectionCard>
+            ) : null}
+
             <Box
               sx={{
                 display: 'grid',
@@ -473,6 +518,17 @@ export function MemberDetailPage() {
               memberName={user.name}
               onClose={() => setBookOpen(false)}
               onFeedback={setToast}
+            />
+          ) : null}
+
+          {canBookMember ? (
+            <HealthRecordFormDialog
+              open={healthOpen}
+              record={user.healthRecord}
+              isSubmitting={healthMutation.isPending}
+              error={healthError}
+              onClose={() => setHealthOpen(false)}
+              onSubmit={submitHealth}
             />
           ) : null}
 

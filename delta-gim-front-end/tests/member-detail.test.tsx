@@ -51,6 +51,18 @@ const ada: UserDetail = {
   status: 'active',
   memberNumber: 7,
   medical: { status: 'expired', expiresAt: '2026-01-15T00:00:00.000Z' },
+  healthRecord: {
+    bloodType: 'O+',
+    insurance: 'OSDE',
+    doctorName: 'Dr. House',
+    conditions: ['asthma'],
+    allergies: 'Penicillin',
+    restrictions: 'No high-impact classes',
+    emergencyContact: { name: 'Jane Runner', relationship: 'Madre', phone: '+54 11 5555 1234' },
+    declaredBy: 'user-reception',
+    declaredAt: '2026-02-01T10:00:00.000Z',
+  },
+  healthSummary: { alert: true, conditions: ['asthma'], allergies: true, restrictions: true },
 };
 
 const settings: TenantSettings = {
@@ -98,6 +110,7 @@ const movements: CreditMovement[] = [
 interface CapturedCalls {
   readonly grants: unknown[];
   readonly medical: unknown[];
+  readonly health: unknown[];
   readonly onBehalf: unknown[];
 }
 
@@ -160,7 +173,7 @@ function stubDetail({
   activities = [ACTIVITY],
   summary: passesSummary = summary,
 }: StubOptions = {}): CapturedCalls {
-  const calls: CapturedCalls = { grants: [], medical: [], onBehalf: [] };
+  const calls: CapturedCalls = { grants: [], medical: [], health: [], onBehalf: [] };
 
   apiFetch.mockImplementation((path: string, init?: RequestInit) => {
     const url = new URL(path, 'http://localhost');
@@ -202,6 +215,11 @@ function stubDetail({
 
     if (url.pathname === '/users/member-1/medical' && method === 'PATCH') {
       calls.medical.push(JSON.parse(String(init?.body)));
+      return Promise.resolve({ user });
+    }
+
+    if (url.pathname === '/users/member-1/health' && method === 'PUT') {
+      calls.health.push(JSON.parse(String(init?.body)));
       return Promise.resolve({ user });
     }
 
@@ -466,6 +484,50 @@ describe('member detail screen', () => {
 
     expect(await screen.findByText('Apto médico actualizado.', {}, WAIT)).toBeInTheDocument();
     expect(calls.medical).toEqual([{ expiresAt: '2030-12-31T23:59:59.999Z' }]);
+  });
+
+  it('shows the medical record summary on the staff profile', async () => {
+    stubDetail();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    const ficha = await screen.findByRole('region', { name: 'Ficha médica' }, WAIT);
+
+    expect(within(ficha).getByText('Apto: Vencido')).toBeInTheDocument();
+    expect(within(ficha).getByText('Alerta médica')).toBeInTheDocument();
+    expect(within(ficha).getByText('Asma')).toBeInTheDocument();
+    expect(within(ficha).getByText('Penicillin')).toBeInTheDocument();
+    expect(within(ficha).getByText('Jane Runner · Madre')).toBeInTheDocument();
+    expect(within(ficha).getByText('No high-impact classes')).toBeInTheDocument();
+  });
+
+  it('saves the medical record from the staff form and confirms', async () => {
+    const calls = stubDetail();
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Editar ficha' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Ficha médica' });
+    const allergies = within(dialog).getByLabelText('Alergias');
+    await user.clear(allergies);
+    await user.type(allergies, 'Nueces');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Diabetes' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+
+    expect(await screen.findByText('Ficha médica guardada.', {}, WAIT)).toBeInTheDocument();
+    expect(calls.health).toHaveLength(1);
+    expect(calls.health[0]).toMatchObject({
+      allergies: 'Nueces',
+      conditions: ['asthma', 'diabetes'],
+      emergencyContact: {
+        name: 'Jane Runner',
+        relationship: 'Madre',
+        phone: '+54 11 5555 1234',
+      },
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ficha médica' })).toBeNull());
   });
 
   it('renders a forbidden state when the profile is not readable', async () => {

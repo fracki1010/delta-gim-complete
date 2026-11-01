@@ -4,7 +4,10 @@ import { requireRole } from '../../middleware/require-role.js';
 import { requireTenant } from '../../middleware/require-tenant.js';
 import { validate } from '../../middleware/validate.js';
 import type { RegistrationTokenController } from './registration-token.controller.js';
-import { createRegistrationTokenBody } from './registration-token.schemas.js';
+import {
+  createRegistrationTokenBody,
+  registrationTokenParams,
+} from './registration-token.schemas.js';
 
 /**
  * `/registration-tokens` routes: authenticated admins scoped to their
@@ -19,7 +22,9 @@ export function createRegistrationTokenRouter(
 
   router.use(authenticate, requireRole('admin'), requireTenant);
 
+  router.get('/', controller.list);
   router.post('/', validate({ body: createRegistrationTokenBody }), controller.create);
+  router.delete('/:id', validate({ params: registrationTokenParams }), controller.revoke);
 
   return router;
 }

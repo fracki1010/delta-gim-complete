@@ -10,6 +10,7 @@ import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
 import { RefreshTokenModel } from '../../models/refresh-token.js';
 import { UserModel, type User } from '../../models/user.js';
+import type { RegistrationTokenService } from '../registration-tokens/registration-token.service.js';
 import { toAuthUser, type AuthUser } from './auth.schemas.js';
 import { provisionUser, type RegistrationGrant } from './provisioning.service.js';
 
@@ -29,6 +30,8 @@ export interface LoginInput {
 export interface AuthServiceDeps {
   verifier: GoogleTokenVerifier;
   tokens: TokenService;
+  /** Persisted invites backing registration tokens (revocation + use caps). */
+  registrationInvites: RegistrationTokenService;
 }
 
 export interface AuthService {
@@ -41,7 +44,11 @@ export interface AuthService {
  * Build the authentication service: verify → provision → issue/rotate/revoke
  * sessions. HTTP concerns (cookies, status codes) stay in the controller.
  */
-export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthService {
+export function createAuthService({
+  verifier,
+  tokens,
+  registrationInvites,
+}: AuthServiceDeps): AuthService {
   async function issueSession(
     user: HydratedDocument<User>,
     familyId: string,
@@ -82,13 +89,12 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
   }
 
   /**
-   * Verify a signed registration token and surface its grant. An invalid or
-   * expired token is a `400 REGISTRATION_TOKEN_INVALID` (raised by the token
-   * service) so the login never silently falls back to another grant.
+   * Verify a signed registration token AND its persisted invite, then surface
+   * the grant. A revoked, expired, exhausted, or unknown invite is a
+   * `400 REGISTRATION_TOKEN_INVALID`, so login never silently falls back.
    */
   async function resolveRegistrationGrant(rawToken: string): Promise<RegistrationGrant> {
-    const claims = await tokens.verifyRegistrationToken(rawToken);
-    return { tenantId: claims.tenantId, role: claims.role };
+    return registrationInvites.verify(rawToken);
   }
 
   async function assertActive(
@@ -123,7 +129,12 @@ export function createAuthService({ verifier, tokens }: AuthServiceDeps): AuthSe
 
       const { user, status } = await provisionUser(
         identity,
-        registrationGrant ? { registrationGrant } : {},
+        registrationGrant
+          ? {
+              registrationGrant,
+              consumeRegistrationGrant: (inviteId) => registrationInvites.consume(inviteId),
+            }
+          : {},
       );
 
       if (status === 'pending') {

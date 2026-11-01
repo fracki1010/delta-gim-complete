@@ -5,12 +5,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import type { GoogleIdentity, GoogleTokenVerifier } from '../../src/auth/google-token-verifier.js';
-import { createTokenService, parseDuration } from '../../src/auth/tokens.js';
+import { createTokenService, hashToken, parseDuration } from '../../src/auth/tokens.js';
 import { allowedOrigins, env } from '../../src/config/env.js';
 import { AppError } from '../../src/errors/app-error.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { InvitationModel } from '../../src/models/invitation.js';
 import { RefreshTokenModel } from '../../src/models/refresh-token.js';
+import { RegistrationInviteModel } from '../../src/models/registration-invite.js';
 import { UserModel } from '../../src/models/user.js';
 import { createSession, writeHeaders } from '../helpers/session.js';
 
@@ -76,7 +77,12 @@ let mongo: MongoMemoryServer;
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await connect(mongo.getUri());
-  await Promise.all([UserModel.init(), InvitationModel.init(), RefreshTokenModel.init()]);
+  await Promise.all([
+    UserModel.init(),
+    InvitationModel.init(),
+    RefreshTokenModel.init(),
+    RegistrationInviteModel.init(),
+  ]);
 });
 
 afterAll(async () => {
@@ -89,6 +95,7 @@ beforeEach(async () => {
     UserModel.deleteMany({}),
     InvitationModel.deleteMany({}),
     RefreshTokenModel.deleteMany({}),
+    RegistrationInviteModel.deleteMany({}),
   ]);
 });
 
@@ -211,5 +218,91 @@ describe('registration token tenant isolation', () => {
     expect(userB.status).toBe(200);
     expect(userA.body.user.tenantId).toBe(TENANT_A);
     expect(userB.body.user.tenantId).toBe(TENANT_B);
+  });
+});
+
+describe('registration invite revocation and use limits', () => {
+  it('counts one use per successful registration', async () => {
+    const minted = await mintToken(await adminSession(TENANT_A), { role: 'member' });
+
+    const response = await loginWithToken('tenant-a-member-token', minted.body.token);
+
+    expect(response.status).toBe(200);
+    const invite = await RegistrationInviteModel.findOne({
+      tokenHash: hashToken(minted.body.token),
+    }).lean();
+    expect(invite?.uses).toBe(1);
+    expect(invite?.revokedAt).toBeNull();
+  });
+
+  it('rejects a revoked invite and provisions nothing', async () => {
+    const minted = await mintToken(await adminSession(TENANT_A), { role: 'coach' });
+    await RegistrationInviteModel.updateOne(
+      { tokenHash: hashToken(minted.body.token) },
+      { $set: { revokedAt: new Date() } },
+    );
+
+    const response = await loginWithToken('new-coach-token', minted.body.token);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('REGISTRATION_TOKEN_INVALID');
+    expect(await UserModel.countDocuments({ email: 'new-coach@example.com' })).toBe(0);
+  });
+
+  it('rejects an expired invite even when the JWT is still valid', async () => {
+    const minted = await mintToken(await adminSession(TENANT_A), { role: 'coach' });
+    await RegistrationInviteModel.updateOne(
+      { tokenHash: hashToken(minted.body.token) },
+      { $set: { expiresAt: new Date(Date.now() - 60_000) } },
+    );
+
+    const response = await loginWithToken('new-coach-token', minted.body.token);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('REGISTRATION_TOKEN_INVALID');
+    expect(await UserModel.countDocuments({ email: 'new-coach@example.com' })).toBe(0);
+  });
+
+  it('stops registering once the invite reaches maxUses', async () => {
+    const minted = await mintToken(await adminSession(TENANT_A), { role: 'member' });
+    await RegistrationInviteModel.updateOne(
+      { tokenHash: hashToken(minted.body.token) },
+      { $set: { maxUses: 1 } },
+    );
+
+    const first = await loginWithToken('tenant-a-member-token', minted.body.token);
+    const second = await loginWithToken('tenant-b-member-token', minted.body.token);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(400);
+    expect(second.body.error.code).toBe('REGISTRATION_TOKEN_INVALID');
+    expect(await UserModel.countDocuments({ email: 'tenant-b@example.com' })).toBe(0);
+
+    const invite = await RegistrationInviteModel.findOne({
+      tokenHash: hashToken(minted.body.token),
+    }).lean();
+    expect(invite?.uses).toBe(1);
+  });
+
+  it('does not consume a use when an already active user signs in', async () => {
+    await UserModel.create({
+      googleId: 'g-active-coach',
+      email: 'active-coach@example.com',
+      emailVerified: true,
+      name: 'Active Coach',
+      status: 'active',
+      roles: ['coach'],
+      tenantId: new Types.ObjectId(TENANT_A),
+    });
+    const minted = await mintToken(await adminSession(TENANT_A), { role: 'admin' });
+
+    const response = await loginWithToken('active-coach-token', minted.body.token);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.roles).toEqual(['coach']);
+    const invite = await RegistrationInviteModel.findOne({
+      tokenHash: hashToken(minted.body.token),
+    }).lean();
+    expect(invite?.uses).toBe(0);
   });
 });

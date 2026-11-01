@@ -1,15 +1,17 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
-import { createTokenService, parseDuration } from '../../src/auth/tokens.js';
+import { createTokenService, hashToken, parseDuration } from '../../src/auth/tokens.js';
 import { env } from '../../src/config/env.js';
 import { connect, disconnect } from '../../src/lib/db.js';
+import { RegistrationInviteModel } from '../../src/models/registration-invite.js';
 import { createSession, writeHeaders } from '../helpers/session.js';
 
 const TENANT_A = '64b7f0c2f1a2b3c4d5e6f701';
+const TENANT_B = '64b7f0c2f1a2b3c4d5e6f702';
 
 const app = buildApp();
 
@@ -25,6 +27,10 @@ afterAll(async () => {
   await mongo.stop();
 });
 
+beforeEach(async () => {
+  await RegistrationInviteModel.deleteMany({});
+});
+
 function adminSession(tenantId = TENANT_A) {
   return createSession({
     userId: new Types.ObjectId().toString(),
@@ -32,6 +38,16 @@ function adminSession(tenantId = TENANT_A) {
     name: 'Admin',
     tenantId,
     roles: ['admin'],
+  });
+}
+
+function memberSession(tenantId = TENANT_A) {
+  return createSession({
+    userId: new Types.ObjectId().toString(),
+    email: 'member@example.com',
+    name: 'Member',
+    tenantId,
+    roles: ['member'],
   });
 }
 
@@ -124,5 +140,108 @@ describe('POST /registration-tokens', () => {
 
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('GET /registration-tokens', () => {
+  it('lists the tenant invites with role, expiry, uses and revocation state', async () => {
+    const minted = await mintToken(await adminSession(), { role: 'coach', expiresInDays: 5 });
+    const response = await request(app)
+      .get('/registration-tokens')
+      .set(writeHeaders(await adminSession()));
+
+    expect(response.status).toBe(200);
+    expect(response.body.invites).toHaveLength(1);
+    expect(response.body.invites[0]).toMatchObject({
+      role: 'coach',
+      uses: 0,
+      maxUses: null,
+      revokedAt: null,
+      active: true,
+    });
+    expect(typeof response.body.invites[0].id).toBe('string');
+    expect(response.body.invites[0].expiresAt).toBe(minted.body.expiresAt);
+  });
+
+  it('marks a permanent invite as never expiring and still active', async () => {
+    await mintToken(await adminSession(), { role: 'member', permanent: true });
+    const response = await request(app)
+      .get('/registration-tokens')
+      .set(writeHeaders(await adminSession()));
+
+    expect(response.status).toBe(200);
+    expect(response.body.invites[0]).toMatchObject({ expiresAt: null, active: true });
+  });
+
+  it('is admin-only', async () => {
+    const response = await request(app)
+      .get('/registration-tokens')
+      .set(writeHeaders(await memberSession()));
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('is tenant-scoped', async () => {
+    await mintToken(await adminSession(TENANT_A), { role: 'coach' });
+    await mintToken(await adminSession(TENANT_B), { role: 'reception' });
+
+    const response = await request(app)
+      .get('/registration-tokens')
+      .set(writeHeaders(await adminSession(TENANT_A)));
+
+    expect(response.status).toBe(200);
+    expect(response.body.invites.map((invite: { role: string }) => invite.role)).toEqual(['coach']);
+  });
+});
+
+describe('DELETE /registration-tokens/:id', () => {
+  it('revokes an invite and keeps it visible as revoked', async () => {
+    const minted = await mintToken(await adminSession(), { role: 'coach' });
+    const stored = await RegistrationInviteModel.findOne({
+      tokenHash: hashToken(minted.body.token),
+    }).lean();
+
+    const response = await request(app)
+      .delete(`/registration-tokens/${String(stored?._id)}`)
+      .set(writeHeaders(await adminSession()));
+    const listed = await request(app)
+      .get('/registration-tokens')
+      .set(writeHeaders(await adminSession()));
+
+    expect(response.status).toBe(204);
+    expect(listed.body.invites[0]).toMatchObject({ active: false });
+    expect(listed.body.invites[0].revokedAt).toBeTruthy();
+  });
+
+  it('is admin-only', async () => {
+    const minted = await mintToken(await adminSession(), { role: 'coach' });
+    const stored = await RegistrationInviteModel.findOne({
+      tokenHash: hashToken(minted.body.token),
+    }).lean();
+
+    const response = await request(app)
+      .delete(`/registration-tokens/${String(stored?._id)}`)
+      .set(writeHeaders(await memberSession()));
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+    expect(
+      await RegistrationInviteModel.countDocuments({ _id: stored?._id, revokedAt: null }),
+    ).toBe(1);
+  });
+
+  it("cannot revoke another tenant's invite", async () => {
+    const minted = await mintToken(await adminSession(TENANT_B), { role: 'coach' });
+    const stored = await RegistrationInviteModel.findOne({
+      tokenHash: hashToken(minted.body.token),
+    }).lean();
+
+    const response = await request(app)
+      .delete(`/registration-tokens/${String(stored?._id)}`)
+      .set(writeHeaders(await adminSession(TENANT_A)));
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('REGISTRATION_INVITE_NOT_FOUND');
   });
 });

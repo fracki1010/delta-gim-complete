@@ -110,7 +110,11 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   // bookings and the settings router share a single service instance.
   const settingsService = createSettingsService();
 
-  const authController = createAuthController(createAuthService({ verifier, tokens }), cookies);
+  const registrationTokenService = createRegistrationTokenService(tokens);
+  const authController = createAuthController(
+    createAuthService({ verifier, tokens, registrationInvites: registrationTokenService }),
+    cookies,
+  );
 
   // The activity schedule reuses the session agenda so shared-pool availability
   // stays consistent with `GET /sessions`; both routers share the same instance.
@@ -133,9 +137,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   );
   const waitlistController = createWaitlistController(createWaitlistService(), eventBus);
   const invitationController = createInvitationController(createInvitationService());
-  const registrationTokenController = createRegistrationTokenController(
-    createRegistrationTokenService(tokens),
-  );
+  const registrationTokenController = createRegistrationTokenController(registrationTokenService);
   const userController = createUserController(createUserService());
   const cashController = createCashController(createCashService());
   const settingsController = createSettingsController(settingsService);

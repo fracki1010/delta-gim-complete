@@ -21,10 +21,39 @@ export const createRegistrationTokenBody = z
 
 export type CreateRegistrationTokenBody = z.infer<typeof createRegistrationTokenBody>;
 
+const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
+
+/** A single invite is revoked by its own id. */
+export const registrationTokenParams = z.object({
+  id: z.string().regex(OBJECT_ID_PATTERN, 'debe ser un ObjectId de Mongo'),
+});
+
+export type RegistrationTokenParams = z.infer<typeof registrationTokenParams>;
+
 /** Public response for a freshly minted registration token. */
 export interface RegistrationTokenView {
   token: string;
   /** ISO expiry, or `null` when the token never expires (permanent member link). */
   expiresAt: string | null;
   role: RegistrationRole;
+}
+
+/**
+ * Admin-facing invite row. The raw token is never returned because only its
+ * hash is stored; this row describes the credential, not the secret.
+ */
+export interface RegistrationInviteView {
+  id: string;
+  role: RegistrationRole;
+  createdBy: string;
+  createdAt: string;
+  /** ISO expiry, or `null` when the invite never expires. */
+  expiresAt: string | null;
+  uses: number;
+  /** `null` when the invite has no usage cap. */
+  maxUses: number | null;
+  /** ISO revocation instant, or `null` while the invite is live. */
+  revokedAt: string | null;
+  /** Whether the invite can still grant a role right now. */
+  active: boolean;
 }

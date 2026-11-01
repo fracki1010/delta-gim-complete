@@ -9,11 +9,13 @@ import { InvitationModel } from '../../models/invitation.js';
 import { UserModel, type User } from '../../models/user.js';
 import { ensureMemberNumber } from '../users/member-number.js';
 
-/** A provisioning grant derived from config or an invitation. */
+/** A provisioning grant derived from config, an invitation, or an invite. */
 interface Grant {
   tenantId: Types.ObjectId | null;
   role: Role;
   invitationId?: Types.ObjectId;
+  /** Registration invite that must be consumed before the grant is applied. */
+  registrationInviteId?: Types.ObjectId;
 }
 
 export interface ProvisionResult {
@@ -28,6 +30,8 @@ export interface ProvisionResult {
 export interface RegistrationGrant {
   tenantId: string;
   role: Role;
+  /** Persisted invite backing the signed token; consumed when the grant applies. */
+  inviteId: string;
 }
 
 export interface ProvisionOptions {
@@ -39,6 +43,12 @@ export interface ProvisionOptions {
   readonly allowSelfRegistration?: boolean;
   /** Signed registration-token grant; takes precedence when present. */
   readonly registrationGrant?: RegistrationGrant;
+  /**
+   * Atomically consume one use of the registration invite. Returns `false` when
+   * the invite is exhausted or no longer live. Omitting it keeps provisioning
+   * usable in tests that pass a grant directly.
+   */
+  readonly consumeRegistrationGrant?: (inviteId: string) => Promise<boolean>;
 }
 
 function profileOf(
@@ -108,11 +118,32 @@ async function resolveGrant(email: string, allowSelfRegistration: boolean): Prom
 
 /** Convert a verified registration-token grant into an internal grant. */
 function grantFromRegistration(value: RegistrationGrant): Grant {
-  if (!Types.ObjectId.isValid(value.tenantId)) {
+  if (!Types.ObjectId.isValid(value.tenantId) || !Types.ObjectId.isValid(value.inviteId)) {
     throw new AppError(400, 'REGISTRATION_TOKEN_INVALID', 'Token de registro no válido');
   }
 
-  return { tenantId: new Types.ObjectId(value.tenantId), role: value.role };
+  return {
+    tenantId: new Types.ObjectId(value.tenantId),
+    role: value.role,
+    registrationInviteId: new Types.ObjectId(value.inviteId),
+  };
+}
+
+/**
+ * Consume the invite before any user write. The pre-check already validated the
+ * invite, so the atomic increment only fails on a concurrent exhaust/revoke;
+ * treating that as an invalid token keeps the `maxUses` bound hard.
+ */
+async function reserveRegistrationInvite(
+  grant: Grant,
+  consume: ProvisionOptions['consumeRegistrationGrant'],
+): Promise<void> {
+  if (!grant.registrationInviteId || !consume) return;
+
+  const consumed = await consume(String(grant.registrationInviteId));
+  if (!consumed) {
+    throw new AppError(400, 'REGISTRATION_TOKEN_INVALID', 'Token de registro no válido o revocado');
+  }
 }
 
 async function acceptInvitation(grant: Grant): Promise<void> {
@@ -172,6 +203,8 @@ export async function provisionUser(
       return { user: existing, status: 'pending' };
     }
 
+    await reserveRegistrationInvite(grant, options.consumeRegistrationGrant);
+
     existing.set({
       tenantId: grant.tenantId,
       roles: [grant.role],
@@ -191,6 +224,8 @@ export async function provisionUser(
     const pending = await UserModel.create({ ...profile, status: 'pending', roles: [] });
     return { user: pending, status: 'pending' };
   }
+
+  await reserveRegistrationInvite(grant, options.consumeRegistrationGrant);
 
   const user = await UserModel.create({
     ...profile,

@@ -4,6 +4,7 @@ import { buildApp } from './app.js';
 import { env } from './config/env.js';
 import { connect, disconnect } from './lib/db.js';
 import { logger } from './lib/logger.js';
+import { createInfiniteMaterializationWorker } from './modules/sessions/session-materialization.worker.js';
 
 async function start(): Promise<void> {
   // Connect before serving so the API never answers without its dependency.
@@ -14,6 +15,11 @@ async function start(): Promise<void> {
   const server: Server = app.listen(env.PORT, '0.0.0.0', () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Server listening');
   });
+
+  // Rolling materialization is no longer read-triggered only: one pass shortly
+  // after boot and then daily keeps every tenant's infinite rules ahead.
+  const materializationWorker = createInfiniteMaterializationWorker();
+  materializationWorker.start();
 
   // Cloud Run allows a bounded grace period; never let a hung socket exceed it.
   const FORCED_EXIT_MS = 10_000;
@@ -33,6 +39,7 @@ async function start(): Promise<void> {
     server.close(async () => {
       clearTimeout(forceExit);
       try {
+        await materializationWorker.stop();
         await disconnect();
         process.exit(0);
       } catch (error) {

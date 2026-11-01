@@ -18,6 +18,7 @@ import { Toast, describeMutationError, type ToastMessage } from '../../../compon
 import { formatCalendarDate, formatCurrency } from '../../../lib/format';
 import { useAuth } from '../../auth/hooks';
 import { hasAnyRole, roleLabel } from '../../auth/roles';
+import { CreditBalanceTile } from '../../passes/components/CreditBalanceTile';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useGrantPass, useUserPassHistory, useUserPasses } from '../../passes/hooks';
@@ -407,13 +408,29 @@ export function MemberDetailPage() {
                     </Button>
                   }
                 >
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: 1,
+                    }}
+                  >
+                    <CreditBalanceTile
+                      kind="general"
+                      value={passesSummary?.generalCredits ?? 0}
+                      size="sm"
+                      testId="member-credit-general"
+                    />
+                    <CreditBalanceTile
+                      kind="personal"
+                      value={passesSummary?.personalCredits ?? 0}
+                      size="sm"
+                      testId="member-credit-personal"
+                    />
+                  </Box>
                   <Typography variant="body2" color="text.secondary">
                     {passesSummary?.availableCredits ?? 0} créditos disponibles en{' '}
                     {passesSummary?.activePasses ?? 0} pases activos.
-                  </Typography>
-                  <Typography variant="body2">
-                    Créditos generales: {passesSummary?.generalCredits ?? 0} · Créditos
-                    personalizados: {passesSummary?.personalCredits ?? 0}
                   </Typography>
                   {passesSummary?.nextExpiresAt ? (
                     <Typography variant="caption" color="text.secondary">

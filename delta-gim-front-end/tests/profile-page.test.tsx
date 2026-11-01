@@ -144,13 +144,14 @@ describe('ProfilePage', () => {
     renderProfile();
 
     const credits = await screen.findByTestId('profile-credits', {}, WAIT);
-    await waitFor(() => expect(within(credits).getByText('3')).toBeInTheDocument());
-    expect(within(credits).getByText('créditos disponibles')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(credits).getByText('créditos disponibles')).toBeInTheDocument(),
+    );
     expect(within(credits).getByText('pase activo')).toBeInTheDocument();
     expect(within(credits).getByText(/2029|2030/)).toBeInTheDocument();
   });
 
-  it('splits the balance into general and personal credits', async () => {
+  it('shows one tinted tile per credit family', async () => {
     renderProfile({
       summary: {
         availableCredits: 5,
@@ -161,11 +162,30 @@ describe('ProfilePage', () => {
       },
     });
 
-    const credits = await screen.findByTestId('profile-credits', {}, WAIT);
-    await waitFor(() =>
-      expect(within(credits).getByText('Créditos generales: 3')).toBeInTheDocument(),
-    );
-    expect(within(credits).getByText('Créditos personalizados: 2')).toBeInTheDocument();
+    const general = await screen.findByTestId('profile-credit-general', {}, WAIT);
+    const credits = screen.getByTestId('profile-credits');
+
+    expect(within(general).getByText('Generales')).toBeInTheDocument();
+    expect(within(general).getByText('3')).toBeInTheDocument();
+    expect(within(general).getByText('Para clases grupales')).toBeInTheDocument();
+
+    const personal = within(credits).getByTestId('profile-credit-personal');
+    expect(within(personal).getByText('Personalizados')).toBeInTheDocument();
+    expect(within(personal).getByText('2')).toBeInTheDocument();
+    expect(within(personal).getByText('Para clases personalizadas')).toBeInTheDocument();
+
+    expect(within(credits).getByText('5')).toBeInTheDocument();
+    expect(within(credits).getByText('créditos disponibles')).toBeInTheDocument();
+  });
+
+  it('labels each pass row with its credit family', async () => {
+    renderProfile({
+      passes: [pass, { ...pass, id: 'pass-2', remaining: 2, granted: 2, creditKind: 'personal' }],
+    });
+
+    expect(await screen.findAllByText('Paquete', {}, WAIT)).toHaveLength(2);
+    expect(screen.getByText('General')).toBeInTheDocument();
+    expect(screen.getByText('Personalizado')).toBeInTheDocument();
   });
 
   it('renders the passes list and the movement timeline', async () => {

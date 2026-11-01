@@ -14,6 +14,7 @@ import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { memberContentMaxWidth } from '../../../layouts/memberContent';
 import { useAuth } from '../../auth/hooks';
 import { roleLabel } from '../../auth/roles';
+import { CreditBalanceTile } from '../../passes/components/CreditBalanceTile';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useMyPassHistory, useMyPasses } from '../../passes/hooks';
@@ -165,55 +166,66 @@ export function ProfilePage() {
                 No disponible.
               </Typography>
             ) : (
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                spacing={2}
-                divider={
-                  <Divider
-                    orientation="vertical"
-                    flexItem
-                    sx={{ display: { xs: 'none', sm: 'block' } }}
+              <Stack spacing={2}>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                    gap: 1.5,
+                  }}
+                >
+                  <CreditBalanceTile
+                    kind="general"
+                    value={summary?.generalCredits ?? 0}
+                    testId="profile-credit-general"
                   />
-                }
-              >
-                <Box>
-                  <Typography
-                    variant="h4"
-                    component="p"
-                    sx={{ color: 'primary.main', fontWeight: 700 }}
-                  >
-                    {summary?.availableCredits ?? 0}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    créditos disponibles
-                  </Typography>
+                  <CreditBalanceTile
+                    kind="personal"
+                    value={summary?.personalCredits ?? 0}
+                    testId="profile-credit-personal"
+                  />
                 </Box>
-                <Box>
-                  <Typography variant="subtitle2" component="p">
-                    Créditos generales: {summary?.generalCredits ?? 0}
-                  </Typography>
-                  <Typography variant="subtitle2" component="p">
-                    Créditos personalizados: {summary?.personalCredits ?? 0}
-                  </Typography>
-                </Box>
-                <Box>
-                  <Typography variant="h6" component="p">
-                    {summary?.activePasses ?? 0}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {activePassLabel(summary?.activePasses ?? 0)}
-                  </Typography>
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="subtitle2" component="p">
-                    {summary?.nextExpiresAt
-                      ? formatPassInstant(summary.nextExpiresAt)
-                      : 'Sin vencimiento'}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Próximo vencimiento
-                  </Typography>
-                </Box>
+
+                <Divider />
+
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={2}
+                  divider={
+                    <Divider
+                      orientation="vertical"
+                      flexItem
+                      sx={{ display: { xs: 'none', sm: 'block' } }}
+                    />
+                  }
+                >
+                  <Box>
+                    <Typography variant="h6" component="p">
+                      {summary?.availableCredits ?? 0}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      créditos disponibles
+                    </Typography>
+                  </Box>
+                  <Box>
+                    <Typography variant="h6" component="p">
+                      {summary?.activePasses ?? 0}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {activePassLabel(summary?.activePasses ?? 0)}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" component="p">
+                      {summary?.nextExpiresAt
+                        ? formatPassInstant(summary.nextExpiresAt)
+                        : 'Sin vencimiento'}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Próximo vencimiento
+                    </Typography>
+                  </Box>
+                </Stack>
               </Stack>
             )}
           </Paper>

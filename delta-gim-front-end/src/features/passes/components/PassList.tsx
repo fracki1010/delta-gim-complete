@@ -3,7 +3,9 @@ import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
+import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { CREDIT_KIND_META } from '../appearance';
 import {
   CREDIT_KIND_LABELS,
   PASS_STATUS_LABELS,
@@ -41,6 +43,7 @@ export function PassList({
     <Stack spacing={1} component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
       {passes.map((pass) => {
         const status = passStatus(pass);
+        const kindMeta = CREDIT_KIND_META[pass.creditKind];
         return (
           <Paper
             key={pass.id}
@@ -66,8 +69,17 @@ export function PassList({
                 <Chip
                   size="small"
                   variant="outlined"
+                  icon={<MaterialSymbol name={kindMeta.icon} size={14} />}
                   label={CREDIT_KIND_LABELS[pass.creditKind]}
-                  sx={{ height: 20, fontSize: 11, fontWeight: 700 }}
+                  sx={{
+                    height: 22,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: kindMeta.color,
+                    borderColor: alpha(kindMeta.color, 0.4),
+                    bgcolor: alpha(kindMeta.color, 0.12),
+                    '& .MuiChip-icon': { color: kindMeta.color, ml: 0.75 },
+                  }}
                 />
               </Stack>
               <Chip

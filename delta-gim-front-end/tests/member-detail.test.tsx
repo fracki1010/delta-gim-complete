@@ -310,8 +310,16 @@ describe('member detail screen', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
     const credits = await screen.findByRole('region', { name: 'Créditos' }, WAIT);
-    expect(within(credits).getByText(/Créditos generales: 3/)).toBeInTheDocument();
-    expect(within(credits).getByText(/Créditos personalizados: 2/)).toBeInTheDocument();
+
+    const general = within(credits).getByTestId('member-credit-general');
+    expect(within(general).getByText('Generales')).toBeInTheDocument();
+    expect(within(general).getByText('3')).toBeInTheDocument();
+
+    const personal = within(credits).getByTestId('member-credit-personal');
+    expect(within(personal).getByText('Personalizados')).toBeInTheDocument();
+    expect(within(personal).getByText('2')).toBeInTheDocument();
+
+    expect(within(credits).getByText(/5 créditos disponibles/)).toBeInTheDocument();
   });
 
   it('grants custom credits with the chosen days and no sale', async () => {

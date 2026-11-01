@@ -1,13 +1,13 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../src/app/router';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
-import type { Invitation } from '../src/features/team/types';
+import type { Invitation, RegistrationInvite } from '../src/features/team/types';
 import RegistrationShareSheet from '../src/features/team/components/RegistrationShareSheet';
 import { theme } from '../src/theme/theme';
 
@@ -39,7 +39,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 /** Team reads plus the registration-token mint, echoing the requested role. */
-function stubTeam() {
+function stubTeam(invites: RegistrationInvite[] = []) {
   const invitations: Invitation[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), 'http://localhost').pathname;
@@ -60,6 +60,18 @@ function stubTeam() {
           201,
         ),
       );
+    }
+    if (path.endsWith('/registration-tokens') && method === 'GET') {
+      return Promise.resolve(json({ invites }));
+    }
+    if (path.match(/\/registration-tokens\/[^/]+$/) && method === 'DELETE') {
+      const id = path.split('/').at(-1);
+      const index = invites.findIndex((invite) => invite.id === id);
+      const current = invites.at(index);
+      if (current) {
+        invites[index] = { ...current, active: false, revokedAt: new Date().toISOString() };
+      }
+      return Promise.resolve(new Response(null, { status: 204 }));
     }
     if (path.endsWith('/invitations') && method === 'GET') {
       return Promise.resolve(json({ invitations }));
@@ -223,9 +235,9 @@ describe('role-registration share sheet', () => {
   it('reports a failure to mint the link without leaving the sheet', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(json({ error: { code: 'FORBIDDEN', message: 'Missing role' } }, 403)),
+      vi.fn(() =>
+        Promise.resolve(json({ error: { code: 'FORBIDDEN', message: 'Missing role' } }, 403)),
+      ),
     );
     const user = userEvent.setup();
 
@@ -234,5 +246,39 @@ describe('role-registration share sheet', () => {
 
     expect(await screen.findByText('Missing role')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Código QR para registrarte' })).toBeNull();
+  });
+
+  it('lists active invites and revokes one', async () => {
+    const invites: RegistrationInvite[] = [
+      {
+        id: 'invite-1',
+        role: 'coach',
+        createdBy: 'user-admin',
+        createdAt: '2026-11-01T00:00:00.000Z',
+        expiresAt: null,
+        uses: 0,
+        maxUses: null,
+        revokedAt: null,
+        active: true,
+      },
+    ];
+    const { fetchMock } = stubTeam(invites);
+    const user = userEvent.setup();
+
+    renderSheet();
+
+    expect(await screen.findByText('Enlaces activos')).toBeInTheDocument();
+    expect(screen.getByText('Nunca vence')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Revocar' }));
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([input, init]) => {
+          const path = new URL(String(input), 'http://localhost').pathname;
+          return path.endsWith('/registration-tokens/invite-1') && init?.method === 'DELETE';
+        }),
+      ).toBe(true);
+    });
   });
 });

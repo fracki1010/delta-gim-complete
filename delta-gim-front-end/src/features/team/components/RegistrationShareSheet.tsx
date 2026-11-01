@@ -12,8 +12,12 @@ import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { formatExpiryDate } from '../invitation-message';
-import { useCreateRegistrationToken } from '../hooks';
-import type { InvitableRole, RegistrationToken } from '../types';
+import {
+  useCreateRegistrationToken,
+  useRegistrationInvites,
+  useRevokeRegistrationInvite,
+} from '../hooks';
+import type { InvitableRole, RegistrationInvite, RegistrationToken } from '../types';
 
 /** White plate behind the code keeps the quiet zone intact on the dark theme. */
 const QR_PLATE = '#ffffff';
@@ -44,6 +48,11 @@ function dayLabel(days: number): string {
   return days === 1 ? '1 día' : `${days} días`;
 }
 
+function inviteExpiryText(invite: RegistrationInvite): string {
+  if (!invite.expiresAt) return 'Nunca vence';
+  return `Vence el ${formatExpiryDate(invite.expiresAt)}`;
+}
+
 export interface RegistrationShareSheetProps {
   readonly open: boolean;
   readonly onClose: () => void;
@@ -67,6 +76,9 @@ export default function RegistrationShareSheet({ open, onClose }: RegistrationSh
   const [copyState, setCopyState] = useState<CopyState>('idle');
 
   const generate = useCreateRegistrationToken();
+  const invitesQuery = useRegistrationInvites(open);
+  const revoke = useRevokeRegistrationInvite();
+  const activeInvites = (invitesQuery.data ?? []).filter((invite) => invite.active);
 
   const registrationUrl =
     result && origin ? `${origin}/login?reg=${encodeURIComponent(result.token)}` : '';
@@ -347,6 +359,59 @@ export default function RegistrationShareSheet({ open, onClose }: RegistrationSh
               : 'El enlace se puede compartir por QR o como texto. Dura hasta 30 días.'}
           </Typography>
         )}
+
+        {activeInvites.length > 0 ? (
+          <Box component="section" aria-label="Enlaces activos" sx={{ pt: 1 }}>
+            <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700, mb: 1 }}>
+              Enlaces activos
+            </Typography>
+            <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+              {activeInvites.map((invite) => (
+                <Box
+                  component="li"
+                  key={invite.id}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 1,
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                    px: 1.5,
+                    py: 1,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                      {ROLE_LABELS[invite.role]}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" component="p">
+                      {inviteExpiryText(invite)}
+                      {invite.uses > 0 ? ` · ${invite.uses} uso(s)` : ''}
+                    </Typography>
+                  </Box>
+                  <Button
+                    size="small"
+                    color="error"
+                    disabled={revoke.isPending}
+                    onClick={() => revoke.mutate(invite.id)}
+                  >
+                    Revocar
+                  </Button>
+                </Box>
+              ))}
+            </Stack>
+
+            {revoke.isError ? (
+              <Alert severity="error" sx={{ width: '100%', mt: 1 }}>
+                {revoke.error instanceof Error && revoke.error.message
+                  ? revoke.error.message
+                  : 'No pudimos revocar el enlace.'}
+              </Alert>
+            ) : null}
+          </Box>
+        ) : null}
       </Stack>
     </BottomSheet>
   );

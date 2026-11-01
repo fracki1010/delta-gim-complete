@@ -82,6 +82,9 @@ export const queryKeys = {
   invitations: {
     all: () => [...root, 'invitations'] as const,
   },
+  registrationInvites: {
+    all: () => [...root, 'registration-invites'] as const,
+  },
   notifications: {
     all: () => [...root, 'notifications'] as const,
     /** The signed-in member's inbox plus unread count. */

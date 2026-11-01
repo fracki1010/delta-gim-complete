@@ -53,3 +53,22 @@ export interface RegistrationToken {
   expiresAt: string | null;
   role: InvitableRole;
 }
+
+/**
+ * Admin-facing invite row from `GET /registration-tokens`. The raw token is
+ * never returned because the backend stores only its hash.
+ */
+export interface RegistrationInvite {
+  id: string;
+  role: InvitableRole;
+  createdBy: string;
+  createdAt: string;
+  /** ISO expiry, or `null` for a permanent invite. */
+  expiresAt: string | null;
+  uses: number;
+  maxUses: number | null;
+  /** ISO revocation instant, or `null` while the invite is live. */
+  revokedAt: string | null;
+  /** Whether the invite can still grant a role right now. */
+  active: boolean;
+}

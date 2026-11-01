@@ -8,12 +8,13 @@ import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { SessionRuleModel } from '../../models/session-rule.js';
 import { UserModel } from '../../models/user.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
+import { releaseBookingSeat } from '../bookings/capacity.js';
 import { refundBookingCredit } from '../bookings/credit.js';
 import type { NotificationService } from '../notifications/notifications.service.js';
 import { createPassService, type PassService } from '../passes/passes.service.js';
 import { resolveCoaches } from '../users/coach-lookup.js';
 import { generateOccurrences } from './recurrence.js';
-import { releasePoolSeats, resolvePools, syncPools, windowKey } from './session-pool.js';
+import { readWindowState, resolvePools, syncPools, windowKey } from './session-pool.js';
 import {
   dateOnlyToUtcDate,
   endOfNextUtcMonth,
@@ -198,6 +199,24 @@ export interface SessionService {
 
 function sessionNotFound(): AppError {
   return new AppError(404, 'SESSION_NOT_FOUND', 'Sesión no encontrada');
+}
+
+/** Moving a session that already holds seats would orphan them in its old pool. */
+function sessionHasBookingsError(): AppError {
+  return new AppError(
+    409,
+    'SESSION_HAS_BOOKINGS',
+    'No se puede cambiar el horario de una sesión con reservas activas',
+  );
+}
+
+/** The shared slot capacity may never fall below the seats already claimed. */
+function poolCapacityFloorError(): AppError {
+  return new AppError(
+    409,
+    'CAPACITY_BELOW_POOL_BOOKED',
+    'La capacidad total de la franja horaria no puede ser menor que las reservas ya tomadas',
+  );
 }
 
 function isDuplicateKeyError(error: unknown): boolean {
@@ -454,21 +473,73 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
 
       const set: Record<string, unknown> = {};
 
+      // Keep the stored duration and recompute the instant on time/zone edits.
+      let nextStart = existing.startAt;
+      let nextEnd = existing.endAt;
       if (input.startAt !== undefined || input.timezone !== undefined) {
-        // Keep the stored duration and recompute the instant on time/zone edits.
         const durationMs = existing.endAt.getTime() - existing.startAt.getTime();
-        const nextStart = input.startAt ?? existing.startAt;
+        nextStart = input.startAt ?? existing.startAt;
+        nextEnd = new Date(nextStart.getTime() + durationMs);
         if (input.startAt !== undefined) set.startAt = input.startAt;
         if (input.timezone !== undefined) set.timezone = input.timezone;
-        set.endAt = new Date(nextStart.getTime() + durationMs);
+        set.endAt = nextEnd;
       }
+
+      const nextCapacity = input.capacity ?? existing.capacity;
+      const windowChanged =
+        nextStart.getTime() !== existing.startAt.getTime() ||
+        nextEnd.getTime() !== existing.endAt.getTime();
+
+      // A session with claimed seats cannot move: its seats belong to the old
+      // shared pool, and moving the window would corrupt both counters instead
+      // of transferring the claims. Editing capacity or coach stays allowed.
+      if (windowChanged && existing.bookedCount > 0) {
+        throw sessionHasBookingsError();
+      }
+
       if (input.capacity !== undefined) set.capacity = input.capacity;
       if (input.coachId !== undefined) {
         await assertCoach(tenant, input.coachId);
         set.coachId = input.coachId ? new Types.ObjectId(input.coachId) : null;
       }
 
-      // The capacity predicate makes the floor check atomic with the write.
+      // A session's own counter keeps its precise domain error before the
+      // aggregate pool check runs.
+      if (input.capacity !== undefined && input.capacity < existing.bookedCount) {
+        throw new AppError(
+          409,
+          'CAPACITY_BELOW_BOOKED',
+          'La capacidad no puede ser menor que la cantidad de reservas',
+        );
+      }
+
+      // Refreshing a pool must never leave its capacity below the seats already
+      // claimed, so the projected shared capacity is checked before writing.
+      if (existing.status === 'scheduled' && (input.capacity !== undefined || windowChanged)) {
+        const oldWindow = { startsAt: existing.startAt, endsAt: existing.endAt };
+        const newWindow = { startsAt: nextStart, endsAt: nextEnd };
+        const sameWindow =
+          windowKey(oldWindow.startsAt, oldWindow.endsAt) ===
+          windowKey(newWindow.startsAt, newWindow.endsAt);
+
+        const [oldState, newState] = await Promise.all([
+          readWindowState(tenant, oldWindow),
+          sameWindow ? Promise.resolve(null) : readWindowState(tenant, newWindow),
+        ]);
+
+        if (sameWindow) {
+          const projected = oldState.capacity - existing.capacity + nextCapacity;
+          if (projected < oldState.bookedCount) throw poolCapacityFloorError();
+        } else {
+          const projectedOld = oldState.capacity - existing.capacity;
+          const projectedNew = (newState?.capacity ?? 0) + nextCapacity;
+          if (projectedOld < oldState.bookedCount || projectedNew < (newState?.bookedCount ?? 0)) {
+            throw poolCapacityFloorError();
+          }
+        }
+      }
+
+      // The capacity predicate makes the per-session floor check atomic with the write.
       const filter: Record<string, unknown> = { _id: sessionId, tenantId: tenant };
       if (input.capacity !== undefined) filter.bookedCount = { $lte: input.capacity };
 
@@ -553,10 +624,8 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         sessionId,
         status: 'booked',
       })
-        .select('_id userId passId creditsUsed')
+        .select('_id userId passId creditsUsed bookedAt')
         .lean();
-
-      const creditBookings = bookedBookings.filter((booking) => booking.passId !== null);
 
       // Cascade: active bookings are cancelled and waiting entries expire.
       // The booking service's post-insert re-read covers any insert that races
@@ -578,24 +647,36 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         ),
       ]);
 
-      // No penalty for a cancelled session: every consumed credit goes back.
+      // No penalty for a cancelled session: every consumed credit goes back,
+      // and every claimed seat is freed exactly once. Both compensations are
+      // booking-scoped identities, so a concurrent member cancellation of the
+      // same row can neither refund nor release it a second time. They run as
+      // independent settled promises: a failed pool write never skips a refund.
       await Promise.all(
-        creditBookings.map((booking) =>
-          refundBookingCredit({
-            tenantId: tenant,
-            bookingId: booking._id,
-            expectedPassId: booking.passId ?? undefined,
-            passService,
-            now,
-          }),
+        bookedBookings.map((booking) =>
+          Promise.allSettled([
+            releaseBookingSeat({
+              tenantId: tenant,
+              sessionId,
+              bookingId: booking._id,
+            }),
+            booking.passId
+              ? refundBookingCredit({
+                  tenantId: tenant,
+                  bookingId: booking._id,
+                  expectedPassId: booking.passId,
+                  expectedBookedAt: booking.bookedAt,
+                  passService,
+                  now,
+                })
+              : Promise.resolve(false),
+          ]),
         ),
       );
 
-      // Free the cancelled session's seats from the shared pool, then recompute
-      // the slot capacity without it. Only a real transition releases seats, so
-      // re-cancelling an already cancelled session stays idempotent.
+      // Recompute the slot capacity without the cancelled session. Only a real
+      // transition touches the pool, so re-cancelling stays idempotent.
       if (updated) {
-        await releasePoolSeats(tenant, existing.startAt, existing.endAt, existing.bookedCount);
         await syncPools(tenant, [{ startsAt: existing.startAt, endsAt: existing.endAt }]);
       }
 

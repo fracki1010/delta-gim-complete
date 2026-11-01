@@ -99,6 +99,42 @@ async function computeWindowTotals(
   return totals;
 }
 
+/** Planned seats versus already-claimed seats for one slot window. */
+export interface PoolWindowState {
+  /** Sum of the nominal capacities of the window's non-cancelled sessions. */
+  capacity: number;
+  /** Authoritative claimed seats: the pool counter when it exists. */
+  bookedCount: number;
+}
+
+/**
+ * Read one window's planned capacity and its claimed seats.
+ *
+ * The pool counter is authoritative once a pool exists; a lazy, not-yet
+ * materialized window falls back to the summed display counters of its member
+ * sessions so a capacity edit cannot bypass the floor check.
+ */
+export async function readWindowState(
+  tenantId: Types.ObjectId,
+  window: PoolWindow,
+): Promise<PoolWindowState> {
+  const [totals, pool] = await Promise.all([
+    computeWindowTotals(tenantId, [window]),
+    SessionPoolModel.findOne({
+      tenantId,
+      startsAt: window.startsAt,
+      endsAt: window.endsAt,
+    }).lean<PoolRecord>(),
+  ]);
+
+  const total = totals.get(windowKey(window.startsAt, window.endsAt));
+
+  return {
+    capacity: total?.capacity ?? 0,
+    bookedCount: pool?.bookedCount ?? total?.bookedCount ?? 0,
+  };
+}
+
 /**
  * Recompute the pool capacity of each window and create the missing pools.
  *
@@ -230,30 +266,5 @@ export async function releasePoolSeat(
   await SessionPoolModel.updateOne(
     { tenantId, startsAt, endsAt, bookedCount: { $gt: 0 } },
     { $inc: { bookedCount: -1 } },
-  );
-}
-
-/**
- * Release several shared seats at once (session cancellation cascade), clamped
- * at zero so a stale count can never make the pool negative.
- */
-export async function releasePoolSeats(
-  tenantId: Types.ObjectId,
-  startsAt: Date,
-  endsAt: Date,
-  count: number,
-): Promise<void> {
-  if (count <= 0) return;
-
-  await SessionPoolModel.updateOne(
-    { tenantId, startsAt, endsAt },
-    [
-      {
-        $set: {
-          bookedCount: { $max: [0, { $subtract: ['$bookedCount', count] }] },
-        },
-      },
-    ],
-    { updatePipeline: true },
   );
 }

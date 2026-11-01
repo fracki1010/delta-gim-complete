@@ -7,6 +7,7 @@ import { routes } from '../src/app/router';
 import type { AuthUser } from '../src/features/auth/types';
 import type { CreditMovement, Pass, PassSummary } from '../src/features/passes/types';
 import { ProfilePage } from '../src/features/profile/pages/ProfilePage';
+import type { MyHealth } from '../src/features/users/types';
 import { renderWithProviders, renderWithRouter } from './utils/renderWithProviders';
 
 const WAIT = { timeout: 5_000 } as const;
@@ -56,6 +57,25 @@ const movements: CreditMovement[] = [
   },
 ];
 
+const myHealth: MyHealth = {
+  healthRecord: {
+    conditions: ['asthma'],
+    allergies: 'Penicillin',
+    restrictions: 'No high-impact classes',
+    emergencyContact: { name: 'Jane Runner', relationship: 'Madre', phone: '+54 11 5555 1234' },
+    declaredBy: 'user-reception',
+    declaredAt: '2026-02-01T10:00:00.000Z',
+  },
+  healthSummary: { alert: true, conditions: ['asthma'], allergies: true, restrictions: true },
+  medical: { status: 'valid', expiresAt: '2030-01-01T00:00:00.000Z' },
+};
+
+const noHealth: MyHealth = {
+  healthRecord: null,
+  healthSummary: { alert: false, conditions: [], allergies: false, restrictions: false },
+  medical: { status: 'none', expiresAt: null },
+};
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -67,6 +87,7 @@ interface StubOptions {
   readonly passes?: readonly Pass[];
   readonly summary?: PassSummary;
   readonly history?: readonly CreditMovement[];
+  readonly health?: MyHealth;
   readonly failPasses?: boolean;
 }
 
@@ -75,12 +96,14 @@ function stubProfile({
   passes = [pass],
   summary: passSummary = summary,
   history = movements,
+  health = myHealth,
   failPasses = false,
 }: StubOptions = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
 
+    if (path.endsWith('/users/me/health')) return Promise.resolve(json(health));
     if (path.endsWith('/passes/me/history')) return Promise.resolve(json({ movements: history }));
     if (path.endsWith('/passes/me')) {
       return failPasses
@@ -211,6 +234,31 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('heading', { name: 'Cuota' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Membresía' })).toBeNull();
     expect(screen.queryByText(/sesiones ilimitadas/i)).toBeNull();
+  });
+
+  it('renders the read-only medical record card', async () => {
+    renderProfile();
+
+    const ficha = await screen.findByTestId('profile-health', {}, WAIT);
+    expect(await within(ficha).findByText('Apto: Vigente', {}, WAIT)).toBeInTheDocument();
+    expect(within(ficha).getByText('Con alertas médicas')).toBeInTheDocument();
+    expect(within(ficha).getByText('Asma')).toBeInTheDocument();
+    expect(within(ficha).getByText('Jane Runner · Madre')).toBeInTheDocument();
+    expect(within(ficha).getByText('+54 11 5555 1234')).toBeInTheDocument();
+    expect(within(ficha).getByText('No high-impact classes')).toBeInTheDocument();
+  });
+
+  it('shows the empty state when the administration has not loaded the record', async () => {
+    renderProfile({ health: noHealth });
+
+    const ficha = await screen.findByTestId('profile-health', {}, WAIT);
+    expect(
+      await within(ficha).findByText(
+        'La administración todavía no cargó tu ficha médica.',
+        {},
+        WAIT,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows Spanish error states when the balance cannot load', async () => {

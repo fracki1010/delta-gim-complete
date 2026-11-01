@@ -19,6 +19,9 @@ import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
 import { useMyPassHistory, useMyPasses } from '../../passes/hooks';
 import { formatPassInstant } from '../../passes/lib/format';
+import { healthConditionLabel, MEDICAL_STATUS_LABELS } from '../../users/health';
+import { useMyHealthRecord } from '../../users/hooks';
+import type { MedicalStatus } from '../../users/types';
 
 function initialOf(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?';
@@ -26,6 +29,13 @@ function initialOf(name: string): string {
 
 function activePassLabel(count: number): string {
   return count === 1 ? 'pase activo' : 'pases activos';
+}
+
+/** Tone for the read-only certificate chip shown on the member card. */
+function aptoTone(status: MedicalStatus): 'success' | 'error' | 'default' {
+  if (status === 'valid') return 'success';
+  if (status === 'expired') return 'error';
+  return 'default';
 }
 
 function LoadingState({ label }: { readonly label: string }) {
@@ -46,8 +56,11 @@ export function ProfilePage() {
   const { user, logout } = useAuth();
   const passesQuery = useMyPasses();
   const historyQuery = useMyPassHistory();
+  const healthQuery = useMyHealthRecord();
 
   const summary = passesQuery.data?.summary;
+  const health = healthQuery.data;
+  const healthRecord = health?.healthRecord ?? null;
 
   const handleLogout = async () => {
     await logout();
@@ -227,6 +240,116 @@ export function ProfilePage() {
                   </Box>
                 </Stack>
               </Stack>
+            )}
+          </Paper>
+
+          <Paper
+            data-testid="profile-health"
+            elevation={0}
+            component="section"
+            aria-labelledby="profile-health-title"
+            sx={{
+              p: 2.5,
+              borderRadius: 3,
+              bgcolor: theme.tokens.color.surfaceContainerLow,
+              border: 1,
+              borderColor: 'divider',
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ mb: 1.5, alignItems: 'center' }}>
+              <MaterialSymbol name="health_and_safety" size={22} />
+              <Typography id="profile-health-title" variant="h6" component="h2">
+                Ficha médica
+              </Typography>
+            </Stack>
+
+            {healthQuery.isPending ? (
+              <LoadingState label="Cargando ficha médica…" />
+            ) : healthQuery.isError ? (
+              <Typography variant="body2" color="text.secondary">
+                No disponible.
+              </Typography>
+            ) : healthRecord && health ? (
+              <Stack spacing={1.5}>
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  sx={{ flexWrap: 'wrap', rowGap: 0.75, alignItems: 'center' }}
+                >
+                  <Chip
+                    size="small"
+                    color={aptoTone(health.medical.status)}
+                    label={`Apto: ${MEDICAL_STATUS_LABELS[health.medical.status]}`}
+                  />
+                  {health.healthSummary.alert ? (
+                    <Chip
+                      size="small"
+                      color="warning"
+                      variant="outlined"
+                      label="Con alertas médicas"
+                    />
+                  ) : (
+                    <Chip size="small" color="success" variant="outlined" label="Sin alertas" />
+                  )}
+                </Stack>
+
+                <Box>
+                  <Typography variant="caption" color="text.secondary" component="p">
+                    Condiciones
+                  </Typography>
+                  {healthRecord.conditions.length > 0 ? (
+                    <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
+                      {healthRecord.conditions.map((condition) => (
+                        <Chip
+                          key={condition}
+                          size="small"
+                          variant="outlined"
+                          label={healthConditionLabel(condition, healthRecord.otherCondition)}
+                        />
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      Sin condiciones registradas.
+                    </Typography>
+                  )}
+                </Box>
+
+                {healthRecord.allergies ? (
+                  <Typography variant="body2" component="p">
+                    <Box component="span" sx={{ color: 'text.secondary' }}>
+                      Alergias:{' '}
+                    </Box>
+                    {healthRecord.allergies}
+                  </Typography>
+                ) : null}
+
+                <Box>
+                  <Typography variant="caption" color="text.secondary" component="p">
+                    Contacto de emergencia
+                  </Typography>
+                  <Typography variant="body2" component="p">
+                    {healthRecord.emergencyContact.name} ·{' '}
+                    {healthRecord.emergencyContact.relationship}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" component="p">
+                    {healthRecord.emergencyContact.phone}
+                  </Typography>
+                </Box>
+
+                {healthRecord.restrictions ? (
+                  <Typography variant="body2" component="p">
+                    <Box component="span" sx={{ color: 'text.secondary' }}>
+                      Restricciones:{' '}
+                    </Box>
+                    {healthRecord.restrictions}
+                  </Typography>
+                ) : null}
+              </Stack>
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                La administración todavía no cargó tu ficha médica.
+              </Typography>
             )}
           </Paper>
 

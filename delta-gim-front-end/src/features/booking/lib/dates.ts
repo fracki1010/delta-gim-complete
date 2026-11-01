@@ -35,6 +35,21 @@ export function todayDateKey(date: Date = new Date()): string {
   return localDateKey(date);
 }
 
+/** True when the runtime can resolve `timeZone` as an IANA zone. */
+export function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Today's calendar date in `timeZone`, as a `YYYY-MM-DD` key. */
+export function todayDateKeyInZone(timeZone: string, date: Date = new Date()): string {
+  return toDateKey(date.toISOString(), isValidTimeZone(timeZone) ? timeZone : 'UTC');
+}
+
 const dateKeyFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function dateKeyFormatter(timeZone: string): Intl.DateTimeFormat {
@@ -83,8 +98,18 @@ export function buildWeekDays(startKey: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDaysToKey(startKey, index));
 }
 
-/** The zone used to group the agenda: the modal session zone, else the browser's. */
-export function resolveAgendaTimeZone(sessions: readonly Pick<Session, 'timezone'>[]): string {
+/**
+ * The zone used to group the agenda: the gym zone when the tenant configured
+ * one, else the modal session zone, else the browser's own zone.
+ */
+export function resolveAgendaTimeZone(
+  sessions: readonly Pick<Session, 'timezone'>[],
+  preferredZone?: string | null,
+): string {
+  if (preferredZone && isValidTimeZone(preferredZone)) {
+    return preferredZone;
+  }
+
   const counts = new Map<string, number>();
   for (const session of sessions) {
     counts.set(session.timezone, (counts.get(session.timezone) ?? 0) + 1);

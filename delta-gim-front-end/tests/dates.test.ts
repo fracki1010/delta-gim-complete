@@ -7,6 +7,7 @@ import {
   resolveAgendaTimeZone,
   startOfWeek,
   toDateKey,
+  todayDateKeyInZone,
 } from '../src/features/booking/lib/dates';
 
 function sessionFixture(id: string, startAt: string): Session {
@@ -72,6 +73,33 @@ describe('agenda dates', () => {
     const grouped = groupSessionsByDay([late, early], 'America/Mexico_City');
 
     expect(grouped['2026-03-07']?.map((session) => session.id)).toEqual(['early', 'late']);
+  });
+
+  it('keeps a late-night class under its gym day', () => {
+    // 22:00 in Buenos Aires (UTC-3) on 2026-06-10 is already 2026-06-11 in UTC.
+    const late = sessionFixture('late', '2026-06-11T01:00:00Z');
+    const previousNight = sessionFixture('previous', '2026-06-10T02:00:00Z');
+
+    const grouped = groupSessionsByDay([late, previousNight], 'America/Argentina/Buenos_Aires');
+
+    expect(grouped['2026-06-10']?.map((session) => session.id)).toEqual(['late']);
+    expect(grouped['2026-06-09']?.map((session) => session.id)).toEqual(['previous']);
+  });
+
+  it('prefers the gym zone configured in settings', () => {
+    const sessions = [{ timezone: 'America/Mexico_City' }];
+
+    expect(resolveAgendaTimeZone(sessions, 'America/Argentina/Buenos_Aires')).toBe(
+      'America/Argentina/Buenos_Aires',
+    );
+    expect(resolveAgendaTimeZone(sessions, 'Mars/Olympus')).toBe('America/Mexico_City');
+  });
+
+  it('derives today in the gym zone', () => {
+    const instant = new Date('2026-06-11T01:00:00Z');
+
+    expect(todayDateKeyInZone('America/Argentina/Buenos_Aires', instant)).toBe('2026-06-10');
+    expect(todayDateKeyInZone('UTC', instant)).toBe('2026-06-11');
   });
 
   it('resolves the modal session zone', () => {

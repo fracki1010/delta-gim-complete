@@ -825,11 +825,12 @@ describe('admin weekly schedule', () => {
   });
 
   it('renders a forbidden state instead of the agenda on a 403', async () => {
+    // A fresh Response per call: a real fetch never replays a consumed body.
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(json({ error: { code: 'FORBIDDEN', message: 'Missing role' } }, 403)),
+      vi.fn(() =>
+        Promise.resolve(json({ error: { code: 'FORBIDDEN', message: 'Missing role' } }, 403)),
+      ),
     );
     renderSchedule();
 

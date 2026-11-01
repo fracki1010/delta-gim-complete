@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -26,6 +26,7 @@ import type { Activity, ActivityCategory } from '../../activities/types';
 import { ACTIVITY_CATEGORIES } from '../../activities/validation';
 import { hasAnyRole } from '../../auth/roles';
 import { useAuth } from '../../auth/hooks';
+import { useSettings } from '../../settings/hooks';
 import {
   buildWeekDays,
   formatDayChip,
@@ -562,6 +563,7 @@ export function SchedulePage() {
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
+  const settingsQuery = useSettings();
   const { from, to } = agendaRange('week', anchor);
   const sessionsQuery = useAgenda(from, to, {
     coachId,
@@ -588,9 +590,24 @@ export function SchedulePage() {
 
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
   const days = useMemo(() => buildWeekDays(from), [from]);
-  // The week is grouped in the agenda's own zone so a late class never jumps days.
-  const timeZone = useMemo(() => resolveAgendaTimeZone(sessions), [sessions]);
+  // The week is grouped in the gym zone so a late class never jumps days.
+  const timeZone = useMemo(
+    () => resolveAgendaTimeZone(sessions, settingsQuery.data?.timezone),
+    [sessions, settingsQuery.data?.timezone],
+  );
   const today = useMemo(() => toDateKey(new Date().toISOString(), timeZone), [timeZone]);
+  // Re-anchor once when the gym zone arrives so the default week follows the
+  // gym clock; later navigation stays fully manual.
+  const anchoredToGymZone = useRef(false);
+  useEffect(() => {
+    if (anchoredToGymZone.current || !settingsQuery.data) {
+      return;
+    }
+    anchoredToGymZone.current = true;
+    if (!days.includes(today)) {
+      setAnchor(today);
+    }
+  }, [settingsQuery.data, days, today]);
   const activities = useMemo(
     () => new Map((activitiesQuery.data ?? []).map((activity) => [activity.id, activity])),
     [activitiesQuery.data],

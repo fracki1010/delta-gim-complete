@@ -18,6 +18,7 @@ import type { ActivityCategory } from '../../activities/types';
 import { ACTIVITY_CATEGORIES } from '../../activities/validation';
 import { useBookSession, useMyBookings } from '../../bookings/hooks';
 import { useAgenda } from '../../sessions/hooks';
+import { useSettings } from '../../settings/hooks';
 import { useJoinWaitlist } from '../../waitlist/hooks';
 import { ActivityFilterPills } from '../components/ActivityFilterPills';
 import type { ActivityFilter, ActivityFilterOption } from '../components/ActivityFilterPills';
@@ -32,6 +33,7 @@ import {
   groupSessionsByDay,
   resolveAgendaTimeZone,
   todayDateKey,
+  todayDateKeyInZone,
 } from '../lib/dates';
 
 const CATEGORY_ORDER: readonly ActivityCategory[] = ACTIVITY_CATEGORIES;
@@ -44,12 +46,15 @@ export function BookingPage() {
 
   // The agenda is a rolling seven-day window from today. Past days cannot be
   // booked, so showing them reads as "nothing available".
+  const settingsQuery = useSettings();
   const [weekStart, setWeekStart] = useState(() => todayDateKey());
   const [selectedDay, setSelectedDay] = useState(() => todayDateKey());
   const [category, setCategory] = useState<ActivityFilter>('all');
   // Once the member picks a day, the agenda must never move it for them.
   const manualDaySelection = useRef(false);
-  const today = todayDateKey();
+  // Re-anchor once when the gym zone arrives, because "today" may differ from
+  // the browser's day. After that the member owns the visible range.
+  const anchoredToGymZone = useRef(false);
 
   const days = useMemo(() => buildWeekDays(weekStart), [weekStart]);
   const weekEnd = days[6] ?? weekStart;
@@ -102,8 +107,23 @@ export function BookingPage() {
     });
   };
 
-  const timeZone = useMemo(() => resolveAgendaTimeZone(sessions), [sessions]);
+  const timeZone = useMemo(
+    () => resolveAgendaTimeZone(sessions, settingsQuery.data?.timezone),
+    [sessions, settingsQuery.data?.timezone],
+  );
+  const today = useMemo(() => todayDateKeyInZone(timeZone), [timeZone]);
   const grouped = useMemo(() => groupSessionsByDay(sessions, timeZone), [sessions, timeZone]);
+
+  useEffect(() => {
+    if (anchoredToGymZone.current || !settingsQuery.data) {
+      return;
+    }
+    anchoredToGymZone.current = true;
+    if (!days.includes(today)) {
+      setWeekStart(today);
+      setSelectedDay(today);
+    }
+  }, [settingsQuery.data, days, today]);
 
   // An empty "today" should not look like a dead week: once the agenda settles,
   // advance to the first upcoming day with sessions. Manual choices win.

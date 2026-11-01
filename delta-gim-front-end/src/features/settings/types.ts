@@ -14,6 +14,11 @@ export interface CreditPackage {
 export interface TenantSettings {
   whatsappNumber: string | null;
   supportHours: string | null;
+  /**
+   * IANA zone of the gym. Agenda day keys and date-only boundaries are
+   * resolved here so a late class never slides into the previous day.
+   */
+  timezone: string;
   /** Default credits a class costs when the activity does not override it. */
   creditsPerClass: number;
   /** General credits a personalized class costs without a personal pass. */
@@ -28,6 +33,7 @@ export interface TenantSettings {
 export interface SettingsInput {
   whatsappNumber?: string | null;
   supportHours?: string | null;
+  timezone?: string;
   creditsPerClass?: number;
   generalCreditsForPersonal?: number;
   creditPackages?: CreditPackage[];

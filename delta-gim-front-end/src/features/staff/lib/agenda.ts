@@ -1,4 +1,4 @@
-import { addDaysToKey, startOfWeek } from '../../booking/lib/dates';
+import { addDaysToKey, startOfWeek, toDateKey } from '../../booking/lib/dates';
 
 /** Staff agendas can be inspected one day or one Monday-to-Sunday week at a time. */
 export type AgendaMode = 'day' | 'week';
@@ -32,8 +32,15 @@ export function sessionState(
   return 'live';
 }
 
-/** Local calendar date (`YYYY-MM-DD`) for the browser's current day. */
-export function todayKey(): string {
+/**
+ * Calendar date (`YYYY-MM-DD`) of "today". With a gym zone it follows the gym
+ * clock; without one it falls back to the browser's local date.
+ */
+export function todayKey(timeZone?: string): string {
+  if (timeZone) {
+    return toDateKey(new Date().toISOString(), timeZone);
+  }
+
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
     now.getDate(),

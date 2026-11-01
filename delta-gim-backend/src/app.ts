@@ -16,6 +16,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { notFound } from './middleware/not-found.js';
 import { requestContext } from './middleware/request-context.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { createSecurityHeaders } from './middleware/security-headers.js';
 import { createActivityController } from './modules/activities/activity.controller.js';
 import { createActivityRouter } from './modules/activities/activity.routes.js';
 import { createActivityScheduleService } from './modules/activities/activity-schedule.service.js';
@@ -99,6 +100,8 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const authenticate = createAuthenticate(tokens);
   const eventBus = options.eventBus ?? createEventBus();
 
+  const apiBase = options.apiBasePath ?? env.API_BASE_PATH;
+
   // In-app notifications are best-effort, so every producer receives the same
   // service and owns its own failure handling.
   const notificationService = createNotificationService();
@@ -145,6 +148,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const eventController = createEventController(eventBus);
 
   app.disable('x-powered-by');
+  app.use(createSecurityHeaders(apiBase));
   app.use(requestLogger);
   app.use(
     cors({
@@ -157,7 +161,6 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   app.use(express.json());
   app.use(requestContext);
 
-  const apiBase = options.apiBasePath ?? env.API_BASE_PATH;
   app.use(createCsrfProtection(apiBase));
 
   const api = Router();

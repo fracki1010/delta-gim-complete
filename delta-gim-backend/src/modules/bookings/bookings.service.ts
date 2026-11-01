@@ -1,13 +1,12 @@
 import { Types } from 'mongoose';
 
 import type { Role } from '../../auth/roles.js';
-import { env } from '../../config/env.js';
 import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
-import { attendanceOpensAt } from './attendance-window.js';
+import { attendanceClosesAt, attendanceOpensAt } from './attendance-window.js';
 import { releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
 import { chargeActivity } from './credit-charge.js';
@@ -16,6 +15,7 @@ import { refundBookingCredit } from './credit.js';
 import { toBookingView, type BookingView, type ListMyBookingsQuery } from './bookings.schemas.js';
 import { noopNotificationPort, type NotificationPort } from './ports.js';
 import { createPassService, type PassService } from '../passes/passes.service.js';
+import { createSettingsService, type SettingsService } from '../settings/settings.service.js';
 import { resolveRosterMembers } from '../users/member-lookup.js';
 import { promoteNextWaiter } from '../waitlist/promotion.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
@@ -23,8 +23,8 @@ import type { SessionLike } from '../sessions/sessions.schemas.js';
 export interface BookingServiceDeps {
   notificationPort?: NotificationPort;
   passService?: PassService;
-  /** Overrides the validated runtime window; tests inject `0` for legacy rules. */
-  attendanceWindowMinutes?: number;
+  /** Resolves the tenant's check-in grace minutes for the attendance window. */
+  settingsService?: SettingsService;
 }
 
 export interface BookingService {
@@ -107,7 +107,7 @@ function reservationError(session: SessionLike | null, now: Date): AppError {
 export function createBookingService(deps: BookingServiceDeps = {}): BookingService {
   const notificationPort = deps.notificationPort ?? noopNotificationPort;
   const passService = deps.passService ?? createPassService();
-  const attendanceWindowMinutes = deps.attendanceWindowMinutes ?? env.ATTENDANCE_WINDOW_MINUTES;
+  const settingsService = deps.settingsService ?? createSettingsService();
 
   /**
    * Give back a credit that was consumed before a booking row existed. Failures
@@ -395,11 +395,17 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       const session = await loadSession(tenant, sessionObjectId);
       const now = new Date();
 
-      // Attendance opens `attendanceWindowMinutes` before the start; `0` keeps
-      // the legacy post-start rule.
-      const opensAt = attendanceOpensAt(session.startAt, attendanceWindowMinutes);
+      // Check-in opens exactly at the start and stays open through the end plus
+      // the tenant's configured grace. Both bounds are inclusive.
+      const opensAt = attendanceOpensAt(session.startAt);
       if (now.getTime() < opensAt.getTime()) {
-        throw new AppError(409, 'SESSION_NOT_STARTED', 'La sesión aún no ha comenzado');
+        throw new AppError(409, 'SESSION_NOT_STARTED', 'La clase todavía no empezó.');
+      }
+
+      const { checkInGraceMinutes } = await settingsService.getSettings(tenantId);
+      const closesAt = attendanceClosesAt(session.endAt, checkInGraceMinutes);
+      if (now.getTime() > closesAt.getTime()) {
+        throw new AppError(409, 'CHECK_IN_CLOSED', 'El check-in ya cerró.');
       }
 
       const exists = await BookingModel.exists({

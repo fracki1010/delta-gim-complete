@@ -50,6 +50,7 @@ export async function seedActivity(
 export interface SeedTenantSettingsOptions {
   creditsPerClass?: number;
   generalCreditsForPersonal?: number;
+  checkInGraceMinutes?: number;
 }
 
 /** Persist tenant pricing overrides so cost resolution has something to read. */
@@ -63,11 +64,15 @@ export async function seedTenantSettings(
     ...(options.generalCreditsForPersonal !== undefined
       ? { generalCreditsForPersonal: options.generalCreditsForPersonal }
       : {}),
+    ...(options.checkInGraceMinutes !== undefined
+      ? { checkInGraceMinutes: options.checkInGraceMinutes }
+      : {}),
   });
 }
 
 export interface SeedSessionOptions {
   startAt?: Date;
+  endAt?: Date;
   capacity?: number;
   bookedCount?: number;
   status?: 'scheduled' | 'cancelled';
@@ -83,7 +88,7 @@ export async function seedSession(
     tenantId: new Types.ObjectId(tenantId),
     activityId: new Types.ObjectId(activityId),
     startAt,
-    endAt: new Date(startAt.getTime() + 60 * 60_000),
+    endAt: options.endAt ?? new Date(startAt.getTime() + 60 * 60_000),
     timezone: 'America/New_York',
     capacity: options.capacity ?? 10,
     bookedCount: options.bookedCount ?? 0,

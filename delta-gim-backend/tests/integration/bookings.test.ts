@@ -10,7 +10,6 @@ import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { SessionPoolModel } from '../../src/models/session-pool.js';
 import { UserModel } from '../../src/models/user.js';
-import { createBookingService } from '../../src/modules/bookings/bookings.service.js';
 import { createSession, readHeaders, writeHeaders, type TestSession } from '../helpers/session.js';
 import {
   clearBookingData,
@@ -20,6 +19,7 @@ import {
   seedBooking,
   seedPass,
   seedSession,
+  seedTenantSettings,
   seedUser,
   TENANT_A,
   TENANT_B,
@@ -34,6 +34,7 @@ let receptionA: TestSession;
 let adminA: TestSession;
 let coachA: TestSession;
 let memberB: TestSession;
+let adminB: TestSession;
 
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
@@ -87,6 +88,13 @@ beforeAll(async () => {
     name: 'Member B',
     tenantId: TENANT_B,
     roles: ['member'],
+  });
+  adminB = await createSession({
+    userId: '64b7f0c2f1a2b3c4d5e6f722',
+    email: 'admin@tenant-b.test',
+    name: 'Admin B',
+    tenantId: TENANT_B,
+    roles: ['admin'],
   });
 });
 
@@ -579,30 +587,13 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
 
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('SESSION_NOT_STARTED');
+    expect(response.body.error.message).toBe('La clase todavía no empezó.');
   });
 
-  it('accepts attendance inside the configured window', async () => {
+  it('rejects attendance before the start and leaves the booking booked', async () => {
     const activityId = await seedActivity(TENANT_A);
     const sessionId = await seedSession(TENANT_A, activityId, {
       startAt: new Date(Date.now() + 20 * 60_000),
-      bookedCount: 1,
-    });
-    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
-
-    const response = await request(app)
-      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
-      .set(writeHeaders(coachA))
-      .send({ status: 'attended' });
-
-    expect(response.status).toBe(200);
-    expect(response.body.booking.status).toBe('attended');
-    expect(response.body.booking.attendedAt).toBeTruthy();
-  });
-
-  it('rejects attendance before the window opens and leaves the booking booked', async () => {
-    const activityId = await seedActivity(TENANT_A);
-    const sessionId = await seedSession(TENANT_A, activityId, {
-      startAt: new Date(Date.now() + 40 * 60_000),
       bookedCount: 1,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
@@ -617,19 +608,110 @@ describe('PATCH /api/sessions/:sessionId/bookings/:bookingId/attendance', () => 
     expect((await BookingModel.findById(bookingId).lean())?.status).toBe('booked');
   });
 
-  it('requires the start when the window is zero', async () => {
+  it('accepts attendance at or after the start', async () => {
     const activityId = await seedActivity(TENANT_A);
     const sessionId = await seedSession(TENANT_A, activityId, {
-      startAt: new Date(Date.now() + 20 * 60_000),
+      startAt: new Date(Date.now() - 1_000),
       bookedCount: 1,
     });
     const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
-    const service = createBookingService({ attendanceWindowMinutes: 0 });
 
-    await expect(
-      service.markAttendance(TENANT_A, sessionId, bookingId, 'attended'),
-    ).rejects.toMatchObject({ status: 409, code: 'SESSION_NOT_STARTED' });
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.booking.status).toBe('attended');
+    expect(response.body.booking.attendedAt).toBeTruthy();
+  });
+
+  it('accepts attendance inside the grace after the end', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date(Date.now() - 120 * 60_000),
+      endAt: new Date(Date.now() - 60 * 60_000),
+      bookedCount: 1,
+    });
+    await seedTenantSettings(TENANT_A, { checkInGraceMinutes: 120 });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.booking.status).toBe('attended');
+  });
+
+  it('rejects attendance after the end plus the grace', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    // End two hours ago; the default grace is 60 minutes, so check-in is closed.
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date(Date.now() - 180 * 60_000),
+      endAt: new Date(Date.now() - 120 * 60_000),
+      bookedCount: 1,
+    });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('CHECK_IN_CLOSED');
+    expect(response.body.error.message).toBe('El check-in ya cerró.');
     expect((await BookingModel.findById(bookingId).lean())?.status).toBe('booked');
+  });
+
+  it('closes at the end when the grace is zero', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, {
+      startAt: new Date(Date.now() - 120 * 60_000),
+      endAt: new Date(Date.now() - 60 * 60_000),
+      bookedCount: 1,
+    });
+    await seedTenantSettings(TENANT_A, { checkInGraceMinutes: 0 });
+    const bookingId = await seedBooking(TENANT_A, sessionId, memberA1.actor.userId);
+
+    const response = await request(app)
+      .patch(`/api/sessions/${sessionId}/bookings/${bookingId}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('CHECK_IN_CLOSED');
+  });
+
+  it('reads the grace from the session tenant', async () => {
+    const activityA = await seedActivity(TENANT_A);
+    const activityB = await seedActivity(TENANT_B);
+    const endedSession = {
+      startAt: new Date(Date.now() - 120 * 60_000),
+      endAt: new Date(Date.now() - 60 * 60_000),
+      bookedCount: 1,
+    };
+    const sessionA = await seedSession(TENANT_A, activityA, endedSession);
+    const sessionB = await seedSession(TENANT_B, activityB, endedSession);
+    await seedTenantSettings(TENANT_A, { checkInGraceMinutes: 120 });
+    await seedTenantSettings(TENANT_B, { checkInGraceMinutes: 0 });
+    const bookingA = await seedBooking(TENANT_A, sessionA, memberA1.actor.userId);
+    const bookingB = await seedBooking(TENANT_B, sessionB, memberB.actor.userId);
+
+    const insideGrace = await request(app)
+      .patch(`/api/sessions/${sessionA}/bookings/${bookingA}/attendance`)
+      .set(writeHeaders(coachA))
+      .send({ status: 'attended' });
+    const outsideGrace = await request(app)
+      .patch(`/api/sessions/${sessionB}/bookings/${bookingB}/attendance`)
+      .set(writeHeaders(adminB))
+      .send({ status: 'attended' });
+
+    expect(insideGrace.status).toBe(200);
+    expect(outsideGrace.status).toBe(409);
+    expect(outsideGrace.body.error.code).toBe('CHECK_IN_CLOSED');
   });
 
   it('lets a coach mark attendance once the session started', async () => {

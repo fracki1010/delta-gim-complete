@@ -144,35 +144,6 @@ describe('parseAllowedOrigins', () => {
   });
 });
 
-describe('ATTENDANCE_WINDOW_MINUTES', () => {
-  it('defaults to 30 when the key is absent', () => {
-    expect(parseEnv(validSource).ATTENDANCE_WINDOW_MINUTES).toBe(30);
-  });
-
-  it('accepts a non-negative override including zero', () => {
-    expect(
-      parseEnv({ ...validSource, ATTENDANCE_WINDOW_MINUTES: '45' }).ATTENDANCE_WINDOW_MINUTES,
-    ).toBe(45);
-    expect(
-      parseEnv({ ...validSource, ATTENDANCE_WINDOW_MINUTES: '0' }).ATTENDANCE_WINDOW_MINUTES,
-    ).toBe(0);
-  });
-
-  it('rejects negative, fractional, and non-numeric values naming the key', () => {
-    for (const value of ['-5', '1.5', 'soon']) {
-      try {
-        parseEnv({ ...validSource, ATTENDANCE_WINDOW_MINUTES: value });
-        throw new Error(`expected ${value} to be rejected`);
-      } catch (error) {
-        expect(error).toBeInstanceOf(EnvValidationError);
-        expect((error as EnvValidationError).issues.join('\n')).toContain(
-          'ATTENDANCE_WINDOW_MINUTES',
-        );
-      }
-    }
-  });
-});
-
 describe('API_BASE_PATH', () => {
   it('defaults to /api when the key is absent', () => {
     expect(parseEnv(validSource).API_BASE_PATH).toBe('/api');

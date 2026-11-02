@@ -19,7 +19,7 @@ import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { ApiError } from '../../../lib/api-client';
 import { useAuth } from '../../auth/hooks';
-import { highestRole, isSuperAdmin, roleLabel } from '../../auth/roles';
+import { hasAnyRole, highestRole, isSuperAdmin, roleLabel } from '../../auth/roles';
 import type { Role } from '../../auth/types';
 import { useUpdateUser, useUsers } from '../../users/hooks';
 import type { EditableUserStatus, UserSummary } from '../../users/types';
@@ -32,6 +32,7 @@ import {
 } from '../../team/types';
 import { InvitationCardDialog } from '../../team/components/InvitationCardDialog';
 import RegistrationShareSheet from '../../team/components/RegistrationShareSheet';
+import { AssignRoleDialog } from '../components/AssignRoleDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { FormDialog } from '../components/FormDialog';
@@ -367,6 +368,7 @@ export function TeamPage() {
   const [editRoles, setEditRoles] = useState<InvitableRole[]>([]);
   const [editStatus, setEditStatus] = useState<EditableUserStatus>('active');
   const [editError, setEditError] = useState<string | null>(null);
+  const [assignOpen, setAssignOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const invitationsQuery = useInvitations();
@@ -375,6 +377,8 @@ export function TeamPage() {
   const revokeMutation = useRevokeInvitation();
   const updateMutation = useUpdateUser();
   const currentUserId = actor?.id ?? null;
+  // Superadmins pass automatically; the route guards the page for admins too.
+  const canManageRoles = hasAnyRole(actor?.roles ?? [], ['admin']);
 
   const invitations = invitationsQuery.data ?? [];
   const staff = (usersQuery.data ?? []).filter((user) =>
@@ -480,6 +484,16 @@ export function TeamPage() {
     setEditError(null);
   };
 
+  const openAssign = () => {
+    setAssignOpen(true);
+  };
+
+  /** Close the directory picker before opening the shared role editor. */
+  const selectAssignUser = (user: UserSummary) => {
+    setAssignOpen(false);
+    openEdit(user);
+  };
+
   const submitEdit = async () => {
     if (!editUser) return;
 
@@ -556,6 +570,16 @@ export function TeamPage() {
           >
             Invitar personal
           </Button>
+          {canManageRoles ? (
+            <Button
+              variant="outlined"
+              onClick={openAssign}
+              startIcon={<MaterialSymbol name="manage_accounts" size={18} />}
+              sx={{ minHeight: 44 }}
+            >
+              Asignar rol
+            </Button>
+          ) : null}
           <Button
             variant="outlined"
             onClick={() => setShareOpen(true)}
@@ -804,6 +828,13 @@ export function TeamPage() {
           </Typography>
         </Box>
       </Card>
+
+      <AssignRoleDialog
+        open={assignOpen && canManageRoles}
+        currentUserId={currentUserId}
+        onClose={() => setAssignOpen(false)}
+        onSelect={selectAssignUser}
+      />
 
       <FormDialog
         open={inviteOpen}

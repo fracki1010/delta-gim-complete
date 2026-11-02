@@ -22,6 +22,16 @@ const admin: AuthUser = {
   status: 'active',
 };
 
+const coach: AuthUser = {
+  id: 'coach-1',
+  email: 'ana@example.com',
+  displayName: 'Coach Ana',
+  avatarUrl: null,
+  roles: ['coach'],
+  tenantId: 'tenant-1',
+  status: 'active',
+};
+
 const USERS: readonly UserSummary[] = [
   {
     ...EMPTY_PROFILE,
@@ -112,7 +122,7 @@ function stubTeam(patchFailure?: PatchFailure) {
   return { fetchMock, users };
 }
 
-function renderTeam() {
+function renderTeam(actor: AuthUser = admin) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: 0 } },
   });
@@ -120,7 +130,7 @@ function renderTeam() {
   return render(
     <ThemeProvider theme={theme} defaultMode="dark">
       <QueryClientProvider client={queryClient}>
-        <AuthProvider initialUser={admin}>
+        <AuthProvider initialUser={actor}>
           <TeamPage />
         </AuthProvider>
       </QueryClientProvider>
@@ -210,5 +220,64 @@ describe('admin user editing', () => {
       await within(dialog).findByText('No se puede editar a un superadministrador', {}, WAIT),
     ).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('finds a member-only user, prefills their roles and refreshes after promotion', async () => {
+    const { fetchMock } = stubTeam();
+    const user = userEvent.setup();
+    renderTeam();
+
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Asignar rol' }));
+
+    const picker = await screen.findByRole('dialog', { name: 'Asignar rol' }, WAIT);
+    await user.type(within(picker).getByLabelText('Buscar usuario'), 'ada');
+
+    const results = await screen.findByRole('list', { name: 'Usuarios encontrados' }, WAIT);
+    expect(within(results).getByText('Ada Lovelace')).toBeInTheDocument();
+    // The actor and the bootstrap superadmin are never offered.
+    expect(within(results).queryByText('Admin User')).toBeNull();
+    expect(within(results).queryByText('Root User')).toBeNull();
+
+    await user.click(within(results).getByRole('button', { name: /Ada Lovelace/ }));
+    // Let the picker finish its exit before the shared editor takes focus.
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          'Busca a cualquier persona del gimnasio por nombre o correo y ajusta sus roles.',
+        ),
+      ).toBeNull(),
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Editar a Ada Lovelace' }, WAIT);
+    expect(within(dialog).getByRole('combobox', { name: 'Roles' })).toHaveTextContent('Socio');
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Roles' }));
+    await user.click(await screen.findByRole('option', { name: 'Administrador' }));
+    // A multiple select keeps its menu open; close it before saving.
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Usuario actualizado.', {}, WAIT)).toBeInTheDocument();
+
+    const patchCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({
+      roles: ['member', 'admin'],
+      status: 'active',
+    });
+
+    await waitFor(() =>
+      expect(within(screen.getByTestId('kpi-staff')).getByText('4')).toBeInTheDocument(),
+    );
+    const staff = await screen.findByRole('list', { name: 'Equipo activo' }, WAIT);
+    expect(within(staff).getByText('Ada Lovelace')).toBeInTheDocument();
+  });
+
+  it('hides the role assignment action from staff without admin rights', async () => {
+    stubTeam();
+    renderTeam(coach);
+
+    await screen.findByRole('heading', { name: 'Equipo y Accesos' }, WAIT);
+    expect(screen.queryByRole('button', { name: 'Asignar rol' })).toBeNull();
   });
 });

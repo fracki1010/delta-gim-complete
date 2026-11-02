@@ -12,12 +12,26 @@ export interface PromotionNotification {
   bookingId: string;
 }
 
+/** A staff member removed a booking; the member keeps the refunded credits. */
+export interface RemovedFromSessionNotification {
+  tenantId: string;
+  sessionId: string;
+  userId: string;
+  bookingId: string;
+  /** Credits returned to the member's pass; `0` when no credit was consumed. */
+  credits: number;
+}
+
 export interface NotificationPort {
   waitlistPromoted(payload: PromotionNotification): Promise<void>;
+  memberRemoved(payload: RemovedFromSessionNotification): Promise<void>;
 }
 
 export const noopNotificationPort: NotificationPort = {
   async waitlistPromoted() {
     // Delivery is out of scope; promotion must never depend on it.
+  },
+  async memberRemoved() {
+    // Delivery is out of scope; removal must never depend on it.
   },
 };

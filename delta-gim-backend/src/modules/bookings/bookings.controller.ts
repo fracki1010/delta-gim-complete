@@ -13,6 +13,7 @@ export interface BookingController {
   book: RequestHandler;
   bookOnBehalf: RequestHandler;
   cancel: RequestHandler;
+  removeFromSession: RequestHandler;
   listMine: RequestHandler;
   roster: RequestHandler;
   attendance: RequestHandler;
@@ -59,6 +60,25 @@ export function createBookingController(service: BookingService, bus: EventBus):
       const tenantId = tenantOf(req);
       await service.cancel(tenantId, actorOf(req), req.context.roles, id);
       // Cancelling can promote a waiter, which writes an in-app notification.
+      bus.publish(tenantId, ['agenda', 'bookings', 'notifications']);
+      res.status(204).end();
+    },
+
+    removeFromSession: async (req, res) => {
+      const { sessionId, bookingId } = req.validated.params as {
+        sessionId: string;
+        bookingId: string;
+      };
+      const tenantId = tenantOf(req);
+      await service.removeFromSession(
+        tenantId,
+        actorOf(req),
+        req.context.roles,
+        sessionId,
+        bookingId,
+      );
+      // Removal refunds a credit and can promote a waiter, so the inbox and the
+      // agenda move with the roster.
       bus.publish(tenantId, ['agenda', 'bookings', 'notifications']);
       res.status(204).end();
     },

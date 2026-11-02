@@ -41,6 +41,17 @@ export interface BookingService {
     roles: readonly Role[],
     bookingId: string,
   ): Promise<void>;
+  /**
+   * Remove one member from a session roster. Idempotent: an already cancelled
+   * booking returns without repeating the refund or the notification.
+   */
+  removeFromSession(
+    tenantId: string,
+    actorId: string,
+    roles: readonly Role[],
+    sessionId: string,
+    bookingId: string,
+  ): Promise<void>;
   listMine(tenantId: string, actorId: string, query: ListMyBookingsQuery): Promise<BookingsPage>;
   listForSession(
     tenantId: string,
@@ -410,6 +421,103 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
           now,
           notification: notificationPort,
         });
+      }
+    },
+
+    async removeFromSession(tenantId, actorId, roles, sessionId, bookingId) {
+      const tenant = new Types.ObjectId(tenantId);
+      const sessionObjectId = new Types.ObjectId(sessionId);
+      const bookingObjectId = new Types.ObjectId(bookingId);
+
+      // The session resolves first so a foreign or unknown id stays a 404 and
+      // a coach can only act on their own roster.
+      const session = await loadSession(tenant, sessionObjectId);
+      assertSessionScope(session, actorId, roles);
+
+      const booking = await BookingModel.findOne({
+        _id: bookingObjectId,
+        tenantId: tenant,
+        sessionId: sessionObjectId,
+      }).lean();
+
+      if (!booking) {
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Reserva no encontrada');
+      }
+
+      // Repeating a successful removal is a no-op, not a conflict, so the desk
+      // can retry safely without refunding twice or duplicating the message.
+      if (booking.status === 'cancelled') return;
+
+      if (booking.status !== 'booked') {
+        throw new AppError(
+          409,
+          'BOOKING_NOT_BOOKED',
+          'La reserva no se puede cancelar en su estado actual',
+        );
+      }
+
+      const now = new Date();
+      const cancelled = await BookingModel.findOneAndUpdate(
+        {
+          _id: bookingObjectId,
+          tenantId: tenant,
+          sessionId: sessionObjectId,
+          status: 'booked',
+        },
+        { $set: { status: 'cancelled', cancelledAt: now, cancelledBy: 'staff' } },
+        { returnDocument: 'after' },
+      ).lean();
+
+      // A concurrent removal won the atomic transition; it owns the cascade.
+      if (!cancelled) return;
+
+      // Seat release and credit refund are independent compensations. The
+      // booking-scoped identities keep each side effect at exactly once even if
+      // the session cancellation cascade races this request.
+      await Promise.allSettled([
+        releaseBookingSeat({
+          tenantId: tenant,
+          sessionId: sessionObjectId,
+          bookingId: cancelled._id,
+        }),
+        booking.passId
+          ? refundBookingCredit({
+              tenantId: tenant,
+              bookingId: cancelled._id,
+              expectedPassId: booking.passId,
+              expectedBookedAt: booking.bookedAt,
+              passService,
+              now,
+            })
+          : Promise.resolve(false),
+      ]);
+
+      if (session.status === 'scheduled') {
+        await promoteNextWaiter({
+          tenantId: tenant,
+          sessionId: sessionObjectId,
+          passService,
+          now,
+          notification: notificationPort,
+        });
+      }
+
+      // Rows written before per-class pricing lack `creditsUsed`; those always
+      // consumed one credit. Capacity-only rows returned nothing.
+      const credits = booking.passId ? (booking.creditsUsed ?? 1) : 0;
+      try {
+        await notificationPort.memberRemoved({
+          tenantId,
+          sessionId,
+          userId: String(booking.userId),
+          bookingId: String(cancelled._id),
+          credits,
+        });
+      } catch (error) {
+        logger.error(
+          { err: error, bookingId: String(cancelled._id) },
+          'Member removal notification failed',
+        );
       }
     },
 

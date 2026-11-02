@@ -99,6 +99,8 @@ export interface BookingView {
   cancelledAt?: string;
   cancelledBy?: BookingCancelledBy;
   attendedAt?: string;
+  /** Credits this booking consumed; lets staff show the exact refund. */
+  creditsUsed?: number;
   /** Resolved roster identity; `null` when missing or owned by another tenant. */
   member: MemberSummary | null;
   /** Derived from the member record; lets staff spot risk without the details. */
@@ -118,6 +120,7 @@ export interface BookingLike {
   cancelledBy?: BookingCancelledBy;
   attendedAt?: Date;
   passId?: Types.ObjectId | null;
+  creditsUsed?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -137,6 +140,7 @@ export function toBookingView(
     ...(booking.cancelledAt ? { cancelledAt: booking.cancelledAt.toISOString() } : {}),
     ...(booking.cancelledBy ? { cancelledBy: booking.cancelledBy } : {}),
     ...(booking.attendedAt ? { attendedAt: booking.attendedAt.toISOString() } : {}),
+    ...(booking.creditsUsed !== undefined ? { creditsUsed: booking.creditsUsed } : {}),
     member,
     medicalAlert,
     createdAt: booking.createdAt.toISOString(),

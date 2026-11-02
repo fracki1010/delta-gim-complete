@@ -2,7 +2,11 @@ import { Types } from 'mongoose';
 
 import { ActivityModel } from '../../models/activity.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
-import type { NotificationPort, PromotionNotification } from '../bookings/ports.js';
+import type {
+  NotificationPort,
+  PromotionNotification,
+  RemovedFromSessionNotification,
+} from '../bookings/ports.js';
 import type { NotificationService } from './notifications.service.js';
 
 function formatStart(startAt: Date, timezone: string): string {
@@ -27,6 +31,11 @@ function formatStart(startAt: Date, timezone: string): string {
  * The notification carries the activity, session, and start instant so the
  * inbox can render a useful message without extra reads.
  */
+/** Spanish label for the credits returned when staff remove a member. */
+function refundLabel(credits: number): string {
+  return `${credits} ${credits === 1 ? 'crédito' : 'créditos'}`;
+}
+
 export function createNotificationPort(service: NotificationService): NotificationPort {
   return {
     async waitlistPromoted(payload: PromotionNotification) {
@@ -58,6 +67,45 @@ export function createNotificationPort(service: NotificationService): Notificati
           sessionId: payload.sessionId,
           ...(session ? { startAt: session.startAt.toISOString() } : {}),
           bookingId: payload.bookingId,
+        },
+      });
+    },
+
+    async memberRemoved(payload: RemovedFromSessionNotification) {
+      const tenantId = new Types.ObjectId(payload.tenantId);
+      const session = await ScheduledSessionModel.findOne({
+        _id: new Types.ObjectId(payload.sessionId),
+        tenantId,
+      })
+        .select('activityId startAt timezone')
+        .lean();
+
+      const activity = session
+        ? await ActivityModel.findOne({ _id: session.activityId, tenantId }).select('name').lean()
+        : null;
+
+      const activityName = activity?.name ?? 'la clase';
+      const startLabel = session ? formatStart(session.startAt, session.timezone) : null;
+      const credits = Math.max(0, Math.trunc(payload.credits));
+      const refund =
+        credits > 0
+          ? `Se te devolvieron ${refundLabel(credits)}.`
+          : 'No se descontó ningún crédito.';
+
+      await service.create({
+        tenantId: payload.tenantId,
+        userId: payload.userId,
+        type: 'removed_from_session',
+        title: 'Te quitaron de la clase',
+        body: startLabel
+          ? `Te quitaron de la clase de ${activityName} del ${startLabel}. ${refund}`
+          : `Te quitaron de la clase de ${activityName}. ${refund}`,
+        data: {
+          ...(activity ? { activityId: String(activity._id), activityName: activity.name } : {}),
+          sessionId: payload.sessionId,
+          ...(session ? { startAt: session.startAt.toISOString() } : {}),
+          bookingId: payload.bookingId,
+          credits,
         },
       });
     },

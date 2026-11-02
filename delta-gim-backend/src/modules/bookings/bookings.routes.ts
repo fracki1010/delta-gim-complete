@@ -60,6 +60,15 @@ export function createBookingRouter(
     validate({ params: attendanceParams, body: attendanceBody }),
     controller.attendance,
   );
+  // Staff remove one member from a session. Coaches are narrowed to their own
+  // sessions in the service; the route gate keeps members out.
+  router.delete(
+    '/sessions/:sessionId/bookings/:bookingId',
+    ...guard,
+    requireRole('reception', 'coach', 'admin'),
+    validate({ params: attendanceParams }),
+    controller.removeFromSession,
+  );
 
   router.get(
     '/bookings/me',

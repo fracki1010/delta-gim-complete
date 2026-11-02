@@ -10,10 +10,11 @@ import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
+import { useState } from 'react';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import type { ToastMessage } from '../../../components/ui/Toast';
 import { ApiError } from '../../../lib/api-client';
-import { useMarkAttendance, useSessionRoster } from '../../bookings/hooks';
+import { useMarkAttendance, useRemoveFromSession, useSessionRoster } from '../../bookings/hooks';
 import type { AttendanceStatus } from '../../bookings/api';
 import type { Booking, BookingStatus } from '../../bookings/types';
 import type { MemberSummary } from '../../users/types';
@@ -26,6 +27,7 @@ import {
   checkInWindowState,
   useNow,
 } from '../lib/check-in-window';
+import { ConfirmDialog } from './ConfirmDialog';
 import { QueryStateBoundary } from './QueryStateBoundary';
 import { StatusChip, type StatusTone } from './StatusChip';
 
@@ -69,16 +71,42 @@ function memberName(member: MemberSummary | null | undefined): string {
   return member?.name ?? 'Socio desconocido';
 }
 
+/** Confirmation copy that states exactly how many credits come back. */
+function removalDescription(booking: Booking): string {
+  const credits = booking.creditsUsed ?? 0;
+  const refund =
+    credits > 0
+      ? `Se ${credits === 1 ? 'le devolverá 1 crédito' : `le devolverán ${credits} créditos`} de su pase.`
+      : 'No se descontará ningún crédito.';
+  return `Vas a quitar a ${memberName(booking.member)} de la clase. ${refund}`;
+}
+
+function removalError(error: unknown): string {
+  return error instanceof Error && error.message
+    ? error.message
+    : 'No se pudo quitar al socio. Inténtalo de nuevo.';
+}
+
 interface RosterCardProps {
   readonly booking: Booking;
   readonly pending: boolean;
+  readonly removePending: boolean;
   readonly checkInDisabled: boolean;
   readonly attendedLabel: string;
   readonly onMark: (bookingId: string, status: AttendanceStatus) => void;
+  readonly onRemove: (booking: Booking) => void;
 }
 
 /** One booked member as a touch card; actions disappear once attendance is set. */
-function RosterCard({ booking, pending, checkInDisabled, attendedLabel, onMark }: RosterCardProps) {
+function RosterCard({
+  booking,
+  pending,
+  removePending,
+  checkInDisabled,
+  attendedLabel,
+  onMark,
+  onRemove,
+}: RosterCardProps) {
   const theme = useTheme();
   const { color } = theme.tokens;
   const status = STATUS[booking.status];
@@ -129,23 +157,47 @@ function RosterCard({ booking, pending, checkInDisabled, attendedLabel, onMark }
             <StatusChip label={status.label} tone={status.tone} />
             {booking.status === 'booked' ? (
               <>
-                <Button
-                  size="small"
-                  variant="contained"
-                  disabled={pending || checkInDisabled}
-                  onClick={() => onMark(booking.id, 'attended')}
-                  startIcon={<MaterialSymbol name="how_to_reg" size={16} />}
+                <Stack
+                  role="group"
+                  aria-label="Check-in"
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                 >
-                  {attendedLabel}
-                </Button>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    Check-in
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    disabled={pending || checkInDisabled}
+                    onClick={() => onMark(booking.id, 'attended')}
+                    startIcon={<MaterialSymbol name="how_to_reg" size={16} />}
+                    sx={{ minHeight: 44 }}
+                  >
+                    {attendedLabel}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="error"
+                    disabled={pending || checkInDisabled}
+                    onClick={() => onMark(booking.id, 'no_show')}
+                    sx={{ minHeight: 44 }}
+                  >
+                    Ausente
+                  </Button>
+                </Stack>
                 <Button
                   size="small"
-                  variant="outlined"
+                  variant="text"
                   color="error"
-                  disabled={pending}
-                  onClick={() => onMark(booking.id, 'no_show')}
+                  disabled={removePending}
+                  onClick={() => onRemove(booking)}
+                  startIcon={<MaterialSymbol name="person_remove" size={16} />}
+                  sx={{ minHeight: 44 }}
                 >
-                  Ausente
+                  Quitar de la clase
                 </Button>
               </>
             ) : null}
@@ -167,7 +219,7 @@ export function SessionRoster({
   endAt,
   checkInGraceMinutes,
   onFeedback,
-  attendedLabel = 'Check-in',
+  attendedLabel = 'Presente',
   availableSpots,
   onAddMember,
 }: SessionRosterProps) {
@@ -176,6 +228,8 @@ export function SessionRoster({
   const rosterQuery = useSessionRoster(sessionId);
   const waitlistQuery = useSessionWaitlist(sessionId);
   const attendance = useMarkAttendance();
+  const removal = useRemoveFromSession();
+  const [removeTarget, setRemoveTarget] = useState<Booking | null>(null);
   // Coaches cannot always read tenant settings; the backend stays authoritative.
   const settingsQuery = useSettings();
   const now = useNow();
@@ -199,6 +253,22 @@ export function SessionRoster({
     } catch (error) {
       onFeedback({ message: attendanceError(error), severity: 'warning' });
     }
+  };
+
+  const confirmRemoval = async () => {
+    if (!removeTarget) return;
+    try {
+      await removal.mutateAsync({ sessionId, bookingId: removeTarget.id });
+      setRemoveTarget(null);
+      onFeedback({ message: 'Socio quitado de la clase.', severity: 'success' });
+    } catch (error) {
+      onFeedback({ message: removalError(error), severity: 'warning' });
+    }
+  };
+
+  const closeRemoval = () => {
+    setRemoveTarget(null);
+    removal.reset();
   };
 
   return (
@@ -276,9 +346,11 @@ export function SessionRoster({
                 key={booking.id}
                 booking={booking}
                 pending={attendance.isPending}
+                removePending={removal.isPending}
                 checkInDisabled={windowState !== 'open'}
                 attendedLabel={attendedLabel}
                 onMark={(bookingId, status) => void mark(bookingId, status)}
+                onRemove={setRemoveTarget}
               />
             ))}
           </Stack>
@@ -347,6 +419,17 @@ export function SessionRoster({
           </Card>
         </QueryStateBoundary>
       </Box>
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        title="Quitar de la clase"
+        description={removeTarget ? removalDescription(removeTarget) : ''}
+        confirmLabel="Quitar"
+        isSubmitting={removal.isPending}
+        error={removal.error ? removalError(removal.error) : null}
+        onConfirm={() => void confirmRemoval()}
+        onClose={closeRemoval}
+      />
     </Stack>
   );
 }

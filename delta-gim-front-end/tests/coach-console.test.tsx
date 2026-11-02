@@ -85,6 +85,7 @@ function makeBooking(overrides: Partial<Booking> = {}): Booking {
     userId: 'member-1',
     status: 'booked',
     bookedAt: '2026-10-20T10:00:00.000Z',
+    creditsUsed: 1,
     member: { id: 'member-1', name: 'Ada Lovelace', email: 'ada@example.com' },
     medicalAlert: false,
     createdAt: '2026-10-20T10:00:00.000Z',
@@ -137,6 +138,12 @@ function stubConsoles({
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
     const method = (init?.method ?? 'GET').toUpperCase();
+
+    if (path.includes('/bookings/') && method === 'DELETE') {
+      const bookingId = path.split('/').at(-1);
+      state.roster = state.roster.filter((booking) => booking.id !== bookingId);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
 
     if (path.endsWith('/attendance') && method === 'PATCH') {
       if (attendanceFails) {
@@ -398,6 +405,8 @@ describe('coach console', () => {
       await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
     );
     const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    expect(within(roster).getByRole('button', { name: 'Presente' })).toBeEnabled();
+    expect(within(roster).getByRole('button', { name: 'Ausente' })).toBeEnabled();
     await user.click(within(roster).getByRole('button', { name: 'Presente' }));
 
     expect(await screen.findByText('Ingreso registrado.', {}, WAIT)).toBeInTheDocument();
@@ -432,6 +441,7 @@ describe('coach console', () => {
       await within(roster).findByText('El check-in abre al iniciar la clase.', {}, WAIT),
     ).toBeInTheDocument();
     expect(within(roster).getByRole('button', { name: 'Presente' })).toBeDisabled();
+    expect(within(roster).getByRole('button', { name: 'Ausente' })).toBeDisabled();
   });
 
   it('disables Presente after the grace window closes', async () => {
@@ -454,6 +464,7 @@ describe('coach console', () => {
 
     expect(await within(roster).findByText('El check-in ya cerró.', {}, WAIT)).toBeInTheDocument();
     expect(within(roster).getByRole('button', { name: 'Presente' })).toBeDisabled();
+    expect(within(roster).getByRole('button', { name: 'Ausente' })).toBeDisabled();
   });
 
   it('marks a member as no-show and confirms the change', async () => {
@@ -472,6 +483,31 @@ describe('coach console', () => {
 
     const attendanceCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(String(attendanceCall?.[1]?.body))).toEqual({ status: 'no_show' });
+  });
+
+  it('removes a member after confirming the exact credit refund', async () => {
+    const { fetchMock, state } = stubConsoles();
+    const user = userEvent.setup();
+    renderCoach();
+
+    await user.click(
+      await screen.findByRole('button', { name: /Ver inscriptos \(1\) de Pilates/ }, WAIT),
+    );
+    const roster = await screen.findByRole('region', { name: 'Inscriptos de la sesión' }, WAIT);
+    await user.click(within(roster).getByRole('button', { name: 'Quitar de la clase' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Quitar de la clase' }, WAIT);
+    expect(within(dialog).getByText(/Se le devolverá 1 crédito de su pase/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Quitar' }));
+
+    expect(await screen.findByText('Socio quitado de la clase.', {}, WAIT)).toBeInTheDocument();
+    const deleteCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
+    expect(String(deleteCall?.[0])).toContain('/sessions/session-1/bookings/booking-1');
+    expect(state.roster).toHaveLength(0);
+    await waitFor(() => {
+      expect(within(roster).queryByText('Ada Lovelace')).toBeNull();
+    });
   });
 
   it('surfaces the window rejection and keeps the booking unchanged', async () => {

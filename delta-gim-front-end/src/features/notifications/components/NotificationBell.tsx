@@ -19,6 +19,7 @@ import type { NotificationType } from '../types';
 const TYPE_ICONS: Record<NotificationType, string> = {
   waitlist_promoted: 'event_seat',
   session_cancelled: 'event_busy',
+  removed_from_session: 'person_remove',
   pass_granted: 'confirmation_number',
 };
 

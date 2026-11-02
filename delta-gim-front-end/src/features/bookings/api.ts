@@ -48,6 +48,14 @@ export async function getSessionRoster(sessionId: string): Promise<Booking[]> {
   return bookings;
 }
 
+/**
+ * Staff remove one member from a session. The backend refunds the consumed
+ * credits, releases the seat, notifies the member, and answers `204`.
+ */
+export async function removeFromSession(sessionId: string, bookingId: string): Promise<void> {
+  await apiFetch<void>(`/sessions/${sessionId}/bookings/${bookingId}`, { method: 'DELETE' });
+}
+
 /** Attendance outcome accepted by the staff desk and coach console. */
 export type AttendanceStatus = 'attended' | 'no_show';
 

@@ -10,6 +10,7 @@ import {
   getSessionRoster,
   listMyBookings,
   markAttendance,
+  removeFromSession,
 } from './api';
 import type { AttendanceInput } from './api';
 import type { Booking } from './types';
@@ -199,6 +200,30 @@ export function useMarkAttendance() {
       // The write response omits `member`, so refetch instead of merging it.
       void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.rosterAll() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() });
+    },
+  });
+}
+
+/** Variables for the staff removal action. */
+export interface RemoveFromSessionVariables {
+  readonly sessionId: string;
+  readonly bookingId: string;
+}
+
+/**
+ * Staff removal is not optimistic: the roster row disappears only after the
+ * server confirms the refund, then every derived read is refetched.
+ */
+export function useRemoveFromSession() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ sessionId, bookingId }: RemoveFromSessionVariables) =>
+      removeFromSession(sessionId, bookingId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.rosterAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activities.scheduleAll() });
     },
   });
 }

@@ -17,6 +17,8 @@ export interface Booking {
   cancelledAt?: string;
   cancelledBy?: BookingCancelledBy;
   attendedAt?: string;
+  /** Credits this booking consumed; lets staff show the exact refund. */
+  creditsUsed?: number;
   /** Resolved identity on staff roster reads; `null` on booking/attendance writes. */
   member?: MemberSummary | null;
   /** Derived flag from the member record; never carries the underlying details. */

@@ -50,7 +50,7 @@ export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
   {
     path: '/staff/cash',
     label: 'Caja',
-    subtitle: 'Ventas de paquetes del período',
+    subtitle: 'Ventas, ingresos y egresos del período',
     icon: 'payments',
     allow: ['admin'],
   },

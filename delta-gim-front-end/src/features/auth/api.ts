@@ -1,5 +1,5 @@
-import { ApiError, apiFetch } from '../../lib/api-client';
-import { clearTokens, getRefreshToken, setTokens } from './token-store';
+import { ApiError, apiFetch, refreshSessionOnce } from '../../lib/api-client';
+import { clearTokens, getRefreshToken } from './token-store';
 import type { AuthUser } from './types';
 
 /** The backend always wraps the public actor shape in `{ user }`. */
@@ -38,14 +38,6 @@ export async function loginWithGoogle(
   });
 }
 
-/** Trade a refresh token for a new pair. The backend rotates it on success. */
-export async function refreshSession(refreshToken: string): Promise<AuthSession> {
-  return apiFetch<AuthSession>('/auth/refresh', {
-    method: 'POST',
-    body: JSON.stringify({ refreshToken }),
-  });
-}
-
 /** Revoke the refresh session server-side. Idempotent for missing sessions. */
 export async function logoutSession(refreshToken: string | null): Promise<void> {
   const init: RequestInit = { method: 'POST' };
@@ -75,36 +67,31 @@ function isRefreshRejected(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
-let bootstrapPromise: Promise<AuthUser | null> | null = null;
-
 /**
  * Restore the session from the persisted refresh token. Returns `null` for
  * guests and for a token the server rejects. A transient failure throws
  * {@link SessionUnavailableError} and keeps the token, so a reload or retry can
- * recover the session once the API is reachable again. Single-flight so React
- * StrictMode's double effect cannot rotate the same refresh token twice.
+ * recover the session once the API is reachable again.
+ *
+ * Restoration shares the module-level single-flight in `lib/api-client` with
+ * the `apiFetch` 401 retry and the SSE reconnect. A reload therefore issues at
+ * most one rotation even when a screen request hits 401 at the same time.
  */
-export function bootstrapSession(): Promise<AuthUser | null> {
-  bootstrapPromise ??= (async () => {
-    const refreshToken = getRefreshToken();
-    if (!refreshToken) {
+export async function bootstrapSession(): Promise<AuthUser | null> {
+  if (!getRefreshToken()) {
+    return null;
+  }
+
+  try {
+    const session = await refreshSessionOnce();
+    // The backend returns the actor on refresh; fall back to `/auth/me` for
+    // older payloads that only carry the rotated pair.
+    return session.user ?? (await getCurrentUser());
+  } catch (error) {
+    if (isRefreshRejected(error)) {
+      clearTokens();
       return null;
     }
-
-    try {
-      const session = await refreshSession(refreshToken);
-      setTokens(session);
-      return session.user;
-    } catch (error) {
-      if (isRefreshRejected(error)) {
-        clearTokens();
-        return null;
-      }
-      throw new SessionUnavailableError();
-    }
-  })().finally(() => {
-    bootstrapPromise = null;
-  });
-
-  return bootstrapPromise;
+    throw new SessionUnavailableError();
+  }
 }

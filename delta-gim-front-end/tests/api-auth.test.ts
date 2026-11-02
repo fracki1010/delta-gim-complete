@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTH_EXPIRED_EVENT, ApiError, apiFetch } from '../src/lib/api-client';
+import { AUTH_EXPIRED_EVENT, ApiError, apiFetch, refreshAccessToken } from '../src/lib/api-client';
 import { SessionUnavailableError, bootstrapSession } from '../src/features/auth/api';
+import type { AuthUser } from '../src/features/auth/types';
 import {
   REFRESH_TOKEN_STORAGE_KEY,
   clearTokens,
@@ -207,5 +208,76 @@ describe('bootstrapSession resilience', () => {
 
     expect(getAccessToken()).toBeNull();
     expect(getRefreshToken()).toBeNull();
+  });
+});
+
+describe('shared refresh single-flight', () => {
+  const restoredUser: AuthUser = {
+    id: 'user-1',
+    email: 'member@example.com',
+    displayName: 'Member',
+    avatarUrl: null,
+    roles: ['member'],
+    tenantId: 'tenant-1',
+    status: 'active',
+  };
+
+  beforeEach(() => {
+    clearTokens();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    clearTokens();
+    localStorage.clear();
+  });
+
+  it('shares one refresh between bootstrap and a concurrent 401 retry', async () => {
+    setTokens({ accessToken: 'expired', refreshToken: 'refresh-1' });
+
+    const spy = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/auth/refresh') {
+        return fakeResponse({
+          body: { user: restoredUser, accessToken: 'fresh', refreshToken: 'refresh-2' },
+        });
+      }
+
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      if (headers.Authorization === 'Bearer fresh') {
+        return fakeResponse({ body: { ok: true } });
+      }
+
+      return unauthorized();
+    });
+    vi.stubGlobal('fetch', spy);
+
+    const [restored, payload] = await Promise.all([
+      bootstrapSession(),
+      apiFetch<{ ok: boolean }>('/protected'),
+    ]);
+
+    expect(restored).toEqual(restoredUser);
+    expect(payload).toEqual({ ok: true });
+
+    const refreshCalls = spy.mock.calls.filter(([url]) => url === '/api/auth/refresh');
+    expect(refreshCalls).toHaveLength(1);
+    expect(getAccessToken()).toBe('fresh');
+    expect(getRefreshToken()).toBe('refresh-2');
+  });
+
+  it('coalesces a burst of refreshes during the cooldown window', async () => {
+    setTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' });
+    const spy = stubFetch(
+      fakeResponse({ body: { accessToken: 'fresh', refreshToken: 'refresh-2' } }),
+    );
+
+    await refreshAccessToken();
+    await refreshAccessToken();
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(getAccessToken()).toBe('fresh');
+    expect(getRefreshToken()).toBe('refresh-2');
   });
 });

@@ -1,3 +1,4 @@
+import type { AuthUser } from '../features/auth/types';
 import {
   clearTokens,
   getAccessToken,
@@ -122,34 +123,73 @@ async function perform<T>(path: string, init: RequestInit | undefined): Promise<
   return payload as T;
 }
 
-interface RefreshResponse {
+/** Token pair (plus actor) returned by `POST /auth/refresh`. */
+export interface RefreshSessionPayload {
+  user?: AuthUser;
   accessToken: string;
   refreshToken: string;
 }
 
-let refreshPromise: Promise<void> | null = null;
+/**
+ * After a successful rotation the freshly issued pair is reused for a short
+ * window. A burst of `401`s from requests that were already in flight with the
+ * previous access token therefore retries with the new bearer instead of
+ * rotating the refresh token a second time.
+ */
+const REFRESH_COOLDOWN_MS = 10_000;
+
+let refreshPromise: Promise<RefreshSessionPayload> | null = null;
+let lastRefresh: { at: number; session: RefreshSessionPayload } | null = null;
+
+/**
+ * The last successful rotation, but only while its pair is still the persisted
+ * one and the cooldown has not elapsed. Comparing the stored refresh token
+ * makes logout, login, and test resets invalidate the cache automatically.
+ */
+function freshRotation(): RefreshSessionPayload | null {
+  if (!lastRefresh) {
+    return null;
+  }
+
+  if (Date.now() - lastRefresh.at >= REFRESH_COOLDOWN_MS) {
+    return null;
+  }
+
+  return getRefreshToken() === lastRefresh.session.refreshToken ? lastRefresh.session : null;
+}
 
 /**
  * Exchange the persisted refresh token for a new pair and store it. The backend
  * rotates the refresh token, so parallel refreshes would revoke each other.
  */
-async function refreshTokens(): Promise<void> {
+async function performRefresh(): Promise<RefreshSessionPayload> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) {
     throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
   }
 
-  const session = await perform<RefreshResponse>('/auth/refresh', {
+  const session = await perform<RefreshSessionPayload>('/auth/refresh', {
     method: 'POST',
     body: JSON.stringify({ refreshToken }),
   });
 
   setTokens(session);
+  lastRefresh = { at: Date.now(), session };
+  return session;
 }
 
-/** Single-flight wrapper: concurrent 401s share one refresh round-trip. */
-function refreshSessionOnce(): Promise<void> {
-  refreshPromise ??= refreshTokens().finally(() => {
+/**
+ * Single global refresh path. Bootstrap, the `apiFetch` 401 retry, and the SSE
+ * reconnect all call this, so a reload can only ever issue one refresh. Every
+ * waiter shares the same success payload or the same failure.
+ */
+export function refreshSessionOnce(): Promise<RefreshSessionPayload> {
+  const cached = freshRotation();
+  if (cached) {
+    return Promise.resolve(cached);
+  }
+
+  refreshPromise ??= performRefresh().finally(() => {
     refreshPromise = null;
   });
 
@@ -162,8 +202,8 @@ function refreshSessionOnce(): Promise<void> {
  * they rotate the token exactly like every other request instead of retrying
  * with the same expired bearer.
  */
-export function refreshAccessToken(): Promise<void> {
-  return refreshSessionOnce();
+export async function refreshAccessToken(): Promise<void> {
+  await refreshSessionOnce();
 }
 
 function notifyAuthExpired(): void {

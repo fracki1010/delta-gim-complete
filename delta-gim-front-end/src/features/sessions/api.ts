@@ -1,5 +1,6 @@
 import { apiFetch } from '../../lib/api-client';
 import type {
+  DeleteSessionRuleResult,
   GenerationInput,
   GenerationResult,
   Session,
@@ -122,4 +123,12 @@ export async function listSessionRules(): Promise<SessionRule[]> {
  */
 export async function deactivateSessionRule(id: string): Promise<void> {
   await apiFetch<void>(`/sessions/rules/${id}`, { method: 'DELETE' });
+}
+
+/**
+ * Delete a recurrence: its future occurrences are cancelled with the usual
+ * cascade (refunds, waitlist, notifications) and the rule stops materializing.
+ */
+export async function deleteSessionRule(id: string): Promise<DeleteSessionRuleResult> {
+  return apiFetch<DeleteSessionRuleResult>(`/sessions/rules/${id}/delete`, { method: 'POST' });
 }

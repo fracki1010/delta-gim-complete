@@ -8,11 +8,10 @@ import { routes } from '../src/app/router';
 import type { Activity } from '../src/features/activities/types';
 import { AuthProvider } from '../src/features/auth/context';
 import type { AuthUser } from '../src/features/auth/types';
-import { startOfWeek } from '../src/features/booking/lib/dates';
+import { addDaysToKey, formatDayChip, startOfWeek } from '../src/features/booking/lib/dates';
 import type { Session, SessionRule } from '../src/features/sessions/types';
 import type { UserSummary } from '../src/features/users/types';
 import { EMPTY_PROFILE } from './utils/userProfile';
-import { formatDayChip } from '../src/features/booking/lib/dates';
 import { formatDayLabel, formatDayShort } from '../src/features/staff/lib/agenda';
 import { theme } from '../src/theme/theme';
 
@@ -163,6 +162,13 @@ function stubSchedule(
       const index = rules.findIndex((rule) => rule.id === id);
       if (index >= 0) rules.splice(index, 1);
       return Promise.resolve(new Response(null, { status: 204 }));
+    }
+
+    if (path.includes('/sessions/rules/') && path.endsWith('/delete') && method === 'POST') {
+      const id = path.split('/').at(-2);
+      const index = rules.findIndex((rule) => rule.id === id);
+      if (index >= 0) rules.splice(index, 1);
+      return Promise.resolve(json({ deleted: 0 }));
     }
 
     if (path.endsWith('/sessions/generate') && method === 'POST') {
@@ -346,7 +352,7 @@ describe('admin weekly schedule', () => {
     // Empty days keep the week structure and say so instead of disappearing.
     expect(screen.getAllByText('Sin sesiones').length).toBe(6);
 
-    await user.click(screen.getByRole('switch', { name: 'Mostrar canceladas' }));
+    await user.click(screen.getByRole('switch', { name: 'Ver canceladas' }));
 
     expect(await screen.findByText('Cancelada', {}, WAIT)).toBeInTheDocument();
     const cards = within(await findMonday()).getAllByTestId(/^session-card-/);
@@ -576,6 +582,121 @@ describe('admin weekly schedule', () => {
       to: WEEK_START,
       reason: 'Feriado',
     });
+  });
+
+  it('fills the quick suspend presets and submits the whole week', async () => {
+    const second = makeSession({
+      id: 'session-3',
+      startAt: `${WEEK_START}T11:00:00.000Z`,
+      endAt: `${WEEK_START}T11:45:00.000Z`,
+    });
+    const { fetchMock } = stubSchedule({ sessions: [makeSession(), second] });
+    const user = userEvent.setup();
+    renderSchedule(admin);
+
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Ver inscriptos \(4\)/ }));
+
+    const rosterDialog = await screen.findByRole('dialog', { name: /Inscriptos — Pilates/ });
+    await user.click(within(rosterDialog).getByRole('button', { name: 'Suspender clase' }));
+
+    const suspendDialog = await screen.findByRole('dialog', { name: 'Suspender clase' });
+    const from = within(suspendDialog).getByLabelText('Desde');
+    const to = within(suspendDialog).getByLabelText('Hasta');
+
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Próxima semana' }));
+    expect(from).toHaveValue(addDaysToKey(WEEK_START, 7));
+    expect(to).toHaveValue(addDaysToKey(WEEK_START, 13));
+
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Solo este día' }));
+    expect(from).toHaveValue(WEEK_START);
+    expect(to).toHaveValue(WEEK_START);
+
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Esta semana' }));
+    expect(from).toHaveValue(WEEK_START);
+    expect(to).toHaveValue(addDaysToKey(WEEK_START, 6));
+    expect(
+      await within(suspendDialog).findByText('Se suspenderán 2 clases', {}, WAIT),
+    ).toBeInTheDocument();
+
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Suspender clases' }));
+    expect(await screen.findByText('2 clases suspendidas.', {}, WAIT)).toBeInTheDocument();
+
+    const suspendCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith('/sessions/suspend') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(JSON.parse(String(suspendCall?.[1]?.body))).toEqual({
+      activityId: 'activity-1',
+      from: WEEK_START,
+      to: addDaysToKey(WEEK_START, 6),
+    });
+  });
+
+  it('suspends every activity when the scope is "Todas las actividades"', async () => {
+    const crossSession = makeSession({
+      id: 'session-cross',
+      activityId: CROSS_ACTIVITY.id,
+      startAt: `${WEEK_START}T10:00:00.000Z`,
+      endAt: `${WEEK_START}T10:45:00.000Z`,
+    });
+    const { fetchMock } = stubSchedule({
+      activities: [ACTIVITY, CROSS_ACTIVITY],
+      sessions: [makeSession(), crossSession],
+    });
+    const user = userEvent.setup();
+    renderSchedule(admin);
+
+    const card = sessionCard(await findMonday(), 'session-1');
+    await user.click(within(card).getByRole('button', { name: /^Ver inscriptos \(4\)/ }));
+
+    const rosterDialog = await screen.findByRole('dialog', { name: /Inscriptos — Pilates/ });
+    await user.click(within(rosterDialog).getByRole('button', { name: 'Suspender clase' }));
+
+    const suspendDialog = await screen.findByRole('dialog', { name: 'Suspender clase' });
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Todas las actividades' }));
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Esta semana' }));
+
+    expect(
+      await within(suspendDialog).findByText('Se suspenderán 2 clases', {}, WAIT),
+    ).toBeInTheDocument();
+
+    await user.click(within(suspendDialog).getByRole('button', { name: 'Suspender clases' }));
+    expect(await screen.findByText('2 clases suspendidas.', {}, WAIT)).toBeInTheDocument();
+
+    const suspendCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith('/sessions/suspend') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    const payload = JSON.parse(String(suspendCall?.[1]?.body)) as Record<string, unknown>;
+    expect(payload).toEqual({ from: WEEK_START, to: addDaysToKey(WEEK_START, 6) });
+    expect(payload).not.toHaveProperty('activityId');
+  });
+
+  it('deletes a recurrence after confirmation and calls the delete endpoint', async () => {
+    const { fetchMock, rules } = stubSchedule({ rules: [makeRule()] });
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    const panel = await screen.findByLabelText('Recurrencias activas', {}, WAIT);
+    await user.click(within(panel).getByRole('button', { name: 'Eliminar' }));
+
+    const confirm = await screen.findByRole('dialog', { name: '¿Eliminar recurrencia?' });
+    expect(confirm).toHaveTextContent('Se cancelarán las clases futuras');
+    await user.click(within(confirm).getByRole('button', { name: 'Eliminar' }));
+
+    expect(await screen.findByText('Recurrencia eliminada.', {}, WAIT)).toBeInTheDocument();
+    expect(rules).toHaveLength(0);
+
+    const deleteCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).includes('/sessions/rules/rule-1/delete') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(deleteCall).toBeDefined();
   });
 
   it('opens the recurrence dialog from the bottom banner', async () => {

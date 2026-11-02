@@ -7,6 +7,7 @@ import {
   cancelSession,
   createSession,
   deactivateSessionRule,
+  deleteSessionRule,
   generateSessions,
   getAgenda,
   getSession,
@@ -132,6 +133,22 @@ export function useDeactivateSessionRule() {
     mutationFn: deactivateSessionRule,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.rules() });
+    },
+  });
+}
+
+/**
+ * Deleting a rule cancels its future occurrences, so the agenda, rosters, and
+ * rule list all reload.
+ */
+export function useDeleteSessionRule() {
+  const invalidate = useSessionInvalidation();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteSessionRule,
+    onSuccess: () => {
+      invalidate();
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.rules() });
     },
   });

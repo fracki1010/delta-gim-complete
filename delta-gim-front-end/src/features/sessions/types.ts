@@ -122,3 +122,8 @@ export interface SuspendSessionsResult {
   suspended: number;
   sessionIds: string[];
 }
+
+/** Result of deleting a recurrence rule with its future occurrences. */
+export interface DeleteSessionRuleResult {
+  deleted: number;
+}

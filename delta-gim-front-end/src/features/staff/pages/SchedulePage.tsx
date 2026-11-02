@@ -28,10 +28,12 @@ import { hasAnyRole } from '../../auth/roles';
 import { useAuth } from '../../auth/hooks';
 import { useSettings } from '../../settings/hooks';
 import {
+  addDaysToKey,
   buildWeekDays,
   formatDayChip,
   groupSessionsByDay,
   resolveAgendaTimeZone,
+  startOfWeek,
   toDateKey,
 } from '../../booking/lib/dates';
 import {
@@ -39,6 +41,7 @@ import {
   useCancelSession,
   useCreateSession,
   useDeactivateSessionRule,
+  useDeleteSessionRule,
   useGenerateSessions,
   useSessionRules,
   useSuspendSessions,
@@ -557,10 +560,13 @@ export function SchedulePage() {
   const [suspendTarget, setSuspendTarget] = useState<Session | null>(null);
   const [suspendFrom, setSuspendFrom] = useState('');
   const [suspendTo, setSuspendTo] = useState('');
+  const [suspendScope, setSuspendScope] = useState<'activity' | 'all'>('activity');
   const [suspendReason, setSuspendReason] = useState('');
   const [suspendError, setSuspendError] = useState<string | null>(null);
   const [ruleTarget, setRuleTarget] = useState<SessionRule | null>(null);
   const [ruleError, setRuleError] = useState<string | null>(null);
+  const [deleteRuleTarget, setDeleteRuleTarget] = useState<SessionRule | null>(null);
+  const [deleteRuleError, setDeleteRuleError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const settingsQuery = useSettings();
@@ -575,7 +581,7 @@ export function SchedulePage() {
   const suspendRangeValid = Boolean(suspendFrom && suspendTo && suspendFrom <= suspendTo);
   const suspendRangeInvalid = Boolean(suspendFrom && suspendTo && suspendTo < suspendFrom);
   const suspendPreviewQuery = useAgenda(suspendFrom, suspendTo, {
-    activityId: suspendTarget?.activityId ?? null,
+    activityId: suspendScope === 'activity' ? (suspendTarget?.activityId ?? null) : null,
     enabled: suspendTarget !== null && suspendRangeValid,
   });
   const activitiesQuery = useActivities(true);
@@ -587,6 +593,7 @@ export function SchedulePage() {
   const suspendMutation = useSuspendSessions();
   const rulesQuery = useSessionRules({ enabled: canManage });
   const deactivateRuleMutation = useDeactivateSessionRule();
+  const deleteRuleMutation = useDeleteSessionRule();
 
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
   const days = useMemo(() => buildWeekDays(from), [from]);
@@ -775,9 +782,30 @@ export function SchedulePage() {
     const date = toDateKey(session.startAt, session.timezone);
     setSuspendFrom(date);
     setSuspendTo(date);
+    setSuspendScope('activity');
     setSuspendReason('');
     setSuspendError(null);
     setSuspendTarget(session);
+  };
+
+  /**
+   * Quick ranges follow the gym calendar of the session being suspended: the
+   * local day, its Monday-to-Sunday week, or the week after.
+   */
+  const applySuspendPreset = (preset: 'day' | 'week' | 'next-week') => {
+    if (!suspendTarget) return;
+
+    const sessionDay = toDateKey(suspendTarget.startAt, suspendTarget.timezone);
+    if (preset === 'day') {
+      setSuspendFrom(sessionDay);
+      setSuspendTo(sessionDay);
+      return;
+    }
+
+    const weekStart = startOfWeek(sessionDay);
+    const start = preset === 'week' ? weekStart : addDaysToKey(weekStart, 7);
+    setSuspendFrom(start);
+    setSuspendTo(addDaysToKey(start, 6));
   };
 
   const closeSuspend = () => {
@@ -791,7 +819,7 @@ export function SchedulePage() {
     setSuspendError(null);
     try {
       const result = await suspendMutation.mutateAsync({
-        activityId: suspendTarget.activityId,
+        activityId: suspendScope === 'activity' ? suspendTarget.activityId : undefined,
         from: suspendFrom,
         to: suspendTo,
         reason: suspendReason,
@@ -826,6 +854,33 @@ export function SchedulePage() {
       setToast({ message: 'Recurrencia detenida.', severity: 'success' });
     } catch (error) {
       setRuleError(messageOf(error, 'No se pudo detener la recurrencia.'));
+    }
+  };
+
+  const closeDeleteRule = () => {
+    setDeleteRuleTarget(null);
+    setDeleteRuleError(null);
+  };
+
+  /** Deleting a rule also cancels its future occurrences with the usual cascade. */
+  const submitDeleteRule = async () => {
+    if (!deleteRuleTarget) return;
+
+    setDeleteRuleError(null);
+    try {
+      const result = await deleteRuleMutation.mutateAsync(deleteRuleTarget.id);
+      setDeleteRuleTarget(null);
+      setToast({
+        message:
+          result.deleted > 0
+            ? `Recurrencia eliminada. ${result.deleted} ${
+                result.deleted === 1 ? 'clase cancelada' : 'clases canceladas'
+              }.`
+            : 'Recurrencia eliminada.',
+        severity: 'success',
+      });
+    } catch (error) {
+      setDeleteRuleError(messageOf(error, 'No se pudo eliminar la recurrencia.'));
     }
   };
 
@@ -935,7 +990,7 @@ export function SchedulePage() {
                 onChange={(event) => setIncludeCancelled(event.target.checked)}
               />
             }
-            label="Mostrar canceladas"
+            label="Ver canceladas"
             sx={{ m: 0, alignSelf: { xs: 'flex-start', sm: 'center' }, flexShrink: 0 }}
           />
         </CardContent>
@@ -1113,6 +1168,19 @@ export function SchedulePage() {
                         sx={{ minHeight: 44, flexShrink: 0 }}
                       >
                         Detener
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="error"
+                        onClick={() => {
+                          setDeleteRuleError(null);
+                          setDeleteRuleTarget(rule);
+                        }}
+                        startIcon={<MaterialSymbol name="delete" size={16} />}
+                        sx={{ minHeight: 44, flexShrink: 0 }}
+                      >
+                        Eliminar
                       </Button>
                     </Box>
                   );
@@ -1496,13 +1564,75 @@ export function SchedulePage() {
           <TextField
             label="Actividad"
             value={
-              suspendTarget
-                ? (activities.get(suspendTarget.activityId)?.name ?? 'Actividad sin nombre')
-                : ''
+              suspendScope === 'all'
+                ? 'Todas las actividades'
+                : suspendTarget
+                  ? (activities.get(suspendTarget.activityId)?.name ?? 'Actividad sin nombre')
+                  : ''
             }
             slotProps={{ input: { readOnly: true } }}
             fullWidth
           />
+          <Box>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', mb: 0.75 }}
+            >
+              Rango rápido
+            </Typography>
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => applySuspendPreset('day')}
+                sx={{ minHeight: 44 }}
+              >
+                Solo este día
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => applySuspendPreset('week')}
+                sx={{ minHeight: 44 }}
+              >
+                Esta semana
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => applySuspendPreset('next-week')}
+                sx={{ minHeight: 44 }}
+              >
+                Próxima semana
+              </Button>
+            </Stack>
+          </Box>
+          <Box>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', mb: 0.75 }}
+            >
+              Aplica a
+            </Typography>
+            <ToggleButtonGroup
+              exclusive
+              value={suspendScope}
+              aria-label="Aplica a"
+              onChange={(_event, next: 'activity' | 'all' | null) => {
+                if (next) setSuspendScope(next);
+              }}
+              sx={{ flexWrap: 'wrap' }}
+            >
+              <ToggleButton value="activity" sx={{ minHeight: 44 }}>
+                Solo esta actividad
+              </ToggleButton>
+              <ToggleButton value="all" sx={{ minHeight: 44 }}>
+                Todas las actividades
+              </ToggleButton>
+            </ToggleButtonGroup>
+          </Box>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
             <TextField
               label="Desde"
@@ -1567,6 +1697,23 @@ export function SchedulePage() {
         error={ruleError}
         onConfirm={() => void submitDeactivateRule()}
         onClose={closeDeactivateRule}
+      />
+
+      <ConfirmDialog
+        open={deleteRuleTarget !== null}
+        title="¿Eliminar recurrencia?"
+        description={
+          deleteRuleTarget
+            ? `Se cancelarán las clases futuras de la recurrencia de ${
+                activities.get(deleteRuleTarget.activityId)?.name ?? 'esta actividad'
+              } y dejará de generarse. Las clases pasadas se mantienen.`
+            : ''
+        }
+        confirmLabel="Eliminar"
+        isSubmitting={deleteRuleMutation.isPending}
+        error={deleteRuleError}
+        onConfirm={() => void submitDeleteRule()}
+        onClose={closeDeleteRule}
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

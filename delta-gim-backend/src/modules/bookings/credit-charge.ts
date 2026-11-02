@@ -53,7 +53,9 @@ export async function chargeActivity(input: ChargeActivityInput): Promise<Charge
   }
 
   // Personalized: a personal bundle always wins when it can pay for the seat.
-  const personalCost = pricing.creditCost ?? 1;
+  // An activity without its own cost falls back to the tenant class rate, not
+  // to a hardcoded single credit.
+  const personalCost = pricing.creditCost ?? pricing.creditsPerClass;
   try {
     const credit = await passService.consumeCredit(tenant, user, now, personalCost, 'personal');
     return { credit, cost: personalCost, kind: 'personal' };

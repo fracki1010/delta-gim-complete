@@ -145,6 +145,23 @@ describe('personalized activities', () => {
     expect(String(booking?.passId)).toBe(personalPassId);
   });
 
+  it('uses the tenant class rate when a personalized activity has no cost', async () => {
+    await seedTenantSettings(TENANT_A, { creditsPerClass: 10 });
+    const activityId = await seedActivity(TENANT_A, { creditKind: 'personal' });
+    const sessionId = await seedSession(TENANT_A, activityId);
+    const personalPassId = await seedPass(TENANT_A, memberA1.actor.userId, {
+      credits: 30,
+      creditKind: 'personal',
+    });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(201);
+    expect(await remaining(personalPassId)).toBe(20);
+    const booking = await BookingModel.findById(response.body.booking.id as string).lean();
+    expect(booking?.creditsUsed).toBe(10);
+  });
+
   it('honours the activity override in personal credits', async () => {
     const activityId = await seedActivity(TENANT_A, { creditKind: 'personal', creditCost: 2 });
     const sessionId = await seedSession(TENANT_A, activityId);

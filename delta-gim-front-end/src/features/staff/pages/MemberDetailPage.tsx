@@ -18,6 +18,8 @@ import { Toast, describeMutationError, type ToastMessage } from '../../../compon
 import { formatCalendarDate, formatCurrency } from '../../../lib/format';
 import { useAuth } from '../../auth/hooks';
 import { hasAnyRole, roleLabel } from '../../auth/roles';
+import { PAYMENT_METHOD_LABELS } from '../../cash/lib/payment-methods';
+import { PAYMENT_METHODS, type PaymentMethod } from '../../cash/types';
 import { CreditBalanceTile } from '../../passes/components/CreditBalanceTile';
 import { CreditHistory } from '../../passes/components/CreditHistory';
 import { PassList } from '../../passes/components/PassList';
@@ -138,6 +140,7 @@ export function MemberDetailPage() {
   const [grantCredits, setGrantCredits] = useState('1');
   const [grantDays, setGrantDays] = useState(String(DEFAULT_GRANT_DAYS));
   const [grantCreditKind, setGrantCreditKind] = useState<CreditKind>('general');
+  const [grantMethod, setGrantMethod] = useState<PaymentMethod>('cash');
   const [grantError, setGrantError] = useState<string | null>(null);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -208,6 +211,7 @@ export function MemberDetailPage() {
     setGrantCredits('1');
     setGrantDays(String(DEFAULT_GRANT_DAYS));
     setGrantCreditKind('general');
+    setGrantMethod('cash');
     setGrantError(null);
     setGrantOpen(true);
   };
@@ -237,10 +241,15 @@ export function MemberDetailPage() {
         credits: grantCreditsValue,
         expiresAt: grantExpiryIso(grantDaysValue),
         creditKind: selectedPackage ? selectedPackage.kind : grantCreditKind,
-        // A selected package is a real sale: its price and name reach the
-        // ledger. A custom grant sends neither, so no cash entry is recorded.
+        // A selected package is a real sale: its price, name and payment method
+        // reach the ledger. A custom grant sends none, so no cash entry is
+        // recorded.
         ...(selectedPackage
-          ? { price: selectedPackage.price, packageName: selectedPackage.name }
+          ? {
+              price: selectedPackage.price,
+              packageName: selectedPackage.name,
+              method: grantMethod,
+            }
           : {}),
       },
       {
@@ -658,6 +667,23 @@ export function MemberDetailPage() {
                   </MenuItem>
                 ))}
               </TextField>
+
+              {selectedPackage ? (
+                <TextField
+                  select
+                  label="Método de pago"
+                  value={grantMethod}
+                  onChange={(event) => setGrantMethod(event.target.value as PaymentMethod)}
+                  helperText="Cómo se cobró el paquete en la caja."
+                  fullWidth
+                >
+                  {PAYMENT_METHODS.map((method) => (
+                    <MenuItem key={method} value={method}>
+                      {PAYMENT_METHOD_LABELS[method]}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              ) : null}
             </Stack>
           </FormDialog>
         </>

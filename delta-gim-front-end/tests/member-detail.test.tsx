@@ -417,6 +417,61 @@ describe('member detail screen', () => {
     });
   });
 
+  it('sends the chosen payment method when selling a package', async () => {
+    const calls = stubDetail();
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Otorgar créditos a Ada Lovelace',
+    });
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Paquete' }));
+    const packageList = await screen.findByRole('listbox');
+    await user.click(within(packageList).getByRole('option', { name: /Pack 8/ }));
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Método de pago' }));
+    const methodList = await screen.findByRole('listbox');
+    await user.click(within(methodList).getByRole('option', { name: 'Tarjeta' }));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Otorgar' }));
+
+    expect(await screen.findByText('Pases otorgados.', {}, WAIT)).toBeInTheDocument();
+    expect(calls.grants).toHaveLength(1);
+    expect(calls.grants[0]).toMatchObject({
+      userId: 'member-1',
+      price: 32000,
+      packageName: 'Pack 8',
+      method: 'card',
+    });
+  });
+
+  it('defaults the package sale to cash and hides the method on a custom grant', async () => {
+    const calls = stubDetail();
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Otorgar créditos a Ada Lovelace',
+    });
+
+    // A custom grant is not a sale, so the payment method is not offered.
+    expect(within(dialog).queryByRole('combobox', { name: 'Método de pago' })).toBeNull();
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Paquete' }));
+    const packageList = await screen.findByRole('listbox');
+    await user.click(within(packageList).getByRole('option', { name: /Pack 8/ }));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Otorgar' }));
+
+    expect(await screen.findByText('Pases otorgados.', {}, WAIT)).toBeInTheDocument();
+    expect(calls.grants[0]).toMatchObject({ method: 'cash' });
+  });
+
   it('sends the selected package credit family when selling', async () => {
     const calls = stubDetail({
       settings: {

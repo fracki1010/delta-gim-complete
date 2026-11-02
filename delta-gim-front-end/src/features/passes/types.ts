@@ -1,4 +1,5 @@
 import type { BookingStatus } from '../bookings/types';
+import type { PaymentMethod } from '../cash/types';
 
 /** Bundle families an operator can grant, mirroring the backend vocabulary. */
 export type PassType = 'single' | 'pack';
@@ -60,6 +61,8 @@ export interface GrantPassInput {
   price?: number;
   /** Bundle label shown on the cash-register line. */
   packageName?: string;
+  /** How the money was collected; defaults to cash on the backend. */
+  method?: PaymentMethod;
 }
 
 /** The three ways a credit enters or leaves the member's balance. */

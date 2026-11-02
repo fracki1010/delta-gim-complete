@@ -97,6 +97,21 @@ body {
   }
 }
 
+/*
+ * Self-hosted Material Symbols Outlined. Loading the ligature font from Google
+ * Fonts failed to paint icons in Safari, so the build ships the woff2 itself and
+ * no longer depends on a third-party request. This is the static 400 instance:
+ * the app never sets font-variation-settings, and it is ~12x smaller than the
+ * full variable font while covering every ligature name.
+ */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('/fonts/material-symbols-outlined.woff2') format('woff2');
+}
+
 /* Material Symbols Outlined ligature baseline. */
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined', sans-serif;

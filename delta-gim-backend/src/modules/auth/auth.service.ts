@@ -20,6 +20,20 @@ export interface SessionResult {
   refreshToken: string;
 }
 
+/**
+ * Window in which a token that was just rotated may be presented again without
+ * being treated as theft. A page reload can fire the bootstrap refresh and a
+ * `401` retry with the same in-flight token; whichever request loses the
+ * rotation race lands here within a few milliseconds.
+ *
+ * Tradeoff: this opens a small replay window. An attacker who steals a token
+ * and replays it inside the window gets a sibling session instead of triggering
+ * family revocation. 30s comfortably covers a reload race while keeping that
+ * exposure bounded. Reuse of a `logout`/`reuse` token, or reuse after the
+ * window, keeps the strict family-revocation behavior.
+ */
+export const ROTATION_GRACE_MS = 30_000;
+
 export interface LoginInput {
   credential: string;
   /** Optional signed role-registration token from a QR/link. */
@@ -38,6 +52,34 @@ export interface AuthService {
   login(input: LoginInput): Promise<SessionResult>;
   refresh(rawRefreshToken: string | undefined, userAgent?: string): Promise<SessionResult>;
   logout(rawRefreshToken: string | undefined): Promise<void>;
+}
+
+/**
+ * Decide whether a replayed refresh token qualifies for rotation grace.
+ *
+ * Only a token revoked by rotation, recently, inside a family that has never
+ * been logged out or flagged for reuse, may replay. Anything else keeps strict
+ * reuse detection so real theft still revokes the whole family.
+ */
+async function isReplayWithinGrace(reused: {
+  familyId: string;
+  revokedAt?: Date | null;
+  revokedReason?: string;
+}): Promise<boolean> {
+  if (reused.revokedReason !== 'rotated' || !reused.revokedAt) {
+    return false;
+  }
+
+  if (Date.now() - reused.revokedAt.getTime() > ROTATION_GRACE_MS) {
+    return false;
+  }
+
+  const compromised = await RefreshTokenModel.exists({
+    familyId: reused.familyId,
+    revokedReason: { $in: ['reuse', 'logout'] },
+  });
+
+  return !compromised;
 }
 
 /**
@@ -162,20 +204,37 @@ export function createAuthService({
       if (!rotated) {
         const reused = await RefreshTokenModel.findOne({ tokenHash }).lean();
 
-        if (reused) {
-          // A revoked token came back: treat it as theft and revoke the family.
-          await RefreshTokenModel.updateMany(
-            { familyId: reused.familyId, revokedAt: null },
-            { $set: { revokedAt: new Date(), revokedReason: 'reuse' } },
-          );
-          throw new AppError(
-            401,
-            'REFRESH_REUSED',
-            'Se detectó la reutilización de un token de actualización',
-          );
+        if (!reused) {
+          throw new AppError(401, 'REFRESH_INVALID', 'Token de actualización no válido');
         }
 
-        throw new AppError(401, 'REFRESH_INVALID', 'Token de actualización no válido');
+        if (String(reused.userId) !== claims.sub) {
+          throw new AppError(401, 'REFRESH_INVALID', 'Token de actualización no válido');
+        }
+
+        if (await isReplayWithinGrace(reused)) {
+          // A concurrent rotation (reload bootstrap + 401 retry) lost the race
+          // by milliseconds. Mint a sibling session for the same family instead
+          // of revoking it; the presented token stays revoked.
+          logger.warn(
+            { familyId: reused.familyId, userId: claims.sub },
+            'Refresh token replayed within rotation grace; issuing a sibling session',
+          );
+          const user = await assertActive(await UserModel.findById(reused.userId));
+          return issueSession(user, reused.familyId, userAgent);
+        }
+
+        // A revoked token came back outside the grace window, after logout, or
+        // after an earlier reuse: treat it as theft and revoke the family.
+        await RefreshTokenModel.updateMany(
+          { familyId: reused.familyId, revokedAt: null },
+          { $set: { revokedAt: new Date(), revokedReason: 'reuse' } },
+        );
+        throw new AppError(
+          401,
+          'REFRESH_REUSED',
+          'Se detectó la reutilización de un token de actualización',
+        );
       }
 
       if (String(rotated.userId) !== claims.sub) {

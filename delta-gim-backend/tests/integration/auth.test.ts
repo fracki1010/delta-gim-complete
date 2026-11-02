@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../../src/app.js';
 import type { GoogleIdentity, GoogleTokenVerifier } from '../../src/auth/google-token-verifier.js';
+import { hashToken } from '../../src/auth/tokens.js';
 import { allowedOrigins } from '../../src/config/env.js';
 import { AppError } from '../../src/errors/app-error.js';
 import { connect, disconnect } from '../../src/lib/db.js';
@@ -167,6 +168,14 @@ function refreshRequest(session: SessionCookies, rawRefreshToken: string) {
     .set('Origin', ORIGIN)
     .set('X-CSRF-Token', session.csrf)
     .set('Cookie', [`dg_refresh=${rawRefreshToken}`, `csrf_token=${session.csrf}`]);
+}
+
+/** Move a rotated token's revocation past the grace window so replay is theft. */
+async function ageRotatedToken(rawRefreshToken: string): Promise<void> {
+  await RefreshTokenModel.updateOne(
+    { tokenHash: hashToken(rawRefreshToken) },
+    { $set: { revokedAt: new Date(Date.now() - 60_000) } },
+  );
 }
 
 describe('POST /auth/google', () => {
@@ -473,12 +482,94 @@ describe('refresh rotation and logout', () => {
     const next = readSession(rotated);
     expect(next.refresh).not.toBe(session.refresh);
 
+    // Outside the rotation grace window a replayed token is theft again.
+    await ageRotatedToken(session.refresh);
+
     const reused = await refreshRequest(next, session.refresh);
     expect(reused.status).toBe(401);
     expect(reused.body.error.code).toBe('REFRESH_REUSED');
 
     const familyRevoked = await refreshRequest(next, next.refresh);
     expect(familyRevoked.status).toBe(401);
+  });
+
+  it('issues a sibling session when two refreshes race on the same token', async () => {
+    const session = await loginSession('admin-token');
+
+    const [first, second] = await Promise.all([
+      refreshRequest(session, session.refresh),
+      refreshRequest(session, session.refresh),
+    ]);
+
+    // The rotation race must not be mistaken for theft: both callers succeed.
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    const firstSession = readSession(first);
+    const secondSession = readSession(second);
+    expect(firstSession.refresh).not.toBe(secondSession.refresh);
+
+    // Both issued tokens belong to the original family.
+    const issued = await RefreshTokenModel.find({
+      tokenHash: { $in: [hashToken(firstSession.refresh), hashToken(secondSession.refresh)] },
+    }).lean();
+    expect(issued).toHaveLength(2);
+    expect(new Set(issued.map((token) => token.familyId)).size).toBe(1);
+
+    const origin = await RefreshTokenModel.findOne({
+      tokenHash: hashToken(session.refresh),
+    }).lean();
+    if (!origin) {
+      throw new Error('expected the original refresh record to exist');
+    }
+    expect(origin.revokedReason).toBe('rotated');
+    expect(issued[0]?.familyId).toBe(origin.familyId);
+
+    // Grace must never flag the family for reuse or leave it revoked.
+    expect(await RefreshTokenModel.countDocuments({ revokedReason: 'reuse' })).toBe(0);
+
+    // A token minted by the grace path is a live session.
+    const followUp = await refreshRequest(secondSession, firstSession.refresh);
+    expect(followUp.status).toBe(200);
+  });
+
+  it('revokes the family when a rotated token is replayed after the grace window', async () => {
+    const session = await loginSession('admin-token');
+
+    const rotated = await refreshRequest(session, session.refresh);
+    expect(rotated.status).toBe(200);
+    const next = readSession(rotated);
+
+    const origin = await RefreshTokenModel.findOne({
+      tokenHash: hashToken(session.refresh),
+    }).lean();
+    if (!origin) {
+      throw new Error('expected the original refresh record to exist');
+    }
+
+    await ageRotatedToken(session.refresh);
+
+    const replayed = await refreshRequest(next, session.refresh);
+    expect(replayed.status).toBe(401);
+    expect(replayed.body.error.code).toBe('REFRESH_REUSED');
+    expect(
+      await RefreshTokenModel.countDocuments({ familyId: origin.familyId, revokedAt: null }),
+    ).toBe(0);
+  });
+
+  it('keeps strict reuse detection for a token revoked by logout', async () => {
+    const session = await loginSession('admin-token');
+
+    const logout = await request(app)
+      .post('/auth/logout')
+      .set('Origin', ORIGIN)
+      .set('Cookie', [`dg_refresh=${session.refresh}`]);
+    expect(logout.status).toBe(204);
+
+    const replay = await refreshRequest(session, session.refresh);
+    expect(replay.status).toBe(401);
+    expect(replay.body.error.code).toBe('REFRESH_REUSED');
+    expect(await RefreshTokenModel.countDocuments({ revokedAt: null })).toBe(0);
   });
 
   it('rejects a refresh request without a refresh cookie', async () => {
@@ -545,6 +636,9 @@ describe('bearer token transport', () => {
     expect(rotated.body.accessToken).toBeTruthy();
     expect(rotated.body.refreshToken).toBeTruthy();
     expect(rotated.body.refreshToken).not.toBe(session.refresh);
+
+    // Age the retired token past the grace window before replaying it.
+    await ageRotatedToken(session.refresh);
 
     const reused = await request(app)
       .post('/auth/refresh')

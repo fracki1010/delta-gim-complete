@@ -2,6 +2,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import type { BookingStatus } from '../../models/booking.js';
+import { PAYMENT_METHODS } from '../../models/fee-payment.js';
 import { CREDIT_KINDS, type CreditKind, type PassType } from '../../models/pass.js';
 
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
@@ -39,6 +40,8 @@ export const grantPassBody = z.object({
   price: z.coerce.number().min(0).optional(),
   /** Bundle label shown on the cash-register line. */
   packageName: z.string().trim().min(1).max(40).optional(),
+  /** How the money was collected; defaults to cash. */
+  method: z.enum(PAYMENT_METHODS).optional(),
 });
 
 export type GrantPassBody = z.infer<typeof grantPassBody>;

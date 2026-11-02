@@ -1,5 +1,10 @@
 import { Schema, model, type Types } from 'mongoose';
 
+/** Payment channels the desk can record for a credit-package sale. */
+export const PAYMENT_METHODS = ['cash', 'card', 'transfer'] as const;
+
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
 /**
  * A tenant-scoped credit-package sale collected at the desk.
  *
@@ -13,6 +18,8 @@ export interface FeePayment {
   amount: number;
   period: string;
   paidAt: Date;
+  /** How the money was collected; legacy rows default to cash. */
+  method: PaymentMethod;
   receivedBy?: Types.ObjectId | null;
   note?: string;
   createdAt: Date;
@@ -26,6 +33,7 @@ const feePaymentSchema = new Schema<FeePayment>(
     amount: { type: Number, required: true, min: 0 },
     period: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
     paidAt: { type: Date, required: true, default: Date.now },
+    method: { type: String, enum: PAYMENT_METHODS, required: true, default: 'cash' },
     receivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     note: { type: String, trim: true },
   },

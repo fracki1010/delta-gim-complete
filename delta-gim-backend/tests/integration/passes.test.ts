@@ -207,6 +207,52 @@ describe('POST /api/passes', () => {
     expect(payment?.paidAt.getTime()).toBeGreaterThanOrEqual(before);
   });
 
+  it('defaults the sale method to cash', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 4,
+      expiresAt: futureDate(30).toISOString(),
+      price: 9000,
+    });
+
+    expect(response.status).toBe(201);
+
+    const payment = await FeePaymentModel.findOne({
+      userId: new Types.ObjectId(memberA1.actor.userId),
+    }).lean();
+    expect(payment?.method).toBe('cash');
+  });
+
+  it('records the chosen payment method on the sale', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 4,
+      expiresAt: futureDate(30).toISOString(),
+      price: 9000,
+      method: 'card',
+    });
+
+    expect(response.status).toBe(201);
+
+    const payment = await FeePaymentModel.findOne({
+      userId: new Types.ObjectId(memberA1.actor.userId),
+    }).lean();
+    expect(payment?.method).toBe('card');
+  });
+
+  it('rejects an unknown payment method', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 4,
+      expiresAt: futureDate(30).toISOString(),
+      price: 9000,
+      method: 'crypto',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
   it('uses a default note when the bundle has no name', async () => {
     const response = await grantRequest(receptionA, {
       userId: memberA1.actor.userId,
@@ -282,7 +328,8 @@ describe('POST /api/passes', () => {
       receivedBy: receptionA.actor.userId,
       note: 'Pack 10 clases',
     });
-    expect(register.body.totals).toEqual({ count: 1, amount: 25000 });
+    expect(register.body.sales[0]).toMatchObject({ method: 'cash' });
+    expect(register.body.totals).toMatchObject({ count: 1, amount: 25000, sales: 25000 });
   });
 
   it('still grants the pass when the ledger write fails', async () => {

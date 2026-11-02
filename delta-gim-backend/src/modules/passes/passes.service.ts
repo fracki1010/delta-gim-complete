@@ -266,6 +266,7 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
             amount: input.price,
             period: now.toISOString().slice(0, 7),
             paidAt: now,
+            method: input.method ?? 'cash',
             receivedBy: new Types.ObjectId(grantedBy),
             // A personalized sale is tagged in the ledger so the register shows
             // which credit family the money bought.

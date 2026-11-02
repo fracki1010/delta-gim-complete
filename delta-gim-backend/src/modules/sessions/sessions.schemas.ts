@@ -137,6 +137,11 @@ export interface SuspendSessionsResult {
   sessionIds: string[];
 }
 
+/** Result of deleting a recurrence rule together with its future occurrences. */
+export interface DeleteRuleResult {
+  deleted: number;
+}
+
 export const sessionIdParams = z.object({ id: objectId });
 
 export const listSessionsQuery = z.object({

@@ -54,6 +54,13 @@ export function createSessionRouter(
     validate({ params: sessionIdParams }),
     controller.deactivateRule,
   );
+  // Destructive delete: cancels the rule's future occurrences and stops it.
+  router.post(
+    '/rules/:id/delete',
+    requireRole('admin'),
+    validate({ params: sessionIdParams }),
+    controller.deleteRule,
+  );
 
   router.get('/:id', validate({ params: sessionIdParams }), controller.get);
 

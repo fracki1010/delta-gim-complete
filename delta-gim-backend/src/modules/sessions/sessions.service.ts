@@ -33,6 +33,7 @@ import {
 import {
   toSessionView,
   type CreateSessionBody,
+  type DeleteRuleResult,
   type GenerateSessionsBody,
   type GenerationResult,
   type ListSessionsQuery,
@@ -195,6 +196,8 @@ export interface SessionService {
   listRules(tenantId: string): Promise<SessionRuleView[]>;
   /** Stop future materialization of a rule without touching existing sessions. */
   deactivateRule(tenantId: string, id: string): Promise<void>;
+  /** Cancel the rule's future occurrences and stop it. Idempotent. */
+  deleteRule(tenantId: string, id: string): Promise<DeleteRuleResult>;
 }
 
 function sessionNotFound(): AppError {
@@ -226,6 +229,11 @@ function isDuplicateKeyError(error: unknown): boolean {
     'code' in error &&
     (error as { code?: number }).code === 11000
   );
+}
+
+/** Escape a literal string before embedding it in a Mongo `$regex`. */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -795,6 +803,49 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       if (!updated) {
         throw new AppError(404, 'RULE_NOT_FOUND', 'Regla de recurrencia no encontrada');
       }
+    },
+
+    async deleteRule(tenantId, id) {
+      const tenant = new Types.ObjectId(tenantId);
+      const ruleId = new Types.ObjectId(id);
+      const now = new Date();
+
+      const rule = await SessionRuleModel.findOne({ _id: ruleId, tenantId: tenant }).lean();
+      if (!rule) {
+        throw new AppError(404, 'RULE_NOT_FOUND', 'Regla de recurrencia no encontrada');
+      }
+
+      // Stop materialization before cancelling, so a retry can never race a
+      // newly generated occurrence.
+      await SessionRuleModel.updateOne(
+        { _id: ruleId, tenantId: tenant },
+        { $set: { isActive: false } },
+      );
+
+      // Legacy occurrences may predate the `ruleId` backfill. Their
+      // generationKey encodes `activity:startTime:timezone:localDate`, so the
+      // same prefix links them to this rule; the fallback only matches rows
+      // that still have no `ruleId`.
+      const prefix = escapeRegExp(`${rule.activityId}:${rule.startTime}:${rule.timezone}:`);
+      const candidates = await ScheduledSessionModel.find({
+        tenantId: tenant,
+        status: 'scheduled',
+        startAt: { $gte: now },
+        $or: [{ ruleId }, { ruleId: null, generationKey: { $regex: `^${prefix}` } }],
+      })
+        .select('_id')
+        .lean();
+
+      // Reuse the single-session cascade so bookings, refunds, waitlist, pool
+      // release and notifications behave exactly like any other cancellation.
+      let deleted = 0;
+      for (const candidate of candidates) {
+        if (await service.remove(tenantId, String(candidate._id))) {
+          deleted += 1;
+        }
+      }
+
+      return { deleted };
     },
   };
 

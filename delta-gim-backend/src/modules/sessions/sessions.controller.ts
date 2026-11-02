@@ -22,6 +22,7 @@ export interface SessionController {
   suspend: RequestHandler;
   listRules: RequestHandler;
   deactivateRule: RequestHandler;
+  deleteRule: RequestHandler;
 }
 
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
@@ -96,6 +97,15 @@ export function createSessionController(service: SessionService, bus: EventBus):
       const { id } = req.validated.params as { id: string };
       await service.deactivateRule(tenantOf(req), id);
       res.status(204).end();
+    },
+
+    deleteRule: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const tenantId = tenantOf(req);
+      const result = await service.deleteRule(tenantId, id);
+      // The delete cascade cancels sessions and notifies every booked member.
+      bus.publish(tenantId, ['agenda', 'sessions', 'notifications']);
+      res.status(200).json(result);
     },
   };
 }

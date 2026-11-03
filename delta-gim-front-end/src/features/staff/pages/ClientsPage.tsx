@@ -21,8 +21,9 @@ import { MEDICAL_STATUS_META } from '../components/memberStatus';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 import { StatusChip } from '../components/StatusChip';
 
-/** Directory slice shown on load; searching swaps it for the match set. */
-const PAGE_SIZE = 10;
+/** Page sizes reception can pick; the backend caps `limit` at 50. */
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 const SEARCH_DEBOUNCE_MS = 300;
 
 // The scanner pulls in the camera decoder only when reception opens it.
@@ -113,6 +114,8 @@ export function ClientsPage() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -120,15 +123,38 @@ export function ClientsPage() {
   const membersQuery = useUsersPage({
     search: debouncedSearch || undefined,
     roles: ['member'],
-    limit: PAGE_SIZE,
+    limit: pageSize,
+    page,
   });
 
   const members = membersQuery.data?.users ?? [];
   const isSearching = debouncedSearch.length > 0;
 
+  // `keepPreviousData` holds the last page while the next one loads, so the
+  // footer describes the rows currently on screen, not the pending request.
+  const total = membersQuery.data?.total ?? 0;
+  const currentPage = membersQuery.data?.page ?? page;
+  const currentLimit = membersQuery.data?.limit ?? pageSize;
+  const firstShown = total === 0 ? 0 : (currentPage - 1) * currentLimit + 1;
+  const lastShown = total === 0 ? 0 : Math.min(currentPage * currentLimit, total);
+  const hasPrevious = currentPage > 1;
+  const hasNext = lastShown < total;
+
+  const changeSearch = (value: string) => {
+    setSearchInput(value);
+    // A new term is a new result set; never land in the middle of it.
+    setPage(1);
+  };
+
   const closeSearch = () => {
     setSearchOpen(false);
     setSearchInput('');
+    setPage(1);
+  };
+
+  const changePageSize = (value: number) => {
+    setPageSize(value);
+    setPage(1);
   };
 
   const openMember = (member: UserSummary) => {
@@ -170,7 +196,7 @@ export function ClientsPage() {
                 fullWidth
                 autoFocus
                 value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
+                onChange={(event) => changeSearch(event.target.value)}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -246,6 +272,55 @@ export function ClientsPage() {
             ))}
           </List>
         </QueryStateBoundary>
+
+        {members.length > 0 ? (
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            sx={{
+              mt: 2,
+              alignItems: { xs: 'stretch', sm: 'center' },
+              justifyContent: 'space-between',
+            }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              Mostrando {firstShown}–{lastShown} de {total} clientes
+            </Typography>
+
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <TextField
+                select
+                label="Por página"
+                value={pageSize}
+                onChange={(event) => changePageSize(Number(event.target.value))}
+                slotProps={{ select: { native: true } }}
+                sx={{ minWidth: 132 }}
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </TextField>
+              <Button
+                variant="outlined"
+                onClick={() => setPage(Math.max(1, currentPage - 1))}
+                disabled={!hasPrevious}
+                sx={{ minHeight: 44 }}
+              >
+                Anterior
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={() => setPage(currentPage + 1)}
+                disabled={!hasNext}
+                sx={{ minHeight: 44 }}
+              >
+                Siguiente
+              </Button>
+            </Stack>
+          </Stack>
+        ) : null}
       </Box>
 
       {scannerOpen ? (

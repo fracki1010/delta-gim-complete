@@ -102,11 +102,11 @@ function MemberRow({ member, onOpen }: { member: UserSummary; onOpen: () => void
 }
 
 /**
- * Staff credits console. It opens on the first ten members, then lets an
+ * Staff client directory. It opens on the first page of members, then lets an
  * operator expand a search that queries the directory server-side. Opening a
- * member hands the detail work to the dedicated profile screen.
+ * client hands the detail work to the dedicated profile screen.
  */
-export function PassesPage() {
+export function ClientsPage() {
   const theme = useTheme();
   const { color } = theme.tokens;
   const navigate = useNavigate();
@@ -140,10 +140,10 @@ export function PassesPage() {
     <Stack spacing={2}>
       <Box>
         <Typography variant="h4" component="h1">
-          Pases
+          Clientes
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Busca o escanea un socio para venderle créditos y gestionar sus pases.
+          Socios, ingresos y pases.
         </Typography>
       </Box>
 
@@ -164,7 +164,7 @@ export function PassesPage() {
           {searchOpen ? (
             <Stack spacing={1.5} sx={{ flexGrow: 1, minWidth: 0 }}>
               <TextField
-                label="Buscar un socio"
+                label="Buscar un cliente"
                 placeholder="Nombre o correo"
                 size="small"
                 fullWidth
@@ -194,7 +194,7 @@ export function PassesPage() {
                 }}
               />
               <Typography variant="caption" color="text.secondary">
-                Busca por nombre o correo para encontrar a cualquier socio.
+                Busca por nombre o correo para encontrar a cualquier cliente.
               </Typography>
             </Stack>
           ) : (
@@ -222,7 +222,7 @@ export function PassesPage() {
 
       <Box>
         <Typography variant="overline" color="text.secondary" component="p" sx={{ mb: 1 }}>
-          {isSearching ? 'Resultados de la búsqueda' : 'Primeros 10 socios'}
+          {isSearching ? 'Resultados de la búsqueda' : 'Directorio de clientes'}
         </Typography>
 
         <QueryStateBoundary
@@ -231,12 +231,12 @@ export function PassesPage() {
           isEmpty={members.length === 0}
           emptyMessage={
             isSearching
-              ? 'Ningún socio coincide con la búsqueda.'
-              : 'Todavía no hay socios registrados.'
+              ? 'Ningún cliente coincide con la búsqueda.'
+              : 'Todavía no hay clientes registrados.'
           }
           onRetry={() => void membersQuery.refetch()}
         >
-          <List component="ul" aria-label="Socios" disablePadding>
+          <List component="ul" aria-label="Clientes" disablePadding>
             {members.map((member) => (
               <MemberRow
                 key={member.id}

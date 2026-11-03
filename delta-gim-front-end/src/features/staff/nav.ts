@@ -14,8 +14,8 @@ export interface StaffDestination {
 export const STAFF_DESTINATIONS: readonly StaffDestination[] = [
   {
     path: '/staff/passes',
-    label: 'Pases',
-    subtitle: 'Créditos y paquetes de los socios',
+    label: 'Clientes',
+    subtitle: 'Socios, ingresos y pases',
     icon: 'confirmation_number',
     allow: ['reception', 'admin'],
   },
@@ -86,8 +86,8 @@ export function resolveStaffDestination(pathname: string): StaffDestination | nu
 
 /**
  * First destination the actor may access. Admins start on the catalog, coaches
- * on their schedule and reception on the passes console; `/staff` never renders
- * an overview page.
+ * on their schedule and reception on the client directory; `/staff` never
+ * renders an overview page.
  */
 export function staffHomeForRoles(roles: readonly Role[]): string {
   if (hasAnyRole(roles, ['admin'])) {

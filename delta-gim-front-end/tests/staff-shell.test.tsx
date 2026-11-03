@@ -110,7 +110,7 @@ describe('staff shell', () => {
 
     const navigation = await screen.findByRole('navigation', { name: 'Destinos del personal' });
     for (const label of [
-      'Pases',
+      'Clientes',
       'Horario',
       'Actividades',
       'Equipo',
@@ -136,7 +136,7 @@ describe('staff shell', () => {
     expect(within(navigation).queryByRole('link', { name: 'Actividades' })).toBeNull();
     expect(within(navigation).queryByRole('link', { name: 'Equipo' })).toBeNull();
     expect(within(navigation).queryByRole('link', { name: 'Recepción' })).toBeNull();
-    expect(within(navigation).queryByRole('link', { name: 'Pases' })).toBeNull();
+    expect(within(navigation).queryByRole('link', { name: 'Clientes' })).toBeNull();
 
     const sessionCall = fetchMock.mock.calls.find(([input]) =>
       String(input).includes('/sessions?'),
@@ -144,23 +144,23 @@ describe('staff shell', () => {
     expect(String(sessionCall?.[0])).toContain('coachId=user-coach');
   });
 
-  it('lands reception on the passes page with only the passes destination', async () => {
+  it('lands reception on the clients page with only the clients destination', async () => {
     stubStaffData();
     renderStaff('/staff', 'reception');
 
-    expect(await screen.findByRole('heading', { name: 'Pases' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Clientes' })).toBeInTheDocument();
 
     const navigation = await screen.findByRole('navigation', { name: 'Destinos del personal' });
     expect(within(navigation).getAllByRole('link')).toHaveLength(1);
-    expect(within(navigation).getByRole('link', { name: 'Pases' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Clientes' })).toBeInTheDocument();
     expect(within(navigation).queryByRole('link', { name: 'Recepción' })).toBeNull();
   });
 
-  it('redirects the legacy desk URL to the passes console', async () => {
+  it('redirects the legacy desk URL to the clients directory', async () => {
     stubStaffData();
     const { router } = renderStaff('/staff/desk', 'reception');
 
-    expect(await screen.findByRole('heading', { name: 'Pases' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Clientes' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/staff/passes');
     expect(screen.queryByRole('heading', { name: 'Recepción' })).toBeNull();
   });
@@ -238,14 +238,14 @@ describe('staff shell', () => {
     expect(await screen.findByRole('heading', { name: 'Actividades' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Abrir navegación' }));
 
-    const passesLinks = await screen.findAllByRole('link', { name: 'Pases' });
-    const mobilePassesLink = passesLinks[passesLinks.length - 1];
-    if (!mobilePassesLink) {
-      throw new Error('Mobile passes destination not found');
+    const clientLinks = await screen.findAllByRole('link', { name: 'Clientes' });
+    const mobileClientLink = clientLinks[clientLinks.length - 1];
+    if (!mobileClientLink) {
+      throw new Error('Mobile clients destination not found');
     }
-    await user.click(mobilePassesLink);
+    await user.click(mobileClientLink);
 
-    expect(await screen.findByRole('heading', { name: 'Pases' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Clientes' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/staff/passes');
   });
 
@@ -263,7 +263,7 @@ describe('staff shell', () => {
     expect(within(navigation).getByRole('link', { name: 'Actividades' })).toHaveClass(
       'Mui-selected',
     );
-    for (const label of ['Pases', 'Horario', 'Equipo', 'Analítica']) {
+    for (const label of ['Clientes', 'Horario', 'Equipo', 'Analítica']) {
       expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
     }
     expect(screen.getByTestId('staff-content')).toBeInTheDocument();

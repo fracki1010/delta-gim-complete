@@ -164,7 +164,7 @@ describe('staff passes console', () => {
     expect(await screen.findByText('Socio 01', {}, WAIT)).toBeInTheDocument();
     expect(screen.getByText('Socio 10')).toBeInTheDocument();
     expect(screen.queryByText('Socio 11')).toBeNull();
-    expect(screen.getByText('Primeros 10 socios')).toBeInTheDocument();
+    expect(screen.getByText('Directorio de clientes')).toBeInTheDocument();
 
     const directoryCall = apiFetch.mock.calls.find(([path]) => String(path).startsWith('/users?'));
     expect(String(directoryCall?.[0])).toBe('/users?roles=member&limit=10&page=1');
@@ -181,7 +181,7 @@ describe('staff passes console', () => {
     const searchButton = screen.getByRole('button', { name: 'Buscar' });
     await user.click(searchButton);
 
-    const field = await screen.findByLabelText('Buscar un socio');
+    const field = await screen.findByLabelText('Buscar un cliente');
     await user.type(field, 'Socio 02');
 
     expect(await screen.findByText('Socio 02', {}, WAIT)).toBeInTheDocument();
@@ -201,14 +201,14 @@ describe('staff passes console', () => {
 
     await screen.findByText('Socio 01', {}, WAIT);
     await user.click(screen.getByRole('button', { name: 'Buscar' }));
-    await user.type(await screen.findByLabelText('Buscar un socio'), 'Socio 24');
+    await user.type(await screen.findByLabelText('Buscar un cliente'), 'Socio 24');
 
     expect(await screen.findByText('Socio 24', {}, WAIT)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Cerrar búsqueda' }));
 
     expect(await screen.findByText('Socio 01', {}, WAIT)).toBeInTheDocument();
-    expect(screen.getByText('Primeros 10 socios')).toBeInTheDocument();
+    expect(screen.getByText('Directorio de clientes')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Buscar' })).toBeInTheDocument();
   });
 

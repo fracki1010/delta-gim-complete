@@ -329,7 +329,7 @@ describe('admin cash register', () => {
     stubCash();
     renderStaff('/staff/passes', 'reception');
 
-    await screen.findByRole('heading', { name: 'Pases' }, WAIT);
+    await screen.findByRole('heading', { name: 'Clientes' }, WAIT);
 
     const navigation = await screen.findByRole('navigation', {
       name: 'Destinos del personal',

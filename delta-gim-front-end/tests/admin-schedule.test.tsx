@@ -89,6 +89,23 @@ const YOGA_ACTIVITY: Activity = {
   defaultCapacity: 20,
 };
 
+/** Same display name as the inactive duplicate, but a different capacity. */
+const FUNCIONAL_ACTIVE: Activity = {
+  ...ACTIVITY,
+  id: 'activity-funcional-active',
+  name: 'Funcional',
+  category: 'functional',
+  durationMinutes: 60,
+  defaultCapacity: 4,
+};
+
+const FUNCIONAL_INACTIVE: Activity = {
+  ...FUNCIONAL_ACTIVE,
+  id: 'activity-funcional-inactive',
+  defaultCapacity: 6,
+  isActive: false,
+};
+
 function makeSession(overrides: Partial<Session> = {}): Session {
   return {
     id: 'session-1',
@@ -758,6 +775,68 @@ describe('admin weekly schedule', () => {
     });
     expect(payload).not.toHaveProperty('location');
     expect(payload).not.toHaveProperty('zone');
+  });
+
+  it('offers only active activities in the one-off session dialog', async () => {
+    stubSchedule({
+      activities: [FUNCIONAL_ACTIVE, FUNCIONAL_INACTIVE],
+      sessions: [makeSession({ id: 'session-funcional', activityId: FUNCIONAL_ACTIVE.id })],
+    });
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    await user.click(screen.getByRole('button', { name: 'Nueva sesión' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const capacity = within(dialog).getByLabelText('Capacidad');
+    // The default comes from the active template (capacity 4), never the
+    // inactive duplicate (capacity 6).
+    await waitFor(() => expect(capacity).toHaveValue(4));
+
+    const activity = within(dialog).getByRole('combobox', { name: 'Actividad' });
+    await user.click(activity);
+    const options = await screen.findAllByRole('option', { name: 'Funcional' }, WAIT);
+    expect(options).toHaveLength(1);
+
+    await user.click(options[0]!);
+    expect(capacity).toHaveValue(4);
+    expect(within(dialog).getByLabelText('Duración (minutos)')).toHaveValue(60);
+  });
+
+  it('generates a recurrence with the active activity, never the inactive duplicate', async () => {
+    const { fetchMock } = stubSchedule({
+      activities: [FUNCIONAL_ACTIVE, FUNCIONAL_INACTIVE],
+      sessions: [makeSession({ id: 'session-funcional', activityId: FUNCIONAL_ACTIVE.id })],
+    });
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    await user.click(screen.getByRole('button', { name: 'Generar semana' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const capacity = within(dialog).getByLabelText('Capacidad');
+    await waitFor(() => expect(capacity).toHaveValue(4));
+
+    const activity = within(dialog).getByRole('combobox', { name: 'Actividad' });
+    await user.click(activity);
+    const options = await screen.findAllByRole('option', { name: 'Funcional' }, WAIT);
+    expect(options).toHaveLength(1);
+    await user.click(options[0]!);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Generar' }));
+    expect(await screen.findByText('Se crearon 6 y se omitieron 0.', {}, WAIT)).toBeInTheDocument();
+
+    const generateCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith('/sessions/generate') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(JSON.parse(String(generateCall?.[1]?.body))).toMatchObject({
+      activityId: FUNCIONAL_ACTIVE.id,
+      capacity: 4,
+    });
   });
 
   it('does not offer location or zone in the session form', async () => {

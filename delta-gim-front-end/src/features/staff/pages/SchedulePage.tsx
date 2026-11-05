@@ -624,6 +624,31 @@ export function SchedulePage() {
     () => new Map((coachesQuery.data ?? []).map((coach) => [coach.id, coach.name || coach.email])),
     [coachesQuery.data],
   );
+  // Only active templates may seed new sessions; the full catalog still feeds
+  // the agenda so sessions of deactivated activities keep their name/color.
+  const activeActivities = useMemo(
+    () => (activitiesQuery.data ?? []).filter((activity) => activity.isActive),
+    [activitiesQuery.data],
+  );
+  const activeActivitiesById = useMemo(
+    () => new Map(activeActivities.map((activity) => [activity.id, activity])),
+    [activeActivities],
+  );
+  const firstActiveActivityId = activeActivities[0]?.id ?? '';
+  const resolveActiveActivityId = (candidate: string): string =>
+    candidate && activeActivitiesById.has(candidate) ? candidate : firstActiveActivityId;
+  /** Replace a deactivated selection with the first active template. */
+  const ensureActiveActivity = <
+    T extends { activityId: string; capacity: string; durationMinutes: string },
+  >(
+    values: T,
+  ): T => {
+    if (!values.activityId || activeActivitiesById.has(values.activityId)) return values;
+    const fallback = activeActivitiesById.get(firstActiveActivityId);
+    return fallback
+      ? applyActivityDefaults({ ...values, activityId: fallback.id }, fallback)
+      : values;
+  };
 
   const filteredSessions = useMemo(() => {
     if (activityFilter === 'all') {
@@ -690,6 +715,19 @@ export function SchedulePage() {
     [suspendPreviewQuery.data],
   );
 
+  // A catalog refresh may deactivate the activity already chosen in an open
+  // dialog; fall back to the first active template instead of keeping a stale
+  // pick that can no longer be submitted. Edit keeps its own session activity.
+  useEffect(() => {
+    if (!activitiesQuery.data || !formOpen || editing !== null) return;
+    setForm(ensureActiveActivity);
+  }, [activitiesQuery.data, formOpen, editing]);
+
+  useEffect(() => {
+    if (!activitiesQuery.data || !recurrenceOpen) return;
+    setRecurrence(ensureActiveActivity);
+  }, [activitiesQuery.data, recurrenceOpen]);
+
   if (isForbidden(sessionsQuery.error)) {
     return <ForbiddenState onRetry={() => void sessionsQuery.refetch()} />;
   }
@@ -705,16 +743,12 @@ export function SchedulePage() {
     T extends { activityId: string; capacity: string; durationMinutes: string },
   >(
     values: T,
-  ): T => applyActivityDefaults(values, activities.get(values.activityId));
+  ): T => applyActivityDefaults(values, activeActivitiesById.get(values.activityId));
 
   const openCreate = (preselectedActivityId = '') => {
     setEditing(null);
-    const base = emptySessionForm(from);
-    setForm(
-      withPreselectedActivity(
-        preselectedActivityId ? { ...base, activityId: preselectedActivityId } : base,
-      ),
-    );
+    const activityId = resolveActiveActivityId(preselectedActivityId);
+    setForm(withPreselectedActivity({ ...emptySessionForm(from), activityId }));
     setFormErrors({});
     setFormError(null);
     setFormOpen(true);
@@ -729,12 +763,8 @@ export function SchedulePage() {
   };
 
   const openRecurrence = (preselectedActivityId = '') => {
-    const base = emptyRecurrenceForm(from, to);
-    setRecurrence(
-      withPreselectedActivity(
-        preselectedActivityId ? { ...base, activityId: preselectedActivityId } : base,
-      ),
-    );
+    const activityId = resolveActiveActivityId(preselectedActivityId);
+    setRecurrence(withPreselectedActivity({ ...emptyRecurrenceForm(from, to), activityId }));
     setRecurrenceErrors({});
     setRecurrenceError(null);
     setRecurrenceOpen(true);
@@ -743,13 +773,13 @@ export function SchedulePage() {
   /** Selecting an activity always refreshes both inherited fields. */
   const changeFormActivity = (activityId: string) => {
     setForm((current) =>
-      applyActivityDefaults({ ...current, activityId }, activities.get(activityId)),
+      applyActivityDefaults({ ...current, activityId }, activeActivitiesById.get(activityId)),
     );
   };
 
   const changeRecurrenceActivity = (activityId: string) => {
     setRecurrence((current) =>
-      applyActivityDefaults({ ...current, activityId }, activities.get(activityId)),
+      applyActivityDefaults({ ...current, activityId }, activeActivitiesById.get(activityId)),
     );
   };
 
@@ -1296,13 +1326,11 @@ export function SchedulePage() {
               helperText={formErrors.activityId}
               fullWidth
             >
-              {(activitiesQuery.data ?? [])
-                .filter((activity) => activity.isActive)
-                .map((activity) => (
-                  <MenuItem key={activity.id} value={activity.id}>
-                    {activity.name}
-                  </MenuItem>
-                ))}
+              {activeActivities.map((activity) => (
+                <MenuItem key={activity.id} value={activity.id}>
+                  {activity.name}
+                </MenuItem>
+              ))}
             </TextField>
           )}
           <TextField
@@ -1389,13 +1417,11 @@ export function SchedulePage() {
             helperText={recurrenceErrors.activityId}
             fullWidth
           >
-            {(activitiesQuery.data ?? [])
-              .filter((activity) => activity.isActive)
-              .map((activity) => (
-                <MenuItem key={activity.id} value={activity.id}>
-                  {activity.name}
-                </MenuItem>
-              ))}
+            {activeActivities.map((activity) => (
+              <MenuItem key={activity.id} value={activity.id}>
+                {activity.name}
+              </MenuItem>
+            ))}
           </TextField>
           <TextField
             select

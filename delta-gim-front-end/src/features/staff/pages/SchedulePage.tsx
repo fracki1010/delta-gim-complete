@@ -72,6 +72,7 @@ import {
   type SessionState,
 } from '../lib/agenda';
 import {
+  applyActivityDefaults,
   emptyRecurrenceForm,
   emptySessionForm,
   toGenerationInput,
@@ -699,9 +700,21 @@ export function SchedulePage() {
     setSelectedDay('week');
   };
 
-  const openCreate = () => {
+  /** Apply the activity defaults when the dialog opens already seeded. */
+  const withPreselectedActivity = <
+    T extends { activityId: string; capacity: string; durationMinutes: string },
+  >(
+    values: T,
+  ): T => applyActivityDefaults(values, activities.get(values.activityId));
+
+  const openCreate = (preselectedActivityId = '') => {
     setEditing(null);
-    setForm(emptySessionForm(from));
+    const base = emptySessionForm(from);
+    setForm(
+      withPreselectedActivity(
+        preselectedActivityId ? { ...base, activityId: preselectedActivityId } : base,
+      ),
+    );
     setFormErrors({});
     setFormError(null);
     setFormOpen(true);
@@ -715,11 +728,29 @@ export function SchedulePage() {
     setFormOpen(true);
   };
 
-  const openRecurrence = () => {
-    setRecurrence(emptyRecurrenceForm(from, to));
+  const openRecurrence = (preselectedActivityId = '') => {
+    const base = emptyRecurrenceForm(from, to);
+    setRecurrence(
+      withPreselectedActivity(
+        preselectedActivityId ? { ...base, activityId: preselectedActivityId } : base,
+      ),
+    );
     setRecurrenceErrors({});
     setRecurrenceError(null);
     setRecurrenceOpen(true);
+  };
+
+  /** Selecting an activity always refreshes both inherited fields. */
+  const changeFormActivity = (activityId: string) => {
+    setForm((current) =>
+      applyActivityDefaults({ ...current, activityId }, activities.get(activityId)),
+    );
+  };
+
+  const changeRecurrenceActivity = (activityId: string) => {
+    setRecurrence((current) =>
+      applyActivityDefaults({ ...current, activityId }, activities.get(activityId)),
+    );
   };
 
   const submitSession = async () => {
@@ -901,7 +932,7 @@ export function SchedulePage() {
         {canManage ? (
           <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
             <Button
-              onClick={openRecurrence}
+              onClick={() => openRecurrence()}
               startIcon={<MaterialSymbol name="event_repeat" size={18} />}
               sx={{ minHeight: 44 }}
             >
@@ -909,7 +940,7 @@ export function SchedulePage() {
             </Button>
             <Button
               variant="contained"
-              onClick={openCreate}
+              onClick={() => openCreate()}
               startIcon={<MaterialSymbol name="add" size={18} />}
               sx={{ minHeight: 44 }}
             >
@@ -1090,7 +1121,7 @@ export function SchedulePage() {
             </Stack>
             <Button
               variant="outlined"
-              onClick={openRecurrence}
+              onClick={() => openRecurrence()}
               startIcon={<MaterialSymbol name="event_repeat" size={18} />}
               sx={{ minHeight: 44, flexShrink: 0 }}
             >
@@ -1260,9 +1291,7 @@ export function SchedulePage() {
               select
               label="Actividad"
               value={form.activityId}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, activityId: event.target.value }))
-              }
+              onChange={(event) => changeFormActivity(event.target.value)}
               error={Boolean(formErrors.activityId)}
               helperText={formErrors.activityId}
               fullWidth
@@ -1322,9 +1351,7 @@ export function SchedulePage() {
                   setForm((current) => ({ ...current, durationMinutes: event.target.value }))
                 }
                 error={Boolean(formErrors.durationMinutes)}
-                helperText={
-                  formErrors.durationMinutes ?? 'Se usa la duración de la actividad por defecto'
-                }
+                helperText={formErrors.durationMinutes ?? 'Sugerida desde la actividad; editable'}
                 fullWidth
               />
             )}
@@ -1336,7 +1363,7 @@ export function SchedulePage() {
                 setForm((current) => ({ ...current, capacity: event.target.value }))
               }
               error={Boolean(formErrors.capacity)}
-              helperText={formErrors.capacity ?? 'Se usa la capacidad de la actividad por defecto'}
+              helperText={formErrors.capacity ?? 'Sugerida desde la actividad; editable'}
               fullWidth
             />
           </Box>
@@ -1357,9 +1384,7 @@ export function SchedulePage() {
             select
             label="Actividad"
             value={recurrence.activityId}
-            onChange={(event) =>
-              setRecurrence((current) => ({ ...current, activityId: event.target.value }))
-            }
+            onChange={(event) => changeRecurrenceActivity(event.target.value)}
             error={Boolean(recurrenceErrors.activityId)}
             helperText={recurrenceErrors.activityId}
             fullWidth
@@ -1485,7 +1510,9 @@ export function SchedulePage() {
                 setRecurrence((current) => ({ ...current, durationMinutes: event.target.value }))
               }
               error={Boolean(recurrenceErrors.durationMinutes)}
-              helperText={recurrenceErrors.durationMinutes ?? 'Sobrescritura opcional'}
+              helperText={
+                recurrenceErrors.durationMinutes ?? 'Sugerida desde la actividad; editable'
+              }
               fullWidth
             />
             <TextField
@@ -1496,7 +1523,7 @@ export function SchedulePage() {
                 setRecurrence((current) => ({ ...current, capacity: event.target.value }))
               }
               error={Boolean(recurrenceErrors.capacity)}
-              helperText={recurrenceErrors.capacity ?? 'Sobrescritura opcional'}
+              helperText={recurrenceErrors.capacity ?? 'Sugerida desde la actividad; editable'}
               fullWidth
             />
           </Box>

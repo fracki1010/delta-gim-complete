@@ -80,6 +80,15 @@ const CROSS_ACTIVITY: Activity = {
   color: '#4ade80',
 };
 
+const YOGA_ACTIVITY: Activity = {
+  ...ACTIVITY,
+  id: 'activity-yoga',
+  name: 'Yoga',
+  category: 'flexibility',
+  durationMinutes: 60,
+  defaultCapacity: 20,
+};
+
 function makeSession(overrides: Partial<Session> = {}): Session {
   return {
     id: 'session-1',
@@ -724,7 +733,15 @@ describe('admin weekly schedule', () => {
     const activity = within(dialog).getByRole('combobox', { name: 'Actividad' });
     await user.click(activity);
     await user.click(await screen.findByRole('option', { name: 'Pilates' }, WAIT));
-    await user.type(within(dialog).getByLabelText('Capacidad'), '10');
+
+    // The selected activity pre-fills both inherited fields.
+    const capacity = within(dialog).getByLabelText('Capacidad');
+    const duration = within(dialog).getByLabelText('Duración (minutos)');
+    expect(capacity).toHaveValue(12);
+    expect(duration).toHaveValue(45);
+
+    await user.clear(capacity);
+    await user.type(capacity, '10');
     await user.click(within(dialog).getByRole('button', { name: 'Crear sesión' }));
 
     expect(await screen.findByText('Sesión creada.', {}, WAIT)).toBeInTheDocument();
@@ -737,6 +754,7 @@ describe('admin weekly schedule', () => {
     expect(payload).toMatchObject({
       activityId: 'activity-1',
       capacity: 10,
+      durationMinutes: 45,
     });
     expect(payload).not.toHaveProperty('location');
     expect(payload).not.toHaveProperty('zone');
@@ -825,6 +843,53 @@ describe('admin weekly schedule', () => {
     expect(JSON.parse(String(generateCalls[0]?.[1]?.body))).toMatchObject({
       weekdays: [1, 3, 5],
       activityId: 'activity-1',
+    });
+  });
+
+  it('pre-fills recurrence capacity and duration and keeps custom edits', async () => {
+    const { fetchMock } = stubSchedule({ activities: [ACTIVITY, YOGA_ACTIVITY] });
+    const user = userEvent.setup();
+    renderSchedule();
+
+    await findMonday();
+    await user.click(screen.getByRole('button', { name: 'Generar semana' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const activity = within(dialog).getByRole('combobox', { name: 'Actividad' });
+    const capacity = within(dialog).getByLabelText('Capacidad');
+    const duration = within(dialog).getByLabelText('Duración (minutos)');
+
+    await user.click(activity);
+    await user.click(await screen.findByRole('option', { name: 'Pilates' }, WAIT));
+    expect(capacity).toHaveValue(12);
+    expect(duration).toHaveValue(45);
+
+    // Switching activity replaces both inherited values.
+    await user.click(activity);
+    await user.click(await screen.findByRole('option', { name: 'Yoga' }, WAIT));
+    expect(capacity).toHaveValue(20);
+    expect(duration).toHaveValue(60);
+
+    // Manual edits survive until the next activity switch.
+    await user.clear(capacity);
+    await user.type(capacity, '8');
+    await user.clear(duration);
+    await user.type(duration, '30');
+    expect(capacity).toHaveValue(8);
+    expect(duration).toHaveValue(30);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Generar' }));
+    expect(await screen.findByText('Se crearon 6 y se omitieron 0.', {}, WAIT)).toBeInTheDocument();
+
+    const generateCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith('/sessions/generate') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(JSON.parse(String(generateCall?.[1]?.body))).toMatchObject({
+      activityId: 'activity-yoga',
+      capacity: 8,
+      durationMinutes: 30,
     });
   });
 

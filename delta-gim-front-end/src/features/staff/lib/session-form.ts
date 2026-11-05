@@ -1,3 +1,4 @@
+import type { Activity } from '../../activities/types';
 import { toDateKey } from '../../booking/lib/dates';
 import type {
   GenerationInput,
@@ -38,6 +39,31 @@ export interface RecurrenceFormValues {
 }
 
 export type RecurrenceFormErrors = Partial<Record<keyof RecurrenceFormValues, string>>;
+
+/** Form fields inherited from the activity but kept editable by staff. */
+interface ActivityDefaultsFields {
+  capacity: string;
+  durationMinutes: string;
+}
+
+/**
+ * Pre-fill capacity and duration from the selected activity. The returned
+ * values stay editable, so a later activity switch replaces them while a
+ * manual edit left untouched survives until the next switch.
+ */
+export function applyActivityDefaults<T extends ActivityDefaultsFields>(
+  values: T,
+  activity: Activity | undefined,
+): T {
+  if (!activity) {
+    return values;
+  }
+  return {
+    ...values,
+    capacity: String(activity.defaultCapacity),
+    durationMinutes: String(activity.durationMinutes),
+  };
+}
 
 export function browserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

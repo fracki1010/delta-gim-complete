@@ -22,9 +22,17 @@ export interface RemovedFromSessionNotification {
   credits: number;
 }
 
+/** A cancelled occurrence was regenerated; its former members may book again. */
+export interface SessionAvailableAgainNotification {
+  tenantId: string;
+  sessionId: string;
+  userId: string;
+}
+
 export interface NotificationPort {
   waitlistPromoted(payload: PromotionNotification): Promise<void>;
   memberRemoved(payload: RemovedFromSessionNotification): Promise<void>;
+  sessionAvailableAgain(payload: SessionAvailableAgainNotification): Promise<void>;
 }
 
 export const noopNotificationPort: NotificationPort = {
@@ -33,5 +41,8 @@ export const noopNotificationPort: NotificationPort = {
   },
   async memberRemoved() {
     // Delivery is out of scope; removal must never depend on it.
+  },
+  async sessionAvailableAgain() {
+    // Delivery is out of scope; regeneration must never depend on it.
   },
 };

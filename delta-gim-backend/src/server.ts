@@ -4,6 +4,9 @@ import { buildApp } from './app.js';
 import { env } from './config/env.js';
 import { connect, disconnect } from './lib/db.js';
 import { logger } from './lib/logger.js';
+import { createNotificationPort } from './modules/notifications/notifications.port.js';
+import { createNotificationService } from './modules/notifications/notifications.service.js';
+import { ensureInfiniteRules } from './modules/sessions/session-rules.js';
 import { createInfiniteMaterializationWorker } from './modules/sessions/session-materialization.worker.js';
 
 async function start(): Promise<void> {
@@ -17,8 +20,13 @@ async function start(): Promise<void> {
   });
 
   // Rolling materialization is no longer read-triggered only: one pass shortly
-  // after boot and then daily keeps every tenant's infinite rules ahead.
-  const materializationWorker = createInfiniteMaterializationWorker();
+  // after boot and then daily keeps every tenant's infinite rules ahead. The
+  // same notifier the API uses warns the members of regenerated occurrences.
+  const notificationPort = createNotificationPort(createNotificationService());
+  const materializationWorker = createInfiniteMaterializationWorker({
+    materializeTenant: (tenantId, through) =>
+      ensureInfiniteRules(tenantId, through, { notificationPort }),
+  });
   materializationWorker.start();
 
   // Cloud Run allows a bounded grace period; never let a hung socket exceed it.

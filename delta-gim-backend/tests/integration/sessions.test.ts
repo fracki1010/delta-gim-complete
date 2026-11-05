@@ -306,7 +306,7 @@ describe('POST /api/sessions/generate', () => {
     expect(await ScheduledSessionModel.countDocuments({})).toBe(12);
   });
 
-  it('never revives a cancelled occurrence', async () => {
+  it('revives a cancelled occurrence on regeneration', async () => {
     const activityId = await seedActivity(TENANT_A);
 
     const first = await generateRequest(adminA, { ...GRID, activityId });
@@ -318,7 +318,8 @@ describe('POST /api/sessions/generate', () => {
     expect(second.body.created).toBe(0);
     expect(second.body.skipped).toBe(12);
     const stored = await ScheduledSessionModel.findById(cancelledId).lean();
-    expect(stored?.status).toBe('cancelled');
+    expect(stored?.status).toBe('scheduled');
+    expect(stored?.cancelledAt).toBeUndefined();
   });
 
   it('skips exception dates', async () => {

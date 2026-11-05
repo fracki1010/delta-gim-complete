@@ -4,6 +4,7 @@ import { Schema, model, type Types } from 'mongoose';
 export const NOTIFICATION_TYPES = [
   'waitlist_promoted',
   'session_cancelled',
+  'session_available',
   'removed_from_session',
   'pass_granted',
 ] as const;

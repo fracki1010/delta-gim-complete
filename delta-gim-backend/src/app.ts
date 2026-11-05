@@ -141,6 +141,8 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   // In-app notifications are best-effort, so every producer receives the same
   // service and owns its own failure handling.
   const notificationService = createNotificationService();
+  // One adapter instance feeds every best-effort inbox producer.
+  const notificationPort = createNotificationPort(notificationService);
 
   // One pass ledger shared by bookings and the cancellation cascade so credit
   // consumption and refunds always use the same implementation.
@@ -158,7 +160,11 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   // The activity schedule reuses the session agenda so shared-pool availability
   // stays consistent with `GET /sessions`; both routers share the same instance.
   const activityService = createActivityService();
-  const sessionService = createSessionService({ passService, notificationService });
+  const sessionService = createSessionService({
+    passService,
+    notificationService,
+    notificationPort,
+  });
   const activityController = createActivityController(
     activityService,
     createActivityScheduleService({ activityService, sessionService }),
@@ -170,7 +176,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
     createBookingService({
       passService,
       settingsService,
-      notificationPort: createNotificationPort(notificationService),
+      notificationPort,
     }),
     eventBus,
   );

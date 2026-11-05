@@ -6,6 +6,7 @@ import type {
   NotificationPort,
   PromotionNotification,
   RemovedFromSessionNotification,
+  SessionAvailableAgainNotification,
 } from '../bookings/ports.js';
 import type { NotificationService } from './notifications.service.js';
 
@@ -106,6 +107,38 @@ export function createNotificationPort(service: NotificationService): Notificati
           ...(session ? { startAt: session.startAt.toISOString() } : {}),
           bookingId: payload.bookingId,
           credits,
+        },
+      });
+    },
+
+    async sessionAvailableAgain(payload: SessionAvailableAgainNotification) {
+      const tenantId = new Types.ObjectId(payload.tenantId);
+      const session = await ScheduledSessionModel.findOne({
+        _id: new Types.ObjectId(payload.sessionId),
+        tenantId,
+      })
+        .select('activityId startAt timezone')
+        .lean();
+
+      const activity = session
+        ? await ActivityModel.findOne({ _id: session.activityId, tenantId }).select('name').lean()
+        : null;
+
+      const activityName = activity?.name ?? 'la clase';
+      const startLabel = session ? formatStart(session.startAt, session.timezone) : null;
+
+      await service.create({
+        tenantId: payload.tenantId,
+        userId: payload.userId,
+        type: 'session_available',
+        title: 'Clase disponible de nuevo',
+        body: startLabel
+          ? `La clase de ${activityName} del ${startLabel} volvió a estar disponible. Si querés, reservá de nuevo.`
+          : `La clase de ${activityName} volvió a estar disponible. Si querés, reservá de nuevo.`,
+        data: {
+          ...(activity ? { activityId: String(activity._id), activityName: activity.name } : {}),
+          sessionId: payload.sessionId,
+          ...(session ? { startAt: session.startAt.toISOString() } : {}),
         },
       });
     },

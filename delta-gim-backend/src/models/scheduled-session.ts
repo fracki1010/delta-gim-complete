@@ -73,8 +73,8 @@ scheduledSessionSchema.index({ tenantId: 1, activityId: 1, startAt: 1 });
 scheduledSessionSchema.index({ tenantId: 1, coachId: 1, startAt: 1 });
 scheduledSessionSchema.index({ tenantId: 1, ruleId: 1 });
 
-// Authoritative dedupe key for materialized occurrences. Cancelled rows keep
-// occupying the slot, so regeneration can never revive them.
+// Authoritative dedupe key for materialized occurrences. A cancelled row keeps
+// occupying its slot; regenerating the same tuple reactivates it in place.
 scheduledSessionSchema.index(
   { tenantId: 1, activityId: 1, coachId: 1, startAt: 1 },
   { unique: true },

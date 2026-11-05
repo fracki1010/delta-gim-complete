@@ -497,6 +497,9 @@ describe('waitlist promotion', () => {
         async memberRemoved() {
           throw new Error('notification transport down');
         },
+        async sessionAvailableAgain() {
+          throw new Error('notification transport down');
+        },
       },
     });
 

@@ -3,8 +3,10 @@ import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
+import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { SessionRuleModel, type SessionRule } from '../../models/session-rule.js';
+import { noopNotificationPort, type NotificationPort } from '../bookings/ports.js';
 import {
   MAX_RECURRENCE_DAYS,
   generateOccurrences,
@@ -208,23 +210,119 @@ function isBulkDuplicateKeyError(error: unknown): boolean {
   );
 }
 
+interface ReactivableOccurrence {
+  _id: Types.ObjectId;
+  activityId: Types.ObjectId;
+  startAt: Date;
+  timezone: string;
+}
+
+/**
+ * Notify the members the cancellation cascade refunded for a reactivated
+ * occurrence. Best-effort: a lookup or insert failure is logged and never
+ * fails the generation.
+ */
+async function notifyFormerBookers(
+  tenantId: Types.ObjectId,
+  session: ReactivableOccurrence,
+  notificationPort: NotificationPort,
+): Promise<void> {
+  try {
+    const bookings = await BookingModel.find({
+      tenantId,
+      sessionId: session._id,
+      status: 'cancelled',
+      // Only the rows the cancellation cascade refunded. A member who
+      // cancelled on their own already knew the slot and is not pinged again.
+      cancelledBy: 'session_cancelled',
+    })
+      .select('userId')
+      .lean();
+
+    for (const booking of bookings) {
+      await notificationPort.sessionAvailableAgain({
+        tenantId: String(tenantId),
+        sessionId: String(session._id),
+        userId: String(booking.userId),
+      });
+    }
+  } catch (error) {
+    logger.error(
+      { err: error, tenantId: String(tenantId), sessionId: String(session._id) },
+      'Session reactivation notification failed',
+    );
+  }
+}
+
+/**
+ * Flip the cancelled occurrences a regeneration matched back to `scheduled`,
+ * clear their cancellation metadata, and notify their former bookers.
+ *
+ * The `status: 'cancelled'` guard makes the transition race-safe: a concurrent
+ * materialization that reactivates first wins, and only the winner notifies.
+ * The cancel cascade already zeroed the display counter and released every
+ * pooled seat, so this only resets the counter and never releases again.
+ */
+async function reactivateOccurrences(
+  tenantId: Types.ObjectId,
+  ids: readonly Types.ObjectId[],
+  notificationPort: NotificationPort,
+): Promise<number> {
+  let reactivated = 0;
+
+  for (const id of ids) {
+    const session = await ScheduledSessionModel.findOneAndUpdate(
+      { _id: id, tenantId, status: 'cancelled' },
+      {
+        $set: { status: 'scheduled', bookedCount: 0 },
+        $unset: { cancelledAt: '', cancellationReason: '', cancelledBy: '' },
+      },
+      { returnDocument: 'after' },
+    )
+      .select('_id activityId startAt timezone')
+      .lean();
+
+    if (!session) continue;
+    reactivated += 1;
+    await notifyFormerBookers(tenantId, session, notificationPort);
+  }
+
+  return reactivated;
+}
+
 /**
  * Idempotently materialize a rule's occurrences and refresh their slot pools.
  *
  * The upsert key is the same occurrence tuple the unique index enforces, so a
- * re-run (or a concurrent one) can never duplicate a slot, and `$setOnInsert`
- * leaves an existing or cancelled occurrence untouched.
+ * re-run (or a concurrent one) can never duplicate a slot. A matching
+ * `scheduled` occurrence is left untouched; a matching `cancelled` one is
+ * reactivated (its bookings stay cancelled and its credits stay refunded).
  */
 export async function materializeRuleOccurrences(
   tenantId: Types.ObjectId,
   rule: MaterializationRule,
   occurrences: readonly RecurrenceOccurrence[],
+  notificationPort: NotificationPort = noopNotificationPort,
 ): Promise<number> {
   if (occurrences.length === 0) return 0;
 
   const now = new Date();
   const coachId = rule.coachId ?? null;
   const generationKeyBase = `${rule.activityId}:${rule.startTime}:${rule.timezone}`;
+  const startAts = occurrences.map((occurrence) => occurrence.startAt);
+
+  // Snapshot the cancelled occurrences this run matches. The upsert below
+  // leaves them untouched (an existing row is never inserted), so they are
+  // reactivated explicitly once the new occurrences exist.
+  const cancelled = await ScheduledSessionModel.find({
+    tenantId,
+    activityId: rule.activityId,
+    coachId,
+    startAt: { $in: startAts },
+    status: 'cancelled',
+  })
+    .select('_id')
+    .lean();
 
   const operations = occurrences.map((occurrence) => ({
     updateOne: {
@@ -270,6 +368,14 @@ export async function materializeRuleOccurrences(
     created = (error as { result?: { upsertedCount?: number } }).result?.upsertedCount ?? 0;
   }
 
+  // Reactivate before syncing so the pool capacity counts the restored
+  // occurrence again. The pool's claim counter is authoritative and untouched.
+  await reactivateOccurrences(
+    tenantId,
+    cancelled.map((occurrence) => occurrence._id),
+    notificationPort,
+  );
+
   await syncPools(
     tenantId,
     occurrences.map((occurrence) => ({
@@ -294,6 +400,7 @@ async function materializeRuleUntil(
   rule: SessionRuleRecord,
   throughDay: Date,
   staleFloor: Date,
+  notificationPort: NotificationPort,
 ): Promise<number> {
   const startsOn = startOfUtcDay(rule.startsOn);
   const lastDone = rule.materializedThrough ? startOfUtcDay(rule.materializedThrough) : null;
@@ -320,7 +427,7 @@ async function materializeRuleUntil(
       durationMinutes: rule.durationMinutes,
     });
 
-    created += await materializeRuleOccurrences(tenant, rule, occurrences);
+    created += await materializeRuleOccurrences(tenant, rule, occurrences, notificationPort);
 
     await SessionRuleModel.updateOne(
       {
@@ -346,13 +453,22 @@ async function materializeRuleUntil(
  * rule is isolated: a corrupt rule or a per-rule DB error is logged and skipped
  * instead of failing the whole run.
  */
+export interface InfiniteMaterializationOptions {
+  /** Best-effort notifier for members of reactivated occurrences. */
+  notificationPort?: NotificationPort;
+  /** Clock override used by tests. */
+  now?: Date;
+}
+
 export async function ensureInfiniteRules(
   tenantId: string,
   through: Date,
-  now: Date = new Date(),
+  options: InfiniteMaterializationOptions = {},
 ): Promise<number> {
   const tenant = new Types.ObjectId(tenantId);
   const throughDay = startOfUtcDay(through);
+  const now = options.now ?? new Date();
+  const notificationPort = options.notificationPort ?? noopNotificationPort;
   const staleFloor = addUtcDays(startOfUtcDay(now), -STALE_CURSOR_LOOKBACK_DAYS);
 
   const rules = await SessionRuleModel.find({
@@ -366,7 +482,7 @@ export async function ensureInfiniteRules(
 
   for (const rule of rules) {
     try {
-      created += await materializeRuleUntil(tenant, rule, throughDay, staleFloor);
+      created += await materializeRuleUntil(tenant, rule, throughDay, staleFloor, notificationPort);
     } catch (error) {
       logger.error(
         { err: error, tenantId, ruleId: String(rule._id) },

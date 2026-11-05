@@ -10,6 +10,7 @@ import { UserModel } from '../../models/user.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
 import { releaseBookingSeat } from '../bookings/capacity.js';
 import { refundBookingCredit } from '../bookings/credit.js';
+import type { NotificationPort } from '../bookings/ports.js';
 import type { NotificationService } from '../notifications/notifications.service.js';
 import { createPassService, type PassService } from '../passes/passes.service.js';
 import { resolveCoaches } from '../users/coach-lookup.js';
@@ -315,6 +316,8 @@ export interface SessionServiceDeps {
   passService?: PassService;
   /** Optional in-app notifier used by the cancellation cascade. */
   notificationService?: NotificationService;
+  /** Optional notifier for the members of regenerated (reactivated) occurrences. */
+  notificationPort?: NotificationPort;
 }
 
 /**
@@ -323,7 +326,7 @@ export interface SessionServiceDeps {
  */
 export function createSessionService(deps: SessionServiceDeps = {}): SessionService {
   const passService = deps.passService ?? createPassService();
-  const { notificationService } = deps;
+  const { notificationService, notificationPort } = deps;
 
   const service: SessionService = {
     async list(tenantId, query) {
@@ -338,7 +341,9 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       // current and next calendar month exist. It is best-effort — a broken
       // rule or a materialization failure must never fail the read itself.
       try {
-        await ensureInfiniteRules(tenantId, maxDate(window.end, endOfNextUtcMonth(new Date())));
+        await ensureInfiniteRules(tenantId, maxDate(window.end, endOfNextUtcMonth(new Date())), {
+          ...(notificationPort ? { notificationPort } : {}),
+        });
       } catch (error) {
         logger.error(
           { err: error, tenantId },
@@ -458,7 +463,7 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
         exceptions: input.exceptions ?? [],
       });
 
-      const created = await materializeRuleOccurrences(tenant, rule, occurrences);
+      const created = await materializeRuleOccurrences(tenant, rule, occurrences, notificationPort);
 
       await SessionRuleModel.updateOne(
         { _id: rule._id, tenantId: tenant },

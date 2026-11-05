@@ -1,6 +1,10 @@
 /** Events the backend reports through the in-app inbox. */
 export type NotificationType =
-  'waitlist_promoted' | 'session_cancelled' | 'removed_from_session' | 'pass_granted';
+  | 'waitlist_promoted'
+  | 'session_cancelled'
+  | 'session_available'
+  | 'removed_from_session'
+  | 'pass_granted';
 
 /** One inbox entry. Instants are ISO-8601 strings. */
 export interface AppNotification {

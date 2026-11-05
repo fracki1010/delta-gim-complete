@@ -40,11 +40,39 @@ export interface CapacityMetrics {
 export interface MemberMetrics {
   active: number;
   total: number;
+  /** Members created inside the requested window. */
+  new: number;
 }
 
 export interface CreditMetrics {
   granted: number;
   consumed: number;
+}
+
+/** Credit-package sales split by payment channel. */
+export interface RevenueMethodTotals {
+  cash: number;
+  card: number;
+  transfer: number;
+}
+
+/**
+ * Money collected inside the window: credit-package sales plus the manual
+ * cash-book movements. `net = salesAmount + income - expense`.
+ */
+export interface RevenueMetrics {
+  /** Number of credit-package sales. */
+  salesCount: number;
+  /** Sum of the credit-package sales. */
+  salesAmount: number;
+  /** Sales split by payment channel. */
+  byMethod: RevenueMethodTotals;
+  /** Sum of the manual income movements. */
+  income: number;
+  /** Sum of the manual expense movements. */
+  expense: number;
+  /** `salesAmount + income - expense`. */
+  net: number;
 }
 
 /** One activity ranked by non-cancelled bookings in the window. */
@@ -72,6 +100,7 @@ export interface AnalyticsOverview {
   attendanceRate: number;
   members: MemberMetrics;
   credits: CreditMetrics;
+  revenue: RevenueMetrics;
   topActivities: TopActivityMetric[];
   upcoming: UpcomingSessionMetric[];
 }

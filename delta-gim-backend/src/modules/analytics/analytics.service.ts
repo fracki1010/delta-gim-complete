@@ -2,6 +2,8 @@ import { Types, type PipelineStage } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
 import { BookingModel } from '../../models/booking.js';
+import { CashMovementModel } from '../../models/cash-movement.js';
+import { FeePaymentModel, type PaymentMethod } from '../../models/fee-payment.js';
 import { PassModel } from '../../models/pass.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
@@ -9,6 +11,7 @@ import type {
   AnalyticsOverview,
   AnalyticsOverviewQuery,
   BookingMetrics,
+  RevenueMetrics,
 } from './analytics.schemas.js';
 
 const DAY_MS = 86_400_000;
@@ -44,6 +47,19 @@ interface MembersRow {
   readonly _id: null;
   readonly total?: number;
   readonly active?: number;
+  readonly newMembers?: number;
+}
+
+interface SalesRow {
+  readonly _id: PaymentMethod;
+  readonly count: number;
+  readonly amount: number;
+}
+
+interface MovementsRow {
+  readonly _id: null;
+  readonly income?: number;
+  readonly expense?: number;
 }
 
 interface GrantedRow {
@@ -176,8 +192,11 @@ async function loadTotalSeats(tenantId: Types.ObjectId, range: Range): Promise<n
   return row?.totalSeats ?? 0;
 }
 
-/** Tenant member headcount; independent of the requested window. */
-async function loadMemberMetrics(tenantId: Types.ObjectId): Promise<MembersRow> {
+/**
+ * Tenant member headcount with the newcomers created inside the window. The
+ * `total`/`active` figures stay window-independent; only `new` is time-bound.
+ */
+async function loadMemberMetrics(tenantId: Types.ObjectId, range: Range): Promise<MembersRow> {
   const [row] = await UserModel.aggregate<MembersRow>([
     { $match: { tenantId, roles: 'member' } },
     {
@@ -185,11 +204,22 @@ async function loadMemberMetrics(tenantId: Types.ObjectId): Promise<MembersRow> 
         _id: null,
         total: { $sum: 1 },
         active: { $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] } },
+        newMembers: {
+          $sum: {
+            $cond: [
+              {
+                $and: [{ $gte: ['$createdAt', range.from] }, { $lt: ['$createdAt', range.to] }],
+              },
+              1,
+              0,
+            ],
+          },
+        },
       },
     },
   ]);
 
-  return row ?? { _id: null, total: 0, active: 0 };
+  return row ?? { _id: null, total: 0, active: 0, newMembers: 0 };
 }
 
 /** Credits handed out by passes created inside the window. */
@@ -222,6 +252,66 @@ async function loadConsumedCredits(tenantId: Types.ObjectId, range: Range): Prom
   ]);
 
   return row?.consumed ?? 0;
+}
+
+/**
+ * Money collected inside the window. Sales come from `FeePayment.paidAt` and
+ * manual entries from `CashMovement.happenedAt`, each folded in a single
+ * `$group` so the whole revenue block costs two aggregations, not N queries.
+ */
+async function loadRevenueMetrics(tenantId: Types.ObjectId, range: Range): Promise<RevenueMetrics> {
+  const [salesRows, movementRows] = await Promise.all([
+    FeePaymentModel.aggregate<SalesRow>([
+      { $match: { tenantId, paidAt: { $gte: range.from, $lt: range.to } } },
+      {
+        $group: {
+          // Legacy rows predate `method`; a missing channel counts as cash.
+          _id: { $ifNull: ['$method', 'cash'] },
+          count: { $sum: 1 },
+          amount: { $sum: '$amount' },
+        },
+      },
+    ]),
+    CashMovementModel.aggregate<MovementsRow>([
+      { $match: { tenantId, happenedAt: { $gte: range.from, $lt: range.to } } },
+      {
+        $group: {
+          _id: null,
+          income: {
+            $sum: { $cond: [{ $eq: ['$kind', 'income'] }, '$amount', 0] },
+          },
+          expense: {
+            $sum: { $cond: [{ $eq: ['$kind', 'expense'] }, '$amount', 0] },
+          },
+        },
+      },
+    ]),
+  ]);
+
+  const byMethod = { cash: 0, card: 0, transfer: 0 };
+  let salesCount = 0;
+  let salesAmount = 0;
+
+  for (const row of salesRows) {
+    if (row._id === 'cash' || row._id === 'card' || row._id === 'transfer') {
+      byMethod[row._id] += row.amount;
+    }
+    salesCount += row.count;
+    salesAmount += row.amount;
+  }
+
+  const [movementRow] = movementRows;
+  const income = movementRow?.income ?? 0;
+  const expense = movementRow?.expense ?? 0;
+
+  return {
+    salesCount,
+    salesAmount,
+    byMethod,
+    income,
+    expense,
+    net: salesAmount + income - expense,
+  };
 }
 
 /** Top five activities by live bookings on non-cancelled, in-window sessions. */
@@ -321,13 +411,14 @@ export function createAnalyticsService(): AnalyticsService {
       const range = resolveRange(query);
       const now = new Date();
 
-      const [bookings, totalSeats, members, granted, consumed, topRows, upcomingRows] =
+      const [bookings, totalSeats, members, granted, consumed, revenue, topRows, upcomingRows] =
         await Promise.all([
           loadBookingMetrics(tenant, range),
           loadTotalSeats(tenant, range),
-          loadMemberMetrics(tenant),
+          loadMemberMetrics(tenant, range),
           loadGrantedCredits(tenant, range),
           loadConsumedCredits(tenant, range),
+          loadRevenueMetrics(tenant, range),
           loadTopActivities(tenant, range),
           loadUpcoming(tenant, now),
         ]);
@@ -346,8 +437,13 @@ export function createAnalyticsService(): AnalyticsService {
           occupancyRate: occupancyRate(bookings.bookedSeats, totalSeats),
         },
         attendanceRate: attendanceRate(bookings.attended, bookings.noShow),
-        members: { active: members.active ?? 0, total: members.total ?? 0 },
+        members: {
+          active: members.active ?? 0,
+          total: members.total ?? 0,
+          new: members.newMembers ?? 0,
+        },
         credits: { granted, consumed },
+        revenue,
         topActivities: topRows.map((row) => ({
           activityId: String(row.activityId),
           name: row.name ?? 'Actividad',

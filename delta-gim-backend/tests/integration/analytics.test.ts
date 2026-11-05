@@ -7,6 +7,8 @@ import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
+import { CashMovementModel } from '../../src/models/cash-movement.js';
+import { FeePaymentModel, type PaymentMethod } from '../../src/models/fee-payment.js';
 import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
@@ -71,7 +73,11 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await clearBookingData();
+  await Promise.all([
+    clearBookingData(),
+    FeePaymentModel.deleteMany({}),
+    CashMovementModel.deleteMany({}),
+  ]);
 });
 
 function overviewRequest(session: TestSession, query: { from?: string; to?: string } = {}) {
@@ -330,7 +336,7 @@ describe('GET /api/analytics/overview', () => {
     });
     expect(response.body.capacity.occupancyRate).toBeCloseTo(4 / 30);
     expect(response.body.attendanceRate).toBeCloseTo(0.5);
-    expect(response.body.members).toEqual({ active: 1, total: 2 });
+    expect(response.body.members).toEqual({ active: 1, total: 2, new: 0 });
     expect(response.body.credits).toEqual({ granted: 4, consumed: 2 });
     expect(response.body.topActivities).toHaveLength(2);
     expect(response.body.topActivities[0]).toMatchObject({
@@ -378,6 +384,118 @@ describe('GET /api/analytics/overview', () => {
     expect(response.body.credits.consumed).toBe(4);
   });
 
+  it('summarizes revenue and counts new members in the window', async () => {
+    const now = new Date();
+    const from = new Date(now.getTime() - DAY_MS);
+    const to = new Date(now.getTime() + DAY_MS);
+    const inWindow = new Date(now.getTime() - 3_600_000);
+    const outOfWindow = new Date(from.getTime() - DAY_MS);
+
+    const memberIn = '64b7f0c2f1a2b3c4d5e6fa01';
+    const memberOld = '64b7f0c2f1a2b3c4d5e6fa02';
+    const memberB = '64b7f0c2f1a2b3c4d5e6fa03';
+
+    await Promise.all([
+      seedUser(memberIn, {
+        tenantId: TENANT_A,
+        name: 'New Member',
+        email: 'new@tenant-a.test',
+        roles: ['member'],
+      }),
+      seedUser(memberOld, {
+        tenantId: TENANT_A,
+        name: 'Old Member',
+        email: 'old@tenant-a.test',
+        roles: ['member'],
+      }),
+      seedUser(memberB, {
+        tenantId: TENANT_B,
+        name: 'Member B',
+        email: 'member-b@tenant-b.test',
+        roles: ['member'],
+      }),
+    ]);
+
+    // Move the second member before the window so only one counts as new.
+    // Raw collection write because Mongoose timestamps would reset `createdAt`.
+    await UserModel.collection.updateOne(
+      { _id: new Types.ObjectId(memberOld) },
+      { $set: { createdAt: outOfWindow } },
+    );
+
+    const sales: {
+      tenantId: string;
+      userId: string;
+      amount: number;
+      paidAt: Date;
+      method: PaymentMethod;
+    }[] = [
+      { tenantId: TENANT_A, userId: memberIn, amount: 1000, paidAt: inWindow, method: 'cash' },
+      { tenantId: TENANT_A, userId: memberIn, amount: 500, paidAt: inWindow, method: 'card' },
+      { tenantId: TENANT_A, userId: memberIn, amount: 250, paidAt: inWindow, method: 'transfer' },
+      { tenantId: TENANT_A, userId: memberIn, amount: 999, paidAt: outOfWindow, method: 'cash' },
+      { tenantId: TENANT_B, userId: memberB, amount: 700, paidAt: inWindow, method: 'cash' },
+    ];
+
+    await FeePaymentModel.create(
+      sales.map((sale) => ({
+        tenantId: new Types.ObjectId(sale.tenantId),
+        userId: new Types.ObjectId(sale.userId),
+        amount: sale.amount,
+        method: sale.method,
+        paidAt: sale.paidAt,
+        period: '2026-01',
+      })),
+    );
+
+    await CashMovementModel.create([
+      {
+        tenantId: new Types.ObjectId(TENANT_A),
+        kind: 'income',
+        amount: 200,
+        concept: 'Propina',
+        happenedAt: inWindow,
+      },
+      {
+        tenantId: new Types.ObjectId(TENANT_A),
+        kind: 'expense',
+        amount: 50,
+        concept: 'Insumos',
+        happenedAt: inWindow,
+      },
+      {
+        tenantId: new Types.ObjectId(TENANT_A),
+        kind: 'income',
+        amount: 111,
+        concept: 'Fuera de ventana',
+        happenedAt: outOfWindow,
+      },
+      {
+        tenantId: new Types.ObjectId(TENANT_B),
+        kind: 'income',
+        amount: 900,
+        concept: 'Otra sede',
+        happenedAt: inWindow,
+      },
+    ]);
+
+    const response = await overviewRequest(adminA, {
+      from: from.toISOString(),
+      to: to.toISOString(),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.revenue).toEqual({
+      salesCount: 3,
+      salesAmount: 1750,
+      byMethod: { cash: 1000, card: 500, transfer: 250 },
+      income: 200,
+      expense: 50,
+      net: 1900,
+    });
+    expect(response.body.members).toEqual({ active: 2, total: 2, new: 1 });
+  });
+
   it('returns the next scheduled sessions with their occupancy', async () => {
     await seedScenario();
 
@@ -417,8 +535,16 @@ describe('GET /api/analytics/overview', () => {
     });
     expect(response.body.capacity).toEqual({ totalSeats: 0, bookedSeats: 0, occupancyRate: 0 });
     expect(response.body.attendanceRate).toBe(0);
-    expect(response.body.members).toEqual({ active: 0, total: 0 });
+    expect(response.body.members).toEqual({ active: 0, total: 0, new: 0 });
     expect(response.body.credits).toEqual({ granted: 0, consumed: 0 });
+    expect(response.body.revenue).toEqual({
+      salesCount: 0,
+      salesAmount: 0,
+      byMethod: { cash: 0, card: 0, transfer: 0 },
+      income: 0,
+      expense: 0,
+      net: 0,
+    });
     expect(response.body.topActivities).toEqual([]);
     expect(response.body.upcoming).toEqual([]);
   });
@@ -462,8 +588,16 @@ describe('GET /api/analytics/overview', () => {
     expect(tenantB.body.bookings.total).toBe(1);
     expect(tenantB.body.capacity.totalSeats).toBe(99);
     expect(tenantB.body.capacity.bookedSeats).toBe(1);
-    expect(tenantB.body.members).toEqual({ active: 1, total: 1 });
+    expect(tenantB.body.members).toEqual({ active: 1, total: 1, new: 0 });
     expect(tenantB.body.credits).toEqual({ granted: 100, consumed: 0 });
+    expect(tenantB.body.revenue).toEqual({
+      salesCount: 0,
+      salesAmount: 0,
+      byMethod: { cash: 0, card: 0, transfer: 0 },
+      income: 0,
+      expense: 0,
+      net: 0,
+    });
     expect(tenantB.body.topActivities).toEqual([
       { activityId: expect.any(String), name: 'Spinning', bookings: 1 },
     ]);

@@ -28,8 +28,16 @@ function makeOverview(overrides: Partial<AnalyticsOverview> = {}): AnalyticsOver
     bookings: { total: 42, cancelled: 4, attended: 30, noShow: 2 },
     capacity: { totalSeats: 100, bookedSeats: 75, occupancyRate: 0.75 },
     attendanceRate: 30 / 32,
-    members: { active: 120, total: 150 },
+    members: { active: 120, total: 150, new: 9 },
     credits: { granted: 40, consumed: 25 },
+    revenue: {
+      salesCount: 10,
+      salesAmount: 150_000,
+      byMethod: { cash: 100_000, card: 40_000, transfer: 10_000 },
+      income: 5_000,
+      expense: 2_000,
+      net: 153_000,
+    },
     topActivities: [
       { activityId: 'activity-cross', name: 'CrossFit', bookings: 30 },
       { activityId: 'activity-yoga', name: 'Yoga', bookings: 12 },
@@ -121,6 +129,23 @@ describe('admin analytics dashboard', () => {
     expect(screen.getByText('Próximas clases')).toBeInTheDocument();
 
     expect(windows).toHaveLength(1);
+  });
+
+  it('renders the revenue and new-member KPI cards', async () => {
+    stubAnalytics();
+    renderAnalytics();
+
+    expect(await screen.findByText('Ventas del período', {}, WAIT)).toBeInTheDocument();
+    expect(screen.getByText('Ticket promedio')).toBeInTheDocument();
+    expect(screen.getByText('Ingresos netos')).toBeInTheDocument();
+    expect(screen.getByText('Nuevos socios')).toBeInTheDocument();
+
+    expect(screen.getByText(/\$\s*150\.000/)).toBeInTheDocument();
+    expect(screen.getByText(/\$\s*15\.000/)).toBeInTheDocument();
+    expect(screen.getByText(/\$\s*153\.000/)).toBeInTheDocument();
+    expect(screen.getByText('10 ventas')).toBeInTheDocument();
+    expect(screen.getByText('ventas + ingresos − egresos')).toBeInTheDocument();
+    expect(screen.getByText('9')).toBeInTheDocument();
   });
 
   it('refetches with the shorter window when a preset is selected', async () => {

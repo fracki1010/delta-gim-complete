@@ -9,6 +9,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { useAnalyticsOverview } from '../../analytics/hooks';
+import { formatCurrency } from '../../../lib/format';
 import type { AnalyticsPreset, TopActivityMetric } from '../../analytics/types';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
@@ -201,6 +202,32 @@ export function AnalyticsPage() {
                   label="Créditos"
                   value={`${overview.credits.granted} / ${overview.credits.consumed}`}
                   hint="otorgados / consumidos"
+                />
+                <KpiCard
+                  label="Nuevos socios"
+                  value={String(overview.members.new)}
+                  hint="en el período"
+                />
+                <KpiCard
+                  label="Ventas del período"
+                  value={formatCurrency(overview.revenue.salesAmount)}
+                  hint={`${
+                    overview.revenue.salesCount
+                  } ${overview.revenue.salesCount === 1 ? 'venta' : 'ventas'}`}
+                />
+                <KpiCard
+                  label="Ticket promedio"
+                  value={formatCurrency(
+                    overview.revenue.salesCount > 0
+                      ? overview.revenue.salesAmount / overview.revenue.salesCount
+                      : 0,
+                  )}
+                  hint="por venta"
+                />
+                <KpiCard
+                  label="Ingresos netos"
+                  value={formatCurrency(overview.revenue.net)}
+                  hint="ventas + ingresos − egresos"
                 />
               </Box>
 

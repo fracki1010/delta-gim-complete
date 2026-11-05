@@ -22,11 +22,31 @@ export interface AnalyticsCapacity {
 export interface AnalyticsMembers {
   active: number;
   total: number;
+  /** Members created inside the requested window. */
+  new: number;
 }
 
 export interface AnalyticsCredits {
   granted: number;
   consumed: number;
+}
+
+/** Credit-package sales split by payment channel. */
+export interface AnalyticsRevenueMethods {
+  cash: number;
+  card: number;
+  transfer: number;
+}
+
+/** Money collected in the window: sales plus manual cash-book movements. */
+export interface AnalyticsRevenue {
+  salesCount: number;
+  salesAmount: number;
+  byMethod: AnalyticsRevenueMethods;
+  income: number;
+  expense: number;
+  /** `salesAmount + income - expense`. */
+  net: number;
 }
 
 /** One activity ranked by live bookings in the window. */
@@ -54,6 +74,7 @@ export interface AnalyticsOverview {
   attendanceRate: number;
   members: AnalyticsMembers;
   credits: AnalyticsCredits;
+  revenue: AnalyticsRevenue;
   topActivities: TopActivityMetric[];
   upcoming: UpcomingSessionMetric[];
 }

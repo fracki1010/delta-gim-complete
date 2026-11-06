@@ -313,8 +313,6 @@ describe('SessionDetailPage', () => {
 
     expect(await screen.findByText('No encontramos esta clase')).toBeInTheDocument();
     expect(screen.getByTestId('session-detail-not-found')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Volver a Mis Clases' }).length).toBeGreaterThan(
-      0,
-    );
+    expect(screen.getAllByRole('button', { name: 'Volver' }).length).toBeGreaterThan(0);
   });
 });

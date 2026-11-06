@@ -37,7 +37,7 @@ const FIRST_STEPS: readonly { readonly title: string; readonly description: stri
   {
     title: 'Reservá una clase',
     description:
-      'En Reservar elegí el día y la clase, y tocá "Reservar". La reserva aparece al instante en Mis Clases.',
+      'En Reservar elegí el día y la clase, abrí el detalle y confirmá la reserva. Aparece al instante en Mis Clases.',
   },
   {
     title: 'Mostrá tu QR al llegar',
@@ -55,7 +55,7 @@ const SECTIONS: readonly HelpSection[] = [
       {
         question: '¿Cómo reservo una clase?',
         answer:
-          'Entrá a Reservar, elegí el día y la clase que quieras hacer y tocá "Reservar". Si quedan lugares, la reserva se confirma al instante y la vas a ver en Mis Clases.',
+          'Entrá a Reservar, elegí el día y la clase que quieras hacer y abrí su detalle. Si quedan lugares, tocá "Reservar": la reserva se confirma al instante y la vas a ver en Mis Clases.',
       },
       {
         question: '¿Cómo funciona la lista de espera?',

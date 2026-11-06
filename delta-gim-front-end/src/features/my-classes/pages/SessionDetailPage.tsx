@@ -23,13 +23,13 @@ import {
 } from '../../activities/appearance';
 import { useActivities } from '../../activities/hooks';
 import { describeAvailability } from '../../booking/lib/availability';
-import { useCancelBooking, useMyBookings } from '../../bookings/hooks';
+import { useBookSession, useCancelBooking, useMyBookings } from '../../bookings/hooks';
 import type { Booking } from '../../bookings/types';
 import { formatSessionClock } from '../../staff/lib/agenda';
 import { useSession } from '../../sessions/hooks';
 import type { Session } from '../../sessions/types';
 import { useSettings } from '../../settings/hooks';
-import { useMyWaitlist } from '../../waitlist/hooks';
+import { useJoinWaitlist, useMyWaitlist } from '../../waitlist/hooks';
 
 const BACK_TO_CLASSES = 'Volver a Mis Clases';
 
@@ -140,6 +140,8 @@ export function SessionDetailPage() {
   const bookingsQuery = useMyBookings();
   const waitlistQuery = useMyWaitlist();
   const settingsQuery = useSettings();
+  const bookMutation = useBookSession();
+  const waitlistMutation = useJoinWaitlist();
   const cancelMutation = useCancelBooking();
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -173,6 +175,15 @@ export function SessionDetailPage() {
     session.status !== 'cancelled' &&
     !cancelledLocally,
   );
+  const hasSeat = Boolean(
+    booking && (booking.status === 'booked' || booking.status === 'attended'),
+  );
+  const canAct = Boolean(
+    session && !started && session.status !== 'cancelled' && !hasSeat && !waiting,
+  );
+  const full = (session?.availableSpots ?? 0) <= 0;
+  const canBook = canAct && !full;
+  const canJoinWaitlist = canAct && full;
 
   const category = session?.activity?.category ?? activity?.category ?? 'other';
   const activityLabel = session?.activity?.name ?? activity?.name ?? null;
@@ -181,6 +192,14 @@ export function SessionDetailPage() {
   const icon = session?.activity?.icon ?? activity?.icon ?? ACTIVITY_CATEGORY_ICONS[category];
   const credits = activity
     ? (activity.creditCost ?? settingsQuery.data?.creditsPerClass ?? null)
+    : null;
+  const actionSummary = session
+    ? [
+        credits != null ? describeCredits(credits) : null,
+        describeAvailability(session.availableSpots, session.waitingCount),
+      ]
+        .filter(Boolean)
+        .join(' · ')
     : null;
 
   const notFound = sessionQuery.error instanceof ApiError && sessionQuery.error.status === 404;
@@ -203,6 +222,36 @@ export function SessionDetailPage() {
         },
       },
     );
+  };
+
+  const handleBook = () => {
+    if (!session) {
+      return;
+    }
+    bookMutation.mutate(session.id, {
+      onSuccess: () => {
+        setCancelledLocally(false);
+        setToast({ severity: 'success', message: 'Reserva confirmada. ¡Nos vemos allí!' });
+        void sessionQuery.refetch();
+      },
+      onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
+    });
+  };
+
+  const handleJoinWaitlist = () => {
+    if (!session) {
+      return;
+    }
+    waitlistMutation.mutate(session.id, {
+      onSuccess: (result) => {
+        setToast({
+          severity: 'success',
+          message: `Estás en el puesto #${result.position} de la lista de espera.`,
+        });
+        void sessionQuery.refetch();
+      },
+      onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
+    });
   };
 
   return (
@@ -439,26 +488,74 @@ export function SessionDetailPage() {
             </Stack>
           </Paper>
 
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ gap: 1.5 }}>
-            {cancellable ? (
+          <Paper
+            elevation={0}
+            component="section"
+            aria-labelledby="session-booking-heading"
+            sx={{
+              p: 2.5,
+              bgcolor: theme.tokens.color.surfaceContainerLow,
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 3,
+            }}
+          >
+            <Typography
+              id="session-booking-heading"
+              variant="subtitle2"
+              color="text.secondary"
+              sx={{ mb: 1 }}
+            >
+              Tu reserva
+            </Typography>
+            {actionSummary ? (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                {actionSummary}
+              </Typography>
+            ) : null}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ gap: 1.5 }}>
+              {cancellable ? (
+                <Button
+                  variant="contained"
+                  color="error"
+                  startIcon={<MaterialSymbol name="event_busy" size={18} />}
+                  onClick={() => setConfirmOpen(true)}
+                  sx={{ minHeight: 44 }}
+                >
+                  Cancelar reserva
+                </Button>
+              ) : null}
+              {canBook ? (
+                <Button
+                  variant="contained"
+                  startIcon={<MaterialSymbol name="event_available" size={18} />}
+                  onClick={handleBook}
+                  disabled={bookMutation.isPending}
+                  sx={{ minHeight: 44 }}
+                >
+                  {bookMutation.isPending ? 'Reservando…' : 'Reservar'}
+                </Button>
+              ) : null}
+              {canJoinWaitlist ? (
+                <Button
+                  variant="outlined"
+                  startIcon={<MaterialSymbol name="hourglass_empty" size={18} />}
+                  onClick={handleJoinWaitlist}
+                  disabled={waitlistMutation.isPending}
+                  sx={{ minHeight: 44 }}
+                >
+                  {waitlistMutation.isPending ? 'Uniéndote…' : 'Unirse a la lista de espera'}
+                </Button>
+              ) : null}
               <Button
-                variant="contained"
-                color="error"
-                startIcon={<MaterialSymbol name="event_busy" size={18} />}
-                onClick={() => setConfirmOpen(true)}
+                variant="outlined"
+                onClick={() => navigate('/member/mis-clases')}
                 sx={{ minHeight: 44 }}
               >
-                Cancelar reserva
+                {BACK_TO_CLASSES}
               </Button>
-            ) : null}
-            <Button
-              variant="outlined"
-              onClick={() => navigate('/member/mis-clases')}
-              sx={{ minHeight: 44 }}
-            >
-              {BACK_TO_CLASSES}
-            </Button>
-          </Stack>
+            </Stack>
+          </Paper>
         </>
       )}
 

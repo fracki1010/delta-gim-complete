@@ -93,6 +93,9 @@ function stubFetch(options: StubOptions) {
       if (url.includes('/activities')) return Promise.resolve(json({ activities: [activity] }));
       if (url.includes('/bookings/me')) return Promise.resolve(json({ bookings: [] }));
       if (url.includes('/waitlist/me')) return Promise.resolve(json({ waitlist: [] }));
+      if (/\/sessions\/[^/?]+$/.test(url)) {
+        return Promise.resolve(json({ session: options.sessions?.[0] ?? null }));
+      }
       if (url.includes('/sessions')) {
         return Promise.resolve(json({ sessions: options.sessions ?? [] }));
       }
@@ -157,11 +160,13 @@ describe('ActivityDetailPage', () => {
     expect(screen.queryByText('Ubicación')).toBeNull();
     expect(screen.getByText('2 créditos por clase')).toBeInTheDocument();
 
-    // Schedule times stay in 24-hour format.
-    expect(await screen.findByText(/14:00 – 15:00/)).toBeInTheDocument();
+    // Schedule times stay in 24-hour format and anchor the card.
+    const card = await screen.findByTestId('class-card');
+    const time = within(card).getByTestId('class-card-time');
+    expect(within(time).getByText('14:00')).toBeInTheDocument();
+    expect(within(time).getByText('– 15:00')).toBeInTheDocument();
     expect(screen.queryByText(/2:00/)).toBeNull();
 
-    const card = await screen.findByTestId('class-card');
     expect(within(card).getByRole('button', { name: 'Reservar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Volver a Reservar/ })).toBeInTheDocument();
   });
@@ -207,7 +212,7 @@ describe('ActivityDetailPage', () => {
     expect(screen.queryByTestId('class-card')).toBeNull();
   });
 
-  it('opens the detail from a booking card', async () => {
+  it('opens the class detail from a booking card', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
     const today = todayDateKey();
@@ -220,12 +225,11 @@ describe('ActivityDetailPage', () => {
 
     const { router } = renderAt('/member', { initialUser: member });
 
-    const title = await screen.findByRole('button', { name: 'CrossFit' });
-    await user.click(title);
+    await user.click(await screen.findByRole('button', { name: 'Ver detalle de CrossFit' }));
 
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/member/actividades/${activity.id}`),
+      expect(router.state.location.pathname).toBe('/member/mis-clases/session-1'),
     );
-    expect(await screen.findByRole('heading', { name: 'Horarios' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CrossFit', level: 1 })).toBeInTheDocument();
   });
 });

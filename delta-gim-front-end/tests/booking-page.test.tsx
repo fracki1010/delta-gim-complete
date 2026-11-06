@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,6 +6,7 @@ import { BookingPage } from '../src/features/booking/pages/BookingPage';
 import { addDaysToKey, formatDayAriaLabel, todayDateKey } from '../src/features/booking/lib/dates';
 import type { Activity } from '../src/features/activities/types';
 import type { AuthUser } from '../src/features/auth/types';
+import type { Booking } from '../src/features/bookings/types';
 import type { Session } from '../src/features/sessions/types';
 import { renderWithRouter } from './utils/renderWithProviders';
 
@@ -78,8 +79,25 @@ function sessionFixture(
   };
 }
 
-const todayKey = todayDateKey();
-const tomorrowKey = addDaysToKey(todayKey, 1);
+// A fixed noon keeps "today" stable and leaves room for past and upcoming
+// sessions inside the same day.
+const FIXED_NOW = new Date('2026-01-07T12:00:00.000Z');
+const todayKey = '2026-01-07';
+const tomorrowKey = '2026-01-08';
+
+function bookingFixture(sessionId: string): Booking {
+  const instant = '2026-01-01T00:00:00.000Z';
+  return {
+    id: `booking-${sessionId}`,
+    tenantId: 'tenant-1',
+    sessionId,
+    userId: 'user-1',
+    status: 'booked',
+    bookedAt: instant,
+    createdAt: instant,
+    updatedAt: instant,
+  };
+}
 
 function agendaSessions(): Session[] {
   return [
@@ -96,10 +114,16 @@ function json(body: unknown): Response {
   });
 }
 
-function stubAgenda(sessions: Session[], catalog: Activity[] = activities) {
+function stubAgenda(
+  sessions: Session[],
+  catalog: Activity[] = activities,
+  bookings: Booking[] = [],
+) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes('/activities')) return Promise.resolve(json({ activities: catalog }));
+    if (url.includes('/bookings/me')) return Promise.resolve(json({ bookings }));
+    if (url.includes('/waitlist/me')) return Promise.resolve(json({ waitlist: [] }));
     if (url.includes('/sessions')) return Promise.resolve(json({ sessions }));
     return Promise.resolve(json({}));
   });
@@ -111,6 +135,11 @@ function stubAgenda(sessions: Session[], catalog: Activity[] = activities) {
 function sessionsCalls(fetchMock: ReturnType<typeof stubAgenda>): number {
   return fetchMock.mock.calls.filter(([input]) => String(input).includes('/sessions')).length;
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(FIXED_NOW);
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -156,19 +185,21 @@ describe('BookingPage', () => {
 
   it('renders class times in 24-hour format', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    vi.setSystemTime(FIXED_NOW);
     const today = todayDateKey();
     stubAgenda([sessionFixture('today-cross', 'activity-cross', `${today}T14:00:00.000Z`, 5)]);
 
     renderWithRouter(<BookingPage />, { initialUser: member });
 
-    expect(await screen.findByText(/14:00 – 15:00/)).toBeInTheDocument();
+    const time = await screen.findByTestId('class-card-time');
+    expect(within(time).getByText('14:00')).toBeInTheDocument();
+    expect(within(time).getByText('– 15:00')).toBeInTheDocument();
     expect(screen.queryByText(/2:00/)).toBeNull();
   });
 
   it('shows the activity name from the session when the catalog is inactive', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    vi.setSystemTime(FIXED_NOW);
     const today = todayDateKey();
     stubAgenda(
       [
@@ -188,16 +219,28 @@ describe('BookingPage', () => {
 
   it('does not render a place line on the class card', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    vi.setSystemTime(FIXED_NOW);
     const today = todayDateKey();
     stubAgenda([sessionFixture('today-cross', 'activity-cross', `${today}T15:00:00.000Z`, 5)]);
 
     renderWithRouter(<BookingPage />, { initialUser: member });
 
     const card = await screen.findByTestId('class-card');
-    expect(within(card).getByText(/15:00 – 16:00/)).toBeInTheDocument();
+    const time = within(card).getByTestId('class-card-time');
+    expect(within(time).getByText('15:00')).toBeInTheDocument();
+    expect(within(time).getByText('– 16:00')).toBeInTheDocument();
     expect(within(card).queryByText(/Ubicación/)).toBeNull();
     expect(within(card).queryByText(/Sala|Zona/)).toBeNull();
+  });
+
+  it('renders the time as the visual anchor of the card', async () => {
+    stubAgenda([sessionFixture('today-cross', 'activity-cross', `${todayKey}T15:00:00.000Z`, 5)]);
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    const time = await screen.findByTestId('class-card-time');
+    expect(within(time).getByText('15:00')).toBeInTheDocument();
+    expect(within(time).getByText('– 16:00')).toBeInTheDocument();
   });
 
   it('renders an empty state for a classless day', async () => {
@@ -205,12 +248,34 @@ describe('BookingPage', () => {
 
     renderWithRouter(<BookingPage />, { initialUser: member });
 
-    expect(await screen.findByText('No hay clases programadas')).toBeInTheDocument();
+    expect(await screen.findByText('No quedan clases por hoy')).toBeInTheDocument();
+  });
+
+  it('does not render sessions that already started', async () => {
+    stubAgenda([
+      sessionFixture('past-cross', 'activity-cross', `${todayKey}T09:00:00.000Z`, 5),
+      sessionFixture('future-cycle', 'activity-cycle', `${todayKey}T15:00:00.000Z`, 5),
+    ]);
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    expect(await screen.findByText('Cycling')).toBeInTheDocument();
+    expect(screen.queryByText('CrossFit')).toBeNull();
+    expect(screen.getAllByTestId('class-card')).toHaveLength(1);
+  });
+
+  it('shows the empty state when today has only past sessions', async () => {
+    stubAgenda([sessionFixture('past-cross', 'activity-cross', `${todayKey}T09:00:00.000Z`, 5)]);
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    expect(await screen.findByText('No quedan clases por hoy')).toBeInTheDocument();
+    expect(screen.queryByTestId('class-card')).toBeNull();
   });
 
   it('starts the window today and blocks the previous week', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    vi.setSystemTime(FIXED_NOW);
     const today = todayDateKey();
     const yesterday = addDaysToKey(today, -1);
     const lastVisibleDay = addDaysToKey(today, 6);
@@ -220,7 +285,7 @@ describe('BookingPage', () => {
 
     renderWithRouter(<BookingPage />, { initialUser: member });
 
-    expect(await screen.findByText('No hay clases programadas')).toBeInTheDocument();
+    expect(await screen.findByText('No quedan clases por hoy')).toBeInTheDocument();
     // The window is [today .. today + 6]; the past is never rendered.
     expect(
       screen.getByRole('button', { name: formatDayAriaLabel(lastVisibleDay) }),
@@ -260,6 +325,20 @@ describe('BookingPage', () => {
     expect(await screen.findByText('Agotado · 3 en espera')).toBeInTheDocument();
   });
 
+  it('keeps the booked status visible on the class card', async () => {
+    stubAgenda(
+      [sessionFixture('today-cross', 'activity-cross', `${todayKey}T15:00:00.000Z`, 5)],
+      activities,
+      [bookingFixture('today-cross')],
+    );
+
+    renderWithRouter(<BookingPage />, { initialUser: member });
+
+    const card = await screen.findByTestId('class-card');
+    expect(within(card).getByText('Reservada')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
+  });
+
   it('renders a retryable error when the agenda fails', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     vi.stubGlobal(
@@ -275,7 +354,7 @@ describe('BookingPage', () => {
 
   it('defaults to today and marks it in the day carousel', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    vi.setSystemTime(FIXED_NOW);
     const today = todayDateKey();
     stubAgenda([sessionFixture('today-cross', 'activity-cross', `${today}T15:00:00.000Z`, 5)]);
 
@@ -289,7 +368,7 @@ describe('BookingPage', () => {
 
   it('jumps to the first upcoming day with sessions when today is empty', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    vi.setSystemTime(FIXED_NOW);
     const today = todayDateKey();
     const friday = addDaysToKey(today, 2);
     stubAgenda([sessionFixture('friday-cross', 'activity-cross', `${friday}T15:00:00.000Z`, 5)]);
@@ -297,7 +376,7 @@ describe('BookingPage', () => {
     renderWithRouter(<BookingPage />, { initialUser: member });
 
     expect(await screen.findByText('CrossFit')).toBeInTheDocument();
-    expect(screen.queryByText('No hay clases programadas')).toBeNull();
+    expect(screen.queryByText('No quedan clases por hoy')).toBeNull();
     expect(screen.getByRole('button', { name: formatDayAriaLabel(today) })).toHaveAttribute(
       'data-today',
       'true',
@@ -306,7 +385,7 @@ describe('BookingPage', () => {
 
   it('respects a manually selected day instead of auto-advancing', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-07T12:00:00'));
+    vi.setSystemTime(FIXED_NOW);
     const today = todayDateKey();
     const friday = addDaysToKey(today, 2);
     const saturday = addDaysToKey(today, 3);

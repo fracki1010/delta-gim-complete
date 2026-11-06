@@ -3,12 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { describeMutationError } from '../src/components/ui/Toast';
 import type { Activity } from '../src/features/activities/types';
 import type { AuthUser } from '../src/features/auth/types';
 import { BookingPage } from '../src/features/booking/pages/BookingPage';
-import { addDaysToKey, formatDayAriaLabel, todayDateKey } from '../src/features/booking/lib/dates';
+import { todayDateKey } from '../src/features/booking/lib/dates';
 import { useBookSession, useCancelBooking } from '../src/features/bookings/hooks';
 import type { Booking } from '../src/features/bookings/types';
 import type { Session } from '../src/features/sessions/types';
@@ -279,67 +278,31 @@ describe('booking mutations', () => {
 });
 
 describe('BookingPage actions', () => {
-  it('hides actions for a session that already started', async () => {
+  it('does not list a session that already started', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
     const today = todayDateKey();
-    const user = userEvent.setup();
     stubBooking({ sessions: [sessionFixture('started', today, 0, 5)] });
 
     renderWithRouter(<BookingPage />, { initialUser: member });
-    await user.click(screen.getByRole('button', { name: formatDayAriaLabel(today) }));
 
-    expect(await screen.findByText('CrossFit')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Unirse a la lista de espera' })).toBeNull();
+    expect(await screen.findByText('No quedan clases por hoy')).toBeInTheDocument();
+    expect(screen.queryByText('CrossFit')).toBeNull();
   });
 
-  it('offers the waitlist for a sold-out session and confirms the position', async () => {
-    const user = userEvent.setup();
-    const nextWeekStart = addDaysToKey(todayDateKey(), 7);
-    stubBooking({
-      sessions: [sessionFixture('sold-out', nextWeekStart, 15, 0)],
-      onJoinWaitlist: () =>
-        Promise.resolve(json({ waitlistEntry: { id: 'entry-1' }, position: 3 }, 201)),
-    });
+  it('moves booking into the class detail instead of an inline action', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    const today = todayDateKey();
+    stubBooking({ sessions: [sessionFixture('future', today, 15, 5)] });
 
     renderWithRouter(<BookingPage />, { initialUser: member });
-
-    await user.click(await screen.findByRole('button', { name: 'Semana siguiente' }));
-    const joinButton = await screen.findByRole('button', { name: 'Unirse a la lista de espera' });
-    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
-
-    await user.click(joinButton);
 
     expect(
-      await screen.findByText('Estás en el puesto #3 de la lista de espera.'),
+      await screen.findByRole('button', { name: 'Ver detalle de CrossFit' }),
     ).toBeInTheDocument();
-  });
-
-  it('rolls back an optimistic booking and maps the server error', async () => {
-    const user = userEvent.setup();
-    const pending = deferred<Response>();
-    const nextWeekStart = addDaysToKey(todayDateKey(), 7);
-    stubBooking({
-      sessions: [sessionFixture('free', nextWeekStart, 15, 5)],
-      onBook: () => pending.promise,
-    });
-
-    renderWithRouter(<BookingPage />, { initialUser: member });
-
-    await user.click(await screen.findByRole('button', { name: 'Semana siguiente' }));
-    await user.click(await screen.findByRole('button', { name: 'Reservar' }));
-
-    expect(await screen.findByRole('button', { name: 'Reservando…' })).toBeDisabled();
-    expect(await screen.findByText('4 lugares disponibles')).toBeInTheDocument();
-
-    pending.resolve(apiError(409, 'SESSION_FULL', 'Session is full'));
-
-    expect(await screen.findByText('Esta clase acaba de llenarse.')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Reservar' })).toBeInTheDocument(),
-    );
-    await waitFor(() => expect(screen.getByText('5 lugares disponibles')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unirse a la lista de espera' })).toBeNull();
   });
 });
 

@@ -9,17 +9,14 @@ import { useNavigate } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { staggerDelay } from '../../../components/ui/motion';
 import { memberContentMaxWidth } from '../../../layouts/memberContent';
-import { Toast, describeMutationError } from '../../../components/ui/Toast';
-import type { ToastMessage } from '../../../components/ui/Toast';
 import { useAuth } from '../../auth/hooks';
 import { ACTIVITY_CATEGORY_LABELS } from '../../activities/appearance';
 import { useActivities } from '../../activities/hooks';
 import type { ActivityCategory } from '../../activities/types';
 import { ACTIVITY_CATEGORIES } from '../../activities/validation';
-import { useBookSession, useMyBookings } from '../../bookings/hooks';
+import { useMyBookings } from '../../bookings/hooks';
 import { useAgenda } from '../../sessions/hooks';
 import { useSettings } from '../../settings/hooks';
-import { useJoinWaitlist } from '../../waitlist/hooks';
 import { ActivityFilterPills } from '../components/ActivityFilterPills';
 import type { ActivityFilter, ActivityFilterOption } from '../components/ActivityFilterPills';
 import { ClassCard, ClassCardSkeleton } from '../components/ClassCard';
@@ -64,9 +61,6 @@ export function BookingPage() {
   // filtered and named while its category lives outside the active catalog.
   const activitiesQuery = useActivities(true);
   const myBookings = useMyBookings();
-  const bookMutation = useBookSession();
-  const waitlistMutation = useJoinWaitlist();
-  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const sessions = useMemo(() => agenda.data ?? [], [agenda.data]);
   const activities = activitiesQuery.data ?? [];
@@ -85,34 +79,21 @@ export function BookingPage() {
     [myBookings.data],
   );
 
-  const bookSessionId = bookMutation.isPending ? bookMutation.variables : undefined;
-  const waitlistSessionId = waitlistMutation.isPending ? waitlistMutation.variables : undefined;
-
-  const handleBook = (sessionId: string) => {
-    bookMutation.mutate(sessionId, {
-      onSuccess: () =>
-        setToast({ severity: 'success', message: 'Reserva confirmada. ¡Nos vemos allí!' }),
-      onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
-    });
-  };
-
-  const handleJoinWaitlist = (sessionId: string) => {
-    waitlistMutation.mutate(sessionId, {
-      onSuccess: (result) =>
-        setToast({
-          severity: 'success',
-          message: `Estás en el puesto #${result.position} de la lista de espera.`,
-        }),
-      onError: (error) => setToast({ severity: 'error', message: describeMutationError(error) }),
-    });
-  };
-
   const timeZone = useMemo(
     () => resolveAgendaTimeZone(sessions, settingsQuery.data?.timezone),
     [sessions, settingsQuery.data?.timezone],
   );
   const today = useMemo(() => todayDateKeyInZone(timeZone), [timeZone]);
-  const grouped = useMemo(() => groupSessionsByDay(sessions, timeZone), [sessions, timeZone]);
+  // Reservar only offers sessions that have not started yet. Filtering before
+  // grouping also keeps the auto-advance and the category counts honest.
+  const upcomingSessions = useMemo(
+    () => sessions.filter((session) => Date.parse(session.startAt) > Date.now()),
+    [sessions],
+  );
+  const grouped = useMemo(
+    () => groupSessionsByDay(upcomingSessions, timeZone),
+    [upcomingSessions, timeZone],
+  );
 
   useEffect(() => {
     if (anchoredToGymZone.current || !settingsQuery.data) {
@@ -151,20 +132,20 @@ export function BookingPage() {
 
   const filterOptions = useMemo<ActivityFilterOption[]>(() => {
     const counts = new Map<ActivityCategory, number>();
-    for (const session of sessions) {
+    for (const session of upcomingSessions) {
       const value = activitiesById.get(session.activityId)?.category;
       if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
     }
 
     return [
-      { value: 'all', label: 'Todas', count: sessions.length },
+      { value: 'all', label: 'Todas', count: upcomingSessions.length },
       ...CATEGORY_ORDER.filter((value) => counts.has(value)).map((value) => ({
         value,
         label: ACTIVITY_CATEGORY_LABELS[value],
         count: counts.get(value) ?? 0,
       })),
     ];
-  }, [sessions, activitiesById]);
+  }, [upcomingSessions, activitiesById]);
 
   const handleSelectDay = (day: string) => {
     manualDaySelection.current = true;
@@ -252,10 +233,10 @@ export function BookingPage() {
         >
           <MaterialSymbol name="event_busy" size={32} />
           <Typography variant="h6" sx={{ mt: 1 }}>
-            No hay clases programadas
+            No quedan clases por hoy
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Prueba otro día, cambia el filtro o vuelve a consultar pronto.
+            Probá otro día, cambiá el filtro o volvé a consultar pronto.
           </Typography>
         </Paper>
       ) : (
@@ -273,11 +254,7 @@ export function BookingPage() {
               session={session}
               activity={activitiesById.get(session.activityId)}
               isBooked={bookedSessionIds.has(session.id)}
-              isBooking={bookSessionId === session.id}
-              isJoiningWaitlist={waitlistSessionId === session.id}
-              onBook={handleBook}
-              onJoinWaitlist={handleJoinWaitlist}
-              onOpenActivity={(activityId) => navigate(`/member/actividades/${activityId}`)}
+              onOpen={(sessionId) => navigate(`/member/mis-clases/${sessionId}`)}
               entranceDelay={staggerDelay(index)}
             />
           ))}
@@ -285,8 +262,6 @@ export function BookingPage() {
       )}
 
       <WhatsAppBanner />
-
-      <Toast toast={toast} onClose={() => setToast(null)} />
     </Box>
   );
 }

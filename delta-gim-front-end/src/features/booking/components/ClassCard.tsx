@@ -1,5 +1,7 @@
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
+import CardActionArea from '@mui/material/CardActionArea';
 import CardActions from '@mui/material/CardActions';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
@@ -27,10 +29,10 @@ export interface ClassCardProps {
   readonly onBook?: (sessionId: string) => void;
   readonly onJoinWaitlist?: (sessionId: string) => void;
   /**
-   * When provided, the activity name becomes a link that opens the activity
-   * detail. Staff usages omit it, so the title stays a plain heading.
+   * When provided, the whole card becomes the tap target and opens the class
+   * detail. The detail owns booking, so no inline action is rendered.
    */
-  readonly onOpenActivity?: (activityId: string) => void;
+  readonly onOpen?: (sessionId: string) => void;
   /** CSS animation delay for the list entrance; omitted in static usages. */
   readonly entranceDelay?: string;
 }
@@ -51,12 +53,21 @@ function timeFormatter(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-function formatTimeRange(session: Session): string {
-  const formatter = timeFormatter(session.timezone);
-  return `${formatter.format(new Date(session.startAt))} – ${formatter.format(new Date(session.endAt))}`;
+interface TimeParts {
+  readonly start: string;
+  readonly end: string;
 }
 
-/** Class card with a single action: book, or join the waitlist when sold out. */
+/** 24-hour start and end labels in the session's own zone. */
+function formatTimeParts(session: Session): TimeParts {
+  const formatter = timeFormatter(session.timezone);
+  return {
+    start: formatter.format(new Date(session.startAt)),
+    end: formatter.format(new Date(session.endAt)),
+  };
+}
+
+/** Class card anchored on the start time; opens the detail or books inline. */
 export function ClassCard({
   session,
   activity,
@@ -65,7 +76,7 @@ export function ClassCard({
   isJoiningWaitlist = false,
   onBook,
   onJoinWaitlist,
-  onOpenActivity,
+  onOpen,
   entranceDelay,
 }: ClassCardProps) {
   const theme = useTheme();
@@ -88,6 +99,69 @@ export function ClassCard({
     : pending
       ? 'Reservando…'
       : 'Reservar';
+  const time = formatTimeParts(session);
+
+  const content = (
+    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
+      <Box data-testid="class-card-time" sx={{ minWidth: 72, flexShrink: 0 }}>
+        <Typography
+          variant="h4"
+          component="span"
+          sx={{
+            display: 'block',
+            fontWeight: 700,
+            lineHeight: 1,
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {time.start}
+        </Typography>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          component="span"
+          sx={{ display: 'block', mt: 0.25 }}
+        >
+          – {time.end}
+        </Typography>
+      </Box>
+
+      <Stack spacing={0.5} sx={{ minWidth: 0, flexGrow: 1 }}>
+        <Typography
+          variant="h6"
+          component={onOpen ? 'span' : 'h2'}
+          noWrap
+          sx={onOpen ? { display: 'block' } : undefined}
+        >
+          {activityName}
+        </Typography>
+        <CoachBadge coach={session.coach} />
+        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.5, mt: 0.25 }}>
+          <AvailabilityBadge
+            availableSpots={session.availableSpots}
+            waitingCount={session.waitingCount}
+          />
+          {isBooked ? (
+            <Chip
+              size="small"
+              color="primary"
+              label="Reservada"
+              sx={{ fontWeight: 600, flexShrink: 0 }}
+            />
+          ) : null}
+          {activity?.creditKind === 'personal' ? (
+            <Chip
+              size="small"
+              variant="outlined"
+              color="secondary"
+              label={CREDIT_KIND_LABELS.personal}
+              sx={{ height: 24, fontWeight: 700 }}
+            />
+          ) : null}
+        </Stack>
+      </Stack>
+    </Stack>
+  );
 
   return (
     <Card
@@ -103,63 +177,19 @@ export function ClassCard({
         borderLeftColor: accentColor,
       }}
     >
-      <CardContent sx={{ pb: started ? 1.5 : 1 }}>
-        <Stack
-          direction="row"
-          spacing={1.5}
-          sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
+      {onOpen ? (
+        <CardActionArea
+          onClick={() => onOpen(session.id)}
+          aria-label={`Ver detalle de ${activityName}`}
+          sx={{ p: 2, textAlign: 'left' }}
         >
-          <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-            {onOpenActivity ? (
-              <Typography
-                variant="h6"
-                component="button"
-                type="button"
-                noWrap
-                onClick={() => onOpenActivity(session.activityId)}
-                sx={{
-                  p: 0,
-                  border: 0,
-                  background: 'none',
-                  color: 'inherit',
-                  textAlign: 'left',
-                  minHeight: 44,
-                  display: 'flex',
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  '&:hover': { textDecoration: 'underline' },
-                  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
-                }}
-              >
-                {activityName}
-              </Typography>
-            ) : (
-              <Typography variant="h6" component="h2" noWrap>
-                {activityName}
-              </Typography>
-            )}
-            <Typography variant="body2" color="text.secondary">
-              {formatTimeRange(session)}
-            </Typography>
-            <CoachBadge coach={session.coach} />
-            {activity?.creditKind === 'personal' ? (
-              <Chip
-                size="small"
-                variant="outlined"
-                color="secondary"
-                label={CREDIT_KIND_LABELS.personal}
-                sx={{ alignSelf: 'flex-start', height: 24, fontWeight: 700 }}
-              />
-            ) : null}
-          </Stack>
-          <AvailabilityBadge
-            availableSpots={session.availableSpots}
-            waitingCount={session.waitingCount}
-          />
-        </Stack>
-      </CardContent>
+          {content}
+        </CardActionArea>
+      ) : (
+        <CardContent sx={{ p: 2, pb: started ? 1.5 : 1 }}>{content}</CardContent>
+      )}
 
-      {started ? null : (
+      {!onOpen && !started ? (
         <CardActions sx={{ px: 2, pt: 0, pb: 2 }}>
           {showBooked ? (
             <Button
@@ -168,6 +198,7 @@ export function ClassCard({
               variant="outlined"
               disabled
               startIcon={<MaterialSymbol name="check" size={16} />}
+              sx={{ minHeight: 44 }}
             >
               Reservada
             </Button>
@@ -178,12 +209,13 @@ export function ClassCard({
               variant={soldOut ? 'outlined' : 'contained'}
               disabled={pending}
               onClick={() => (soldOut ? onJoinWaitlist?.(session.id) : onBook?.(session.id))}
+              sx={{ minHeight: 44 }}
             >
               {actionLabel}
             </Button>
           )}
         </CardActions>
-      )}
+      ) : null}
     </Card>
   );
 }

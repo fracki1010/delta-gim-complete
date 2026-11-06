@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -76,9 +76,9 @@ function bookingFixture(status: Booking['status'] = 'booked'): Booking {
   };
 }
 
-function json(body: unknown): Response {
+function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json' },
   });
 }
@@ -98,11 +98,18 @@ interface StubState {
   bookings: Booking[];
 }
 
+interface StubOptions {
+  readonly unknownSession?: boolean;
+  /** Override the occurrence returned by the detail and agenda reads. */
+  readonly session?: Session;
+}
+
 /**
  * Route the session detail read, the agenda, the catalog and the member lists
  * to fixtures. `/sessions/:id` must match before the agenda prefix.
  */
-function stubFetch(state: StubState, options: { readonly unknownSession?: boolean } = {}) {
+function stubFetch(state: StubState, options: StubOptions = {}) {
+  const activeSession = options.session ?? session;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -111,13 +118,39 @@ function stubFetch(state: StubState, options: { readonly unknownSession?: boolea
       state.bookings = [bookingFixture('cancelled')];
       return Promise.resolve(noContent());
     }
+    if (method === 'POST' && /\/sessions\/[^/]+\/bookings$/.test(url)) {
+      state.bookings = [bookingFixture('booked')];
+      return Promise.resolve(json({ booking: state.bookings[0] }, 201));
+    }
+    if (method === 'POST' && /\/sessions\/[^/]+\/waitlist$/.test(url)) {
+      return Promise.resolve(
+        json(
+          {
+            waitlistEntry: {
+              id: 'entry-1',
+              tenantId: 'tenant-1',
+              sessionId: activeSession.id,
+              userId: 'user-1',
+              status: 'waiting',
+              joinedAt: '2026-01-07T12:00:00.000Z',
+              createdAt: '2026-01-07T12:00:00.000Z',
+              updatedAt: '2026-01-07T12:00:00.000Z',
+            },
+            position: 2,
+          },
+          201,
+        ),
+      );
+    }
     if (url.includes('/bookings/me')) return Promise.resolve(json({ bookings: state.bookings }));
     if (url.includes('/waitlist/me')) return Promise.resolve(json({ waitlist: [] }));
     if (url.includes('/activities')) return Promise.resolve(json({ activities: [activity] }));
     if (/\/sessions\/[^/?]+$/.test(url)) {
-      return Promise.resolve(options.unknownSession ? notFoundResponse() : json({ session }));
+      return Promise.resolve(
+        options.unknownSession ? notFoundResponse() : json({ session: activeSession }),
+      );
     }
-    if (url.includes('/sessions')) return Promise.resolve(json({ sessions: [session] }));
+    if (url.includes('/sessions')) return Promise.resolve(json({ sessions: [activeSession] }));
     if (url.includes('/settings')) {
       return Promise.resolve(
         json({
@@ -190,6 +223,66 @@ describe('SessionDetailPage', () => {
     expect(screen.getByText('6 de 10 lugares')).toBeInTheDocument();
     expect(screen.getByText('4 lugares disponibles')).toBeInTheDocument();
     expect(screen.getByText('2 créditos por clase')).toBeInTheDocument();
+  });
+
+  it('opens the class detail from a booking card', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    stubFetch({ bookings: [] });
+    const user = userEvent.setup();
+
+    const { router } = renderAt('/member');
+
+    await user.click(await screen.findByRole('button', { name: 'Ver detalle de CrossFit' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/member/mis-clases/${session.id}`),
+    );
+    expect(await screen.findByRole('heading', { name: 'CrossFit', level: 1 })).toBeInTheDocument();
+  });
+
+  it('books the class from the detail when seats remain', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    const fetchMock = stubFetch({ bookings: [] });
+    const user = userEvent.setup();
+
+    renderAt(`/member/mis-clases/${session.id}`);
+
+    const actions = await screen.findByRole('region', { name: 'Tu reserva' });
+    await user.click(within(actions).getByRole('button', { name: 'Reservar' }));
+
+    expect(await screen.findByText('Reserva confirmada. ¡Nos vemos allí!')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Cancelar reserva' })).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input).includes(`/sessions/${session.id}/bookings`) && init?.method === 'POST',
+      ),
+    ).toBe(true);
+  });
+
+  it('offers the waitlist from the detail when the class is full', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    const fullSession: Session = {
+      ...session,
+      bookedCount: 10,
+      availableSpots: 0,
+      waitingCount: 2,
+    };
+    stubFetch({ bookings: [] }, { session: fullSession });
+    const user = userEvent.setup();
+
+    renderAt(`/member/mis-clases/${session.id}`);
+
+    const actions = await screen.findByRole('region', { name: 'Tu reserva' });
+    expect(within(actions).queryByRole('button', { name: 'Reservar' })).toBeNull();
+    await user.click(within(actions).getByRole('button', { name: 'Unirse a la lista de espera' }));
+
+    expect(
+      await screen.findByText('Estás en el puesto #2 de la lista de espera.'),
+    ).toBeInTheDocument();
   });
 
   it('cancels the booking from the detail after a confirmation', async () => {

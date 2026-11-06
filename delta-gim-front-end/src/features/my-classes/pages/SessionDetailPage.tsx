@@ -31,7 +31,7 @@ import type { Session } from '../../sessions/types';
 import { useSettings } from '../../settings/hooks';
 import { useJoinWaitlist, useMyWaitlist } from '../../waitlist/hooks';
 
-const BACK_TO_CLASSES = 'Volver a Mis Clases';
+const BACK_TO_CLASSES = 'Volver';
 
 type StatusColor = 'default' | 'primary' | 'success' | 'warning' | 'error';
 
@@ -270,7 +270,7 @@ export function SessionDetailPage() {
         variant="text"
         color="inherit"
         startIcon={<MaterialSymbol name="arrow_back" size={18} />}
-        onClick={() => navigate('/member/mis-clases')}
+        onClick={() => navigate(-1)}
         sx={{ alignSelf: 'flex-start', px: 0.5, minHeight: 44 }}
       >
         {BACK_TO_CLASSES}
@@ -296,7 +296,7 @@ export function SessionDetailPage() {
           <Typography variant="body2" color="text.secondary">
             Puede que ya no exista o que se haya cancelado.
           </Typography>
-          <Button variant="contained" sx={{ mt: 2 }} onClick={() => navigate('/member/mis-clases')}>
+          <Button variant="contained" sx={{ mt: 2 }} onClick={() => navigate(-1)}>
             {BACK_TO_CLASSES}
           </Button>
         </Paper>
@@ -549,7 +549,7 @@ export function SessionDetailPage() {
               ) : null}
               <Button
                 variant="outlined"
-                onClick={() => navigate('/member/mis-clases')}
+                onClick={() => navigate(-1)}
                 sx={{ minHeight: 44 }}
               >
                 {BACK_TO_CLASSES}

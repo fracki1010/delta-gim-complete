@@ -547,11 +547,7 @@ export function SessionDetailPage() {
                   {waitlistMutation.isPending ? 'Uniéndote…' : 'Unirse a la lista de espera'}
                 </Button>
               ) : null}
-              <Button
-                variant="outlined"
-                onClick={() => navigate(-1)}
-                sx={{ minHeight: 44 }}
-              >
+              <Button variant="outlined" onClick={() => navigate(-1)} sx={{ minHeight: 44 }}>
                 {BACK_TO_CLASSES}
               </Button>
             </Stack>

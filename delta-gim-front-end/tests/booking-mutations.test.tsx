@@ -314,8 +314,23 @@ describe('describeMutationError', () => {
     ['SESSION_CANCELLED', 'Esta clase fue cancelada.'],
     ['SESSION_AVAILABLE', 'Se liberó un lugar: reserva en lugar de esperar.'],
     ['ALREADY_WAITLISTED', 'Ya estás en la lista de espera.'],
+    ['NO_ACTIVE_PASS', 'No tienes un pase activo para reservar.'],
+    ['PASS_EXPIRED', 'Tu pase venció.'],
+    ['INSUFFICIENT_CREDITS', 'No tienes créditos suficientes para esta clase.'],
+    ['CREDIT_KIND_UNAVAILABLE', 'Esta clase necesita créditos de otro tipo.'],
   ])('maps %s to member-facing copy', (code, message) => {
     expect(describeMutationError(new ApiError(409, code, 'server message'))).toBe(message);
+  });
+
+  it('gives each credit failure code its own message', () => {
+    const creditCodes = [
+      'NO_ACTIVE_PASS',
+      'PASS_EXPIRED',
+      'INSUFFICIENT_CREDITS',
+      'CREDIT_KIND_UNAVAILABLE',
+    ].map((code) => describeMutationError(new ApiError(409, code, 'server message')));
+
+    expect(new Set(creditCodes).size).toBe(creditCodes.length);
   });
 
   it('falls back to a generic message for unknown failures', () => {

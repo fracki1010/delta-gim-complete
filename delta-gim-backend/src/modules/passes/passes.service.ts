@@ -70,36 +70,83 @@ function memberNotFound(): AppError {
   return new AppError(404, 'MEMBER_NOT_FOUND', 'Miembro no encontrado en este gimnasio');
 }
 
+/** Pass fields needed to explain a failed consumption. */
+interface PassSnapshot {
+  remaining: number;
+  expiresAt: Date;
+  creditKind?: CreditKind | null;
+}
+
 /**
  * Resolve the most precise reason a consumption failed.
  *
  * The atomic update can lose a race to another consumer, so this is also the
- * fallback when a pass was usable a moment earlier. Expired passes take
- * precedence only when no unexpired pass exists at all.
+ * fallback when a pass was usable a moment earlier. The four outcomes tell the
+ * member something different: no wallet at all, a wholly expired wallet, enough
+ * of the right family but not enough credits for this class, or the wrong
+ * credit family while another one is still live.
  */
 async function noActivePassError(
   tenantId: Types.ObjectId,
   userId: Types.ObjectId,
   now: Date,
+  cost: number,
   kind?: CreditKind,
 ): Promise<AppError> {
-  const filter: Record<string, unknown> = { tenantId, userId };
-  // Legacy documents have no `creditKind`; they are part of the general family.
-  if (kind === 'general') filter.creditKind = { $in: ['general', null] };
-  else if (kind) filter.creditKind = kind;
-
-  const passes = await PassModel.find(filter).select('remaining expiresAt').lean();
+  const passes = (await PassModel.find({ tenantId, userId })
+    .select('remaining expiresAt creditKind')
+    .lean()) as unknown as PassSnapshot[];
 
   if (passes.length === 0) {
     return new AppError(409, 'NO_ACTIVE_PASS', 'No tienes un pase activo para reservar');
   }
 
-  const hasUnexpired = passes.some((pass) => pass.expiresAt.getTime() > now.getTime());
-  if (!hasUnexpired) {
+  const isUnexpired = (pass: PassSnapshot) => pass.expiresAt.getTime() > now.getTime();
+  const isUsable = (pass: PassSnapshot) => pass.remaining > 0 && isUnexpired(pass);
+  // Legacy documents have no `creditKind`; they are part of the general family.
+  const kindOf = (pass: PassSnapshot): CreditKind => pass.creditKind ?? 'general';
+  const matchesKind = (pass: PassSnapshot) => kind === undefined || kindOf(pass) === kind;
+
+  // Every pass has run out of time, so no family can pay regardless of balance.
+  if (!passes.some(isUnexpired)) {
     return new AppError(409, 'PASS_EXPIRED', 'Tu pase ha expirado');
   }
 
-  return new AppError(409, 'PASS_EXHAUSTED', 'Tu pase no tiene créditos disponibles');
+  const family = passes.filter(matchesKind);
+  const usableFamily = family.filter(isUsable);
+
+  // The right family still has credits, but no single pass covers the cost.
+  if (usableFamily.length > 0) {
+    const available = usableFamily.reduce((sum, pass) => sum + pass.remaining, 0);
+    return new AppError(
+      409,
+      'INSUFFICIENT_CREDITS',
+      `Necesitás ${formatCredits(cost)} y tenés ${available}`,
+    );
+  }
+
+  // Nothing usable in the required family, yet another family has a live pass:
+  // the member is holding the wrong credit kind for this class.
+  if (kind !== undefined && !family.some(isUnexpired)) {
+    const otherFamilyLive = passes.some((pass) => !matchesKind(pass) && isUnexpired(pass));
+    if (otherFamilyLive) {
+      const familyLabel = kind === 'personal' ? 'personales' : 'generales';
+      return new AppError(
+        409,
+        'CREDIT_KIND_UNAVAILABLE',
+        `Esta clase se paga con créditos ${familyLabel} y no tenés un pase disponible`,
+      );
+    }
+  }
+
+  // A live pass of the right family exists but is empty, so the balance simply
+  // cannot cover the class.
+  const available = family.filter(isUnexpired).reduce((sum, pass) => sum + pass.remaining, 0);
+  return new AppError(
+    409,
+    'INSUFFICIENT_CREDITS',
+    `Necesitás ${formatCredits(cost)} y tenés ${available}`,
+  );
 }
 
 async function listPasses(tenantId: Types.ObjectId, userId: Types.ObjectId): Promise<PassView[]> {
@@ -394,7 +441,7 @@ export function createPassService(deps: PassServiceDeps = {}): PassService {
         },
       ).lean();
 
-      if (!updated) throw await noActivePassError(tenant, user, now, kind);
+      if (!updated) throw await noActivePassError(tenant, user, now, amount, kind);
 
       return { passId: updated._id, remaining: updated.remaining };
     },

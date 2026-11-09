@@ -140,7 +140,7 @@ describe('booking credit cost resolution', () => {
     const response = await bookRequest(memberA1, sessionId);
 
     expect(response.status).toBe(409);
-    expect(response.body.error.code).toBe('PASS_EXHAUSTED');
+    expect(response.body.error.code).toBe('INSUFFICIENT_CREDITS');
     expect((await PassModel.findById(passId).lean())?.remaining).toBe(1);
     expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
     expect(await BookingModel.countDocuments({ sessionId })).toBe(0);

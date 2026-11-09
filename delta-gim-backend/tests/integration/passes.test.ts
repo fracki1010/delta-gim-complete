@@ -532,7 +532,7 @@ describe('booking consumes and refunds a credit', () => {
 
     expect(first.status).toBe(201);
     expect(second.status).toBe(409);
-    expect(second.body.error.code).toBe('PASS_EXHAUSTED');
+    expect(second.body.error.code).toBe('INSUFFICIENT_CREDITS');
     expect((await PassModel.findById(passId).lean())?.remaining).toBe(0);
     expect((await ScheduledSessionModel.findById(firstSession).lean())?.bookedCount).toBe(1);
     expect((await ScheduledSessionModel.findById(secondSession).lean())?.bookedCount).toBe(0);
@@ -587,7 +587,7 @@ describe('booking consumes and refunds a credit', () => {
       responses
         .filter((response) => response.status === 409)
         .map((response) => response.body.error.code),
-    ).toEqual(['PASS_EXHAUSTED']);
+    ).toEqual(['INSUFFICIENT_CREDITS']);
     expect((await PassModel.findById(passId).lean())?.remaining).toBe(0);
 
     const bookedCounts = await Promise.all([

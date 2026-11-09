@@ -12,6 +12,7 @@ import { createSession, readHeaders, writeHeaders, type TestSession } from '../h
 import {
   clearBookingData,
   futureDate,
+  pastDate,
   seedActivity,
   seedBooking,
   seedPass,
@@ -106,7 +107,8 @@ describe('group activities only spend general credits', () => {
     const response = await bookRequest(memberA1, sessionId);
 
     expect(response.status).toBe(409);
-    expect(response.body.error.code).toBe('NO_ACTIVE_PASS');
+    expect(response.body.error.code).toBe('CREDIT_KIND_UNAVAILABLE');
+    expect(response.body.error.message).toContain('generales');
     expect(await remaining(personalPassId)).toBe(5);
     expect((await ScheduledSessionModel.findById(sessionId).lean())?.bookedCount).toBe(0);
     expect(await BookingModel.countDocuments({ sessionId })).toBe(0);
@@ -265,5 +267,65 @@ describe('personalized activities', () => {
     const response = await bookRequest(memberA1, sessionId);
     expect(response.status).toBe(201);
     expect((await PassModel.findById(inserted.insertedId).lean())?.remaining).toBe(1);
+  });
+});
+
+describe('precise credit failure reasons', () => {
+  it('reports NO_ACTIVE_PASS when the member holds no pass at all', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId);
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('NO_ACTIVE_PASS');
+  });
+
+  it('reports PASS_EXPIRED when every pass has expired', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId);
+    await seedPass(TENANT_A, memberA1.actor.userId, { credits: 5, expiresAt: pastDate() });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('PASS_EXPIRED');
+  });
+
+  it('reports INSUFFICIENT_CREDITS with the activity override cost', async () => {
+    const activityId = await seedActivity(TENANT_A, { creditCost: 10 });
+    const sessionId = await seedSession(TENANT_A, activityId);
+    await seedPass(TENANT_A, memberA1.actor.userId, { credits: 6 });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('INSUFFICIENT_CREDITS');
+    expect(response.body.error.message).toBe('Necesitás 10 créditos y tenés 6');
+  });
+
+  it('reports INSUFFICIENT_CREDITS with the tenant class rate when the activity has no override', async () => {
+    await seedTenantSettings(TENANT_A, { creditsPerClass: 10 });
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId);
+    await seedPass(TENANT_A, memberA1.actor.userId, { credits: 6 });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('INSUFFICIENT_CREDITS');
+    expect(response.body.error.message).toBe('Necesitás 10 créditos y tenés 6');
+  });
+
+  it('reports CREDIT_KIND_UNAVAILABLE when only the wrong family has a live pass', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId);
+    await seedPass(TENANT_A, memberA1.actor.userId, { credits: 5, creditKind: 'personal' });
+
+    const response = await bookRequest(memberA1, sessionId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('CREDIT_KIND_UNAVAILABLE');
+    expect(response.body.error.message).toContain('generales');
   });
 });

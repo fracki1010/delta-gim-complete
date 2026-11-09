@@ -9,7 +9,8 @@ import type { ActivityPricing } from './credit-cost.js';
 export const NO_CREDIT_CODES: ReadonlySet<string> = new Set([
   'NO_ACTIVE_PASS',
   'PASS_EXPIRED',
-  'PASS_EXHAUSTED',
+  'INSUFFICIENT_CREDITS',
+  'CREDIT_KIND_UNAVAILABLE',
 ]);
 
 export function isNoCreditError(error: unknown): error is AppError {
@@ -38,8 +39,9 @@ export interface ChargeActivityInput {
  * eligible. Personalized classes prefer a personal pass (one credit, or the
  * activity override) and fall back to `generalCreditsForPersonal` general
  * credits when no usable personal pass is available. If neither family can pay,
- * the final general attempt surfaces `NO_ACTIVE_PASS`. The pass service's atomic
- * update keeps every attempt race-safe.
+ * the final general attempt surfaces the precise reason (`NO_ACTIVE_PASS`,
+ * `PASS_EXPIRED`, `INSUFFICIENT_CREDITS`, or `CREDIT_KIND_UNAVAILABLE`). The
+ * pass service's atomic update keeps every attempt race-safe.
  */
 export async function chargeActivity(input: ChargeActivityInput): Promise<ChargeResult> {
   const { passService, tenantId, userId, pricing, now } = input;

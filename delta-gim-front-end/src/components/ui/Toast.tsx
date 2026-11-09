@@ -16,6 +16,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   SESSION_CANCELLED: 'Esta clase fue cancelada.',
   SESSION_AVAILABLE: 'Se liberó un lugar: reserva en lugar de esperar.',
   ALREADY_WAITLISTED: 'Ya estás en la lista de espera.',
+  NO_ACTIVE_PASS: 'No tienes un pase activo para reservar.',
+  PASS_EXPIRED: 'Tu pase venció.',
+  INSUFFICIENT_CREDITS: 'No tienes créditos suficientes para esta clase.',
+  CREDIT_KIND_UNAVAILABLE: 'Esta clase necesita créditos de otro tipo.',
 };
 
 /** Map a mutation failure to member-facing copy; unknown errors stay generic. */

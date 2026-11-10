@@ -12,6 +12,7 @@ import type { Role } from '../features/auth/types';
 import { staffHomeForRoles } from '../features/staff/nav';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { RootLayout } from '../layouts/RootLayout';
+import { RouteErrorBoundary } from './ErrorBoundary';
 
 // Route modules are loaded on demand. Guards stay eager so an unauthorized
 // visitor redirects before any route chunk is fetched.
@@ -129,6 +130,8 @@ export const routes: RouteObject[] = [
   {
     path: '/',
     element: <RootLayout />,
+    // A route render error falls back to the recovery screen, not a blank page.
+    errorElement: <RouteErrorBoundary />,
     children: [
       {
         element: <PublicLayout />,

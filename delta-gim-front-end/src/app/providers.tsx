@@ -8,6 +8,7 @@ import { AuthProvider } from '../features/auth/context';
 import { useLiveEvents } from '../features/live/useLiveEvents';
 import { queryClient } from '../lib/query-client';
 import { theme } from '../theme/theme';
+import { ErrorBoundary } from './ErrorBoundary';
 import { router } from './router';
 import { SplashGate } from './SplashGate';
 
@@ -34,7 +35,10 @@ export function AppProviders() {
         <GoogleOAuthProvider clientId={googleClientId}>
           <AuthProvider>
             <LiveEvents />
-            <RouterProvider router={router} />
+            {/* Keep the PWA prompt and providers mounted if a route crashes. */}
+            <ErrorBoundary>
+              <RouterProvider router={router} />
+            </ErrorBoundary>
             <PwaUpdatePrompt />
           </AuthProvider>
         </GoogleOAuthProvider>

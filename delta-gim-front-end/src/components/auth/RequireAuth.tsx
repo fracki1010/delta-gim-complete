@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router';
 import type { ReactNode } from 'react';
 import { useAuth } from '../../features/auth/hooks';
+import { hasSessionExpired } from '../../features/auth/session-expiry';
 import { AuthLoading } from './AuthLoading';
 
 export interface RequireAuthProps {
@@ -22,12 +23,12 @@ export function RequireAuth({ children, redirectTo = '/login' }: RequireAuthProp
   }
 
   if (!isAuthenticated) {
+    // If the session just expired, the guard's own redirect must carry the
+    // explanation even when it wins the race against the router listener.
+    const target = redirectTo === '/login' && hasSessionExpired() ? '/login?expired=1' : redirectTo;
+
     return (
-      <Navigate
-        to={redirectTo}
-        replace
-        state={{ from: `${location.pathname}${location.search}` }}
-      />
+      <Navigate to={target} replace state={{ from: `${location.pathname}${location.search}` }} />
     );
   }
 

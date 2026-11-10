@@ -1,7 +1,7 @@
 import Alert from '@mui/material/Alert';
 import Snackbar from '@mui/material/Snackbar';
 import type { AlertColor } from '@mui/material/Alert';
-import { ApiError } from '../../lib/api-client';
+import { ApiError, isAuthExpiredError } from '../../lib/api-client';
 
 export interface ToastMessage {
   readonly message: string;
@@ -24,6 +24,11 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 /** Map a mutation failure to member-facing copy; unknown errors stay generic. */
 export function describeMutationError(error: unknown): string {
+  if (isAuthExpiredError(error)) {
+    // The session-expiry listener redirects to the login page; never present
+    // this as a booking or feature failure.
+    return '';
+  }
   if (error instanceof ApiError) {
     return ERROR_MESSAGES[error.code] ?? error.message;
   }
@@ -39,7 +44,7 @@ export interface ToastProps {
 export function Toast({ toast, onClose }: ToastProps) {
   return (
     <Snackbar
-      open={toast !== null}
+      open={toast !== null && toast.message.length > 0}
       autoHideDuration={4000}
       onClose={onClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}

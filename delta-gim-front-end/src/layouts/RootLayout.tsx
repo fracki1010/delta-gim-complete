@@ -1,5 +1,6 @@
 import Box from '@mui/material/Box';
 import { Outlet } from 'react-router';
+import { SessionExpiryRedirect } from '../components/auth/SessionExpiryRedirect';
 
 /**
  * App root. Each area (member, staff, public) owns its own chrome, so this
@@ -15,6 +16,7 @@ export function RootLayout() {
         flexDirection: 'column',
       }}
     >
+      <SessionExpiryRedirect />
       <Box component="main" sx={{ flexGrow: 1 }}>
         <Outlet />
       </Box>

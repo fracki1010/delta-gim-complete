@@ -1,5 +1,5 @@
 import { ThemeProvider } from '@mui/material/styles';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,7 @@ function renderLogin(login: AuthContextValue['login'], initialEntry = '/login') 
     { initialEntries: [initialEntry] },
   );
 
-  return render(
+  const view = render(
     <ThemeProvider theme={theme} defaultMode="dark">
       <AuthContext.Provider
         value={{
@@ -54,7 +54,11 @@ function renderLogin(login: AuthContextValue['login'], initialEntry = '/login') 
       </AuthContext.Provider>
     </ThemeProvider>,
   );
+
+  return { ...view, router };
 }
+
+const EXPIRED_NOTICE = 'Tu sesión expiró. Volvé a iniciar sesión con Google.';
 
 describe('LoginPage', () => {
   beforeEach(() => {
@@ -135,6 +139,36 @@ describe('LoginPage', () => {
     expect(await screen.findByText(/pendiente de aprobación/i)).toBeInTheDocument();
     expect(screen.queryByText('staff-home')).toBeNull();
     expect(screen.queryByText('member-home')).toBeNull();
+  });
+
+  it('explains an expired session when arriving with the expired flag', async () => {
+    const { router } = renderLogin(vi.fn(), '/login?expired=1');
+
+    expect(screen.getByText(EXPIRED_NOTICE)).toBeInTheDocument();
+    // The flag is consumed so reloads and later visits stay clean.
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    // The explanation survives the URL cleanup.
+    expect(screen.getByText(EXPIRED_NOTICE)).toBeInTheDocument();
+  });
+
+  it('shows no expiry notice on a normal login visit', () => {
+    renderLogin(vi.fn());
+
+    expect(screen.queryByText(EXPIRED_NOTICE)).toBeNull();
+  });
+
+  it('keeps the expiry notice out of the way after a successful login', async () => {
+    const login = vi.fn().mockResolvedValue(admin);
+    const events = userEvent.setup();
+
+    renderLogin(login, '/login?expired=1');
+
+    expect(screen.getByText(EXPIRED_NOTICE)).toBeInTheDocument();
+
+    await events.click(screen.getByRole('button', { name: 'continue with google' }));
+
+    expect(await screen.findByText('staff-home')).toBeInTheDocument();
+    expect(screen.queryByText(EXPIRED_NOTICE)).toBeNull();
   });
 
   it('explains that login is disabled without a configured client ID', () => {

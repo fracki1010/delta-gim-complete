@@ -5,7 +5,7 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { ApiError } from '../../../lib/api-client';
+import { ApiError, isAuthExpiredError } from '../../../lib/api-client';
 import { ForbiddenState } from './ForbiddenState';
 
 export interface QueryStateBoundaryProps {
@@ -41,6 +41,12 @@ export function QueryStateBoundary({
   }
 
   if (error) {
+    if (isAuthExpiredError(error)) {
+      // The session-expiry listener is about to redirect to login; this page
+      // must not flash a raw "la sesión expiró" data error first.
+      return null;
+    }
+
     if (error instanceof ApiError && error.status === 403) {
       return <ForbiddenState onRetry={onRetry} />;
     }

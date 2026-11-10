@@ -33,6 +33,21 @@ export class ApiError extends Error {
 /** Window event dispatched when the session can no longer be refreshed. */
 export const AUTH_EXPIRED_EVENT = 'auth:expired';
 
+/** True for the synthetic error raised when the session can no longer be refreshed. */
+export function isAuthExpiredError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'AUTH_EXPIRED';
+}
+
+function isRefreshRejected(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+/** End the local session and let the router-aware listener redirect to login. */
+function expireSession(): void {
+  clearTokens();
+  notifyAuthExpired();
+}
+
 /** Relative fallback used in development via the `/api` Vite proxy. */
 const FALLBACK_BASE_URL = '/api';
 
@@ -189,9 +204,18 @@ export function refreshSessionOnce(): Promise<RefreshSessionPayload> {
     return Promise.resolve(cached);
   }
 
-  refreshPromise ??= performRefresh().finally(() => {
-    refreshPromise = null;
-  });
+  refreshPromise ??= performRefresh()
+    .catch((error: unknown) => {
+      // Only a real rejection of the refresh credential ends the session. A
+      // transient failure (network, 5xx) must keep the pair for a later retry.
+      if (isRefreshRejected(error)) {
+        expireSession();
+      }
+      throw error;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
 
   return refreshPromise;
 }
@@ -232,18 +256,21 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
     try {
       await refreshSessionOnce();
-    } catch {
-      clearTokens();
-      notifyAuthExpired();
-      throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
+    } catch (refreshError) {
+      // The shared refresh path already expired the session on a real 401/403.
+      if (isRefreshRejected(refreshError)) {
+        throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
+      }
+      // Transient refresh failure: keep the session and surface the original
+      // endpoint error instead of logging the actor out.
+      throw error;
     }
 
     try {
       return await perform<T>(path, init);
     } catch (retryError) {
       if (retryError instanceof ApiError && retryError.status === 401) {
-        clearTokens();
-        notifyAuthExpired();
+        expireSession();
         throw new ApiError(401, 'AUTH_EXPIRED', 'La sesión expiró');
       }
       throw retryError;

@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import { alpha, keyframes, useTheme } from '@mui/material/styles';
 import { useAuth } from '../hooks';
 import { homePathForRoles } from '../roles';
+import { clearSessionExpired, hasSessionExpired } from '../session-expiry';
 import { ApiError } from '../../../lib/api-client';
 import { BrandLogo } from '../../../components/ui/BrandLogo';
 
@@ -21,6 +22,9 @@ const MIN_GOOGLE_WIDTH = 200;
 const MAX_GOOGLE_WIDTH = 400;
 /** GIS `size="large"` renders a 40px-tall button; the wrapper must match it 1:1. */
 const GOOGLE_BUTTON_HEIGHT = 40;
+/** Query flag set by the session-expiry redirect so the login page can explain it. */
+const EXPIRED_QUERY_PARAM = 'expired';
+const EXPIRED_NOTICE = 'Tu sesión expiró. Volvé a iniciar sesión con Google.';
 
 const riseIn = keyframes`
   from {
@@ -116,6 +120,9 @@ export function LoginPage() {
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [expiredNotice, setExpiredNotice] = useState(
+    () => new URLSearchParams(location.search).get(EXPIRED_QUERY_PARAM) === '1',
+  );
   const [googleWidth, setGoogleWidth] = useState(320);
   const googleSlotRef = useRef<HTMLDivElement>(null);
 
@@ -147,6 +154,32 @@ export function LoginPage() {
     observer.observe(slot);
     return () => observer.disconnect();
   }, []);
+
+  // Consume the expiry flag once: keep the explanation visible but strip the
+  // query parameter so reloads and later visits land on a clean login URL.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const flagInUrl = params.get(EXPIRED_QUERY_PARAM) === '1';
+    const flagPending = hasSessionExpired();
+
+    if (!flagInUrl && !flagPending) {
+      return;
+    }
+
+    setExpiredNotice(true);
+    clearSessionExpired();
+
+    if (!flagInUrl) {
+      return;
+    }
+
+    params.delete(EXPIRED_QUERY_PARAM);
+    const search = params.toString();
+    navigate(
+      { pathname: location.pathname, search: search ? `?${search}` : '' },
+      { replace: true, state: location.state },
+    );
+  }, [location.pathname, location.search, location.state, navigate]);
 
   const handleCredential = async (credential: string) => {
     setError(null);
@@ -322,6 +355,12 @@ export function LoginPage() {
                 </Typography>
               ) : null}
             </Box>
+
+            {expiredNotice ? (
+              <Alert severity="warning" sx={{ width: '100%', borderRadius: 2 }}>
+                {EXPIRED_NOTICE}
+              </Alert>
+            ) : null}
 
             {error ? (
               <Alert severity="error" sx={{ width: '100%', borderRadius: 2 }}>

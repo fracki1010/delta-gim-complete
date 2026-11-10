@@ -83,10 +83,14 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     const session = registrationToken
       ? await loginWithGoogle(credential, registrationToken)
       : await loginWithGoogle(credential);
+    // Persist the new pair BEFORE clearing the cache: `clear()` re-subscribes
+    // active queries, and their first refetch must already carry the new
+    // bearer. Otherwise a post-login request races ahead without a token and
+    // the API answers 401.
+    setTokens(session);
     // Signing in may switch the actor: drop every query cached for the previous
     // session before the new identity starts reading.
     queryClient.clear();
-    setTokens(session);
     setUser(session.user);
     setIsOffline(false);
     return session.user;

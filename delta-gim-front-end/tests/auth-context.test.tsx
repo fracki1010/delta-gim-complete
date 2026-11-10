@@ -140,6 +140,35 @@ describe('AuthProvider', () => {
     expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('refresh-1');
   });
 
+  it('stores the token pair before clearing cached queries on login', async () => {
+    vi.mocked(loginWithGoogle).mockResolvedValue(session);
+    // `clear()` re-subscribes active queries, so their first refetch happens
+    // inside this call. It must already see the new bearer.
+    const tokenAtClear: (string | null)[] = [];
+    const originalClear = queryClient.clear.bind(queryClient);
+    const clearSpy = vi.spyOn(queryClient, 'clear').mockImplementation(() => {
+      tokenAtClear.push(getAccessToken());
+      originalClear();
+    });
+    const events = userEvent.setup();
+
+    render(
+      <AuthProvider initialUser={null}>
+        <Probe />
+      </AuthProvider>,
+    );
+
+    await events.click(screen.getByRole('button', { name: 'login' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('email')).toHaveTextContent('admin@example.com');
+    });
+    expect(tokenAtClear).toEqual(['access-1']);
+    expect(getAccessToken()).toBe('access-1');
+
+    clearSpy.mockRestore();
+  });
+
   it('forwards a registration token to the Google login call', async () => {
     vi.mocked(loginWithGoogle).mockResolvedValue(session);
     const events = userEvent.setup();

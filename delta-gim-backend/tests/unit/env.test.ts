@@ -17,6 +17,7 @@ const validSource = {
   JWT_ACCESS_SECRET: 'a'.repeat(MIN_SECRET_LENGTH),
   JWT_REFRESH_SECRET: 'b'.repeat(MIN_SECRET_LENGTH),
   CSRF_SECRET: 'c'.repeat(MIN_SECRET_LENGTH),
+  HEALTH_DATA_KEY: Buffer.alloc(32, 1).toString('base64'),
   ACCESS_TOKEN_TTL: '15m',
   REFRESH_TOKEN_TTL: '7d',
   COOKIE_SECURE: 'false',

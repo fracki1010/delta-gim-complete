@@ -36,3 +36,18 @@ Registration invites are deliberately **not** auto-expired. A revoked invite
 keeps its row (`revokedAt`) so admins can see what was shared and when it was
 disabled; an expired invite stays visible until an operator prunes it. Deletion
 is an explicit operational decision, not an automatic policy.
+
+## Member health data
+
+- **Window:** 12 months after the member's account becomes `disabled`.
+- **Clock:** `disabledAt` on the user. The backend sets it whenever a member
+  is disabled and clears it when the member is reactivated.
+- **Scope:** only `healthRecord` and `medicalExpiresAt` are removed. The user
+  account stays, so history and audit references keep resolving.
+- **Mechanism:** `purgeExpiredHealthRecords(cutoff)` in
+  `delta-gim-backend/src/modules/users/health-retention.ts` clears the fields of
+  disabled members older than the cutoff. It is not scheduled in-process; run
+  it from the platform scheduler or a maintenance task.
+- **Legacy accounts:** members disabled before `disabledAt` existed have no
+  clock and are skipped. An operator must set `disabledAt` on them before the
+  policy can apply.

@@ -1,14 +1,21 @@
+import { sealHealthRecord, sealMedicalExpiry } from '../../src/lib/health-data.js';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { connect, disconnect } from '../../src/lib/db.js';
 import { NotificationModel } from '../../src/models/notification.js';
+import type { HealthRecord } from '../../src/models/health-record.js';
+import { UserModel } from '../../src/models/user.js';
 import { WaitlistEntryModel } from '../../src/models/waitlist-entry.js';
 import {
   notificationRetentionCutoff,
   purgeReadNotifications,
 } from '../../src/modules/notifications/notifications-retention.js';
+import {
+  healthRetentionCutoff,
+  purgeExpiredHealthRecords,
+} from '../../src/modules/users/health-retention.js';
 import {
   purgeTerminalWaitlistEntries,
   waitlistRetentionCutoff,
@@ -22,7 +29,7 @@ let mongo: MongoMemoryServer;
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await connect(mongo.getUri());
-  await Promise.all([NotificationModel.init(), WaitlistEntryModel.init()]);
+  await Promise.all([NotificationModel.init(), WaitlistEntryModel.init(), UserModel.init()]);
 });
 
 afterAll(async () => {
@@ -31,7 +38,11 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([NotificationModel.deleteMany({}), WaitlistEntryModel.deleteMany({})]);
+  await Promise.all([
+    NotificationModel.deleteMany({}),
+    WaitlistEntryModel.deleteMany({}),
+    UserModel.deleteMany({}),
+  ]);
 });
 
 function daysAgo(days: number): Date {
@@ -100,5 +111,56 @@ describe('waitlist retention', () => {
     expect(await WaitlistEntryModel.findById(oldPromoted)).toBeNull();
     expect(await WaitlistEntryModel.findById(recentCancelled)).not.toBeNull();
     expect(await WaitlistEntryModel.findById(oldWaiting)).not.toBeNull();
+  });
+});
+
+describe('health data retention', () => {
+  const healthRecord: HealthRecord = {
+    conditions: ['asthma'],
+    emergencyContact: { name: 'Ana', relationship: 'madre', phone: '5550100' },
+  };
+
+  async function seedUser(
+    label: string,
+    fields: { status: 'active' | 'disabled'; disabledAt: Date | null },
+  ): Promise<string> {
+    const user = await UserModel.create({
+      googleId: `google-${label}`,
+      email: `${label}@example.com`,
+      name: label,
+      status: fields.status,
+      healthRecord: sealHealthRecord(healthRecord),
+      medicalExpiresAt: sealMedicalExpiry(daysAgo(-30)),
+    });
+    // `disabledAt` is set through the native driver so the test pins the clock.
+    await UserModel.collection.updateOne(
+      { _id: user._id },
+      { $set: { disabledAt: fields.disabledAt } },
+    );
+    return String(user._id);
+  }
+
+  it('clears health data only for members disabled past the 12-month window', async () => {
+    const oldDisabled = await seedUser('old-disabled', {
+      status: 'disabled',
+      disabledAt: daysAgo(400),
+    });
+    const recentDisabled = await seedUser('recent-disabled', {
+      status: 'disabled',
+      disabledAt: daysAgo(30),
+    });
+    const active = await seedUser('active', { status: 'active', disabledAt: null });
+
+    const modified = await purgeExpiredHealthRecords(healthRetentionCutoff());
+
+    expect(modified).toBe(1);
+
+    const purged = await UserModel.findById(oldDisabled).lean();
+    expect(purged).not.toBeNull();
+    expect(purged?.healthRecord).toBeNull();
+    expect(purged?.medicalExpiresAt).toBeNull();
+
+    expect((await UserModel.findById(recentDisabled).lean())?.healthRecord).not.toBeNull();
+    expect((await UserModel.findById(active).lean())?.healthRecord).not.toBeNull();
   });
 });

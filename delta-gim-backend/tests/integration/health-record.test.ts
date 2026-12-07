@@ -1,3 +1,4 @@
+import { openHealthRecord } from '../../src/lib/health-data.js';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request, { type Response as SupertestResponse } from 'supertest';
@@ -173,8 +174,10 @@ describe('PUT /api/users/:id/health', () => {
     });
 
     const stored = await UserModel.findById(ALICE_A).lean();
-    expect(stored?.healthRecord?.declaredBy?.toString()).toBe(receptionA.actor.userId);
-    expect(stored?.healthRecord?.declaredAt).toBeInstanceOf(Date);
+    expect(openHealthRecord(stored?.healthRecord ?? null)?.declaredBy?.toString()).toBe(
+      receptionA.actor.userId,
+    );
+    expect(openHealthRecord(stored?.healthRecord ?? null)?.declaredAt).toBeInstanceOf(Date);
   });
 
   it('round-trips the record through the member detail view', async () => {

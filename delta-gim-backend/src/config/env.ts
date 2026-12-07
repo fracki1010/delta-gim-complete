@@ -58,6 +58,12 @@ export const envSchema = z
     JWT_REFRESH_SECRET: secret,
     CSRF_SECRET: secret,
 
+    // 32-byte AES-256 key, base64-encoded, for health data at rest.
+    // Generate with `openssl rand -base64 32`. Losing it makes stored data unreadable.
+    HEALTH_DATA_KEY: z.string().refine((value) => Buffer.from(value, 'base64').length === 32, {
+      message: 'must be a base64-encoded 32-byte key',
+    }),
+
     // Token lifetimes, parsed by `parseDuration` at composition time.
     ACCESS_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),
     REFRESH_TOKEN_TTL: z.string().regex(DURATION_PATTERN, 'must look like 15m, 7d, 30s'),

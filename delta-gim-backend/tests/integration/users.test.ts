@@ -1,3 +1,4 @@
+import { openMedicalExpiry, sealMedicalExpiry } from '../../src/lib/health-data.js';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request, { type Response as SupertestResponse } from 'supertest';
@@ -85,7 +86,7 @@ beforeEach(async () => {
       roles: ['member'],
       status: 'active',
       memberNumber: 1,
-      medicalExpiresAt: futureDate(60),
+      medicalExpiresAt: sealMedicalExpiry(futureDate(60)),
     }),
     UserModel.create({
       _id: new Types.ObjectId(BOB_A),
@@ -107,7 +108,7 @@ beforeEach(async () => {
       roles: ['reception'],
       status: 'active',
       memberNumber: 2,
-      medicalExpiresAt: pastDate(24),
+      medicalExpiresAt: sealMedicalExpiry(pastDate(24)),
     }),
     UserModel.create({
       _id: new Types.ObjectId(ALICE_B),
@@ -473,9 +474,11 @@ describe('PATCH /api/users/:id/medical', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.user.medical).toEqual({ status: 'valid', expiresAt });
-    expect((await UserModel.findById(ALICE_A).lean())?.medicalExpiresAt?.toISOString()).toBe(
-      expiresAt,
-    );
+    expect(
+      openMedicalExpiry(
+        (await UserModel.findById(ALICE_A).lean())?.medicalExpiresAt,
+      )?.toISOString(),
+    ).toBe(expiresAt);
   });
 
   it('derives an expired certificate from a past date', async () => {

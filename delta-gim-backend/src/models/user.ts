@@ -1,7 +1,6 @@
 import { Schema, model, type Types } from 'mongoose';
 
 import { ROLES, USER_STATUSES, type Role, type UserStatus } from '../auth/roles.js';
-import { healthRecordSchema, type HealthRecord } from './health-record.js';
 
 /**
  * A person authenticated through Google Identity Services.
@@ -22,12 +21,14 @@ export interface User {
   roles: Role[];
   status: UserStatus;
   lastLoginAt?: Date;
+  /** When the account last became `disabled`; starts the health-data retention clock. */
+  disabledAt?: Date | null;
   /** Sequential member number, scoped to the tenant. */
   memberNumber?: number | null;
-  /** Expiry of the medical certificate presented by the member. */
-  medicalExpiresAt?: Date | null;
-  /** Optional structured medical record declared by the member. */
-  healthRecord?: HealthRecord | null;
+  /** Encrypted expiry of the medical certificate. Open with `openMedicalExpiry`. */
+  medicalExpiresAt?: string | null;
+  /** Encrypted structured medical record. Open with `openHealthRecord`. */
+  healthRecord?: string | null;
   /** Opaque, non-guessable token embedded in the member's identity QR. */
   qrToken?: string | null;
 }
@@ -45,9 +46,10 @@ const userSchema = new Schema<User>(
     roles: { type: [String], enum: [...ROLES], default: [] },
     status: { type: String, enum: [...USER_STATUSES], default: 'pending', index: true },
     lastLoginAt: { type: Date },
+    disabledAt: { type: Date, default: null },
     memberNumber: { type: Number, min: 1 },
-    medicalExpiresAt: { type: Date, default: null },
-    healthRecord: { type: healthRecordSchema, default: null },
+    medicalExpiresAt: { type: String, default: null },
+    healthRecord: { type: String, default: null },
     qrToken: { type: String },
   },
   { timestamps: true },

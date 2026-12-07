@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 
 import type { Role } from '../../auth/roles.js';
 import { AppError } from '../../errors/app-error.js';
+import { revealUser, sealHealthRecord, sealMedicalExpiry } from '../../lib/health-data.js';
 import { UserModel } from '../../models/user.js';
 import { INVITABLE_ROLES } from '../invitations/invitation.schemas.js';
 import { ensureQrToken, replaceQrToken } from './qr-token.js';
@@ -107,7 +108,7 @@ export function createUserService(): UserService {
       ]);
 
       return {
-        users: users.map((user) => toUserSummary(user)),
+        users: users.map((user) => toUserSummary(revealUser(user))),
         page: query.page,
         limit: query.limit,
         total,
@@ -129,7 +130,9 @@ export function createUserService(): UserService {
 
       // Coaches read the directory row and the medical alert, never the record
       // body (conditions, allergies, contacts, notes).
-      return toUserDetail(user, { includeHealthRecord: canReadHealthRecord(actorRoles) });
+      return toUserDetail(revealUser(user), {
+        includeHealthRecord: canReadHealthRecord(actorRoles),
+      });
     },
 
     async update(tenantId, actorId, userId, input) {
@@ -171,6 +174,8 @@ export function createUserService(): UserService {
 
       if (input.status) {
         update.status = input.status;
+        // The retention clock for health data starts at the moment of disabling.
+        update.disabledAt = input.status === 'disabled' ? new Date() : null;
       }
 
       const updated = await UserModel.findOneAndUpdate(
@@ -185,13 +190,13 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserSummary(updated);
+      return toUserSummary(revealUser(updated));
     },
 
     async updateMedical(tenantId, userId, expiresAt) {
       const updated = await UserModel.findOneAndUpdate(
         { _id: new Types.ObjectId(userId), tenantId: new Types.ObjectId(tenantId) },
-        { $set: { medicalExpiresAt: expiresAt } },
+        { $set: { medicalExpiresAt: sealMedicalExpiry(expiresAt) } },
         { returnDocument: 'after' },
       )
         .select(USER_SUMMARY_FIELDS)
@@ -202,7 +207,7 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserSummary(updated);
+      return toUserSummary(revealUser(updated));
     },
 
     async updateHealth(tenantId, actorId, userId, input) {
@@ -210,11 +215,11 @@ export function createUserService(): UserService {
         { _id: new Types.ObjectId(userId), tenantId: new Types.ObjectId(tenantId) },
         {
           $set: {
-            healthRecord: {
+            healthRecord: sealHealthRecord({
               ...input,
               declaredBy: new Types.ObjectId(actorId),
               declaredAt: new Date(),
-            },
+            }),
           },
         },
         { returnDocument: 'after' },
@@ -227,17 +232,19 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserDetail(updated);
+      return toUserDetail(revealUser(updated));
     },
 
     async getMyHealth(actorId) {
-      const user = await UserModel.findById(actorObjectId(actorId))
+      const raw = await UserModel.findById(actorObjectId(actorId))
         .select('healthRecord medicalExpiresAt')
         .lean();
 
-      if (!user) {
+      if (!raw) {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
+
+      const user = revealUser(raw);
 
       return {
         healthRecord: user.healthRecord ? toHealthRecordView(user.healthRecord) : null,
@@ -270,7 +277,7 @@ export function createUserService(): UserService {
         throw new AppError(404, 'USER_NOT_FOUND', 'Usuario no encontrado');
       }
 
-      return toUserSummary(user);
+      return toUserSummary(revealUser(user));
     },
   };
 }

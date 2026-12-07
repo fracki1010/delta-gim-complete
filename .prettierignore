@@ -5,3 +5,9 @@ coverage/
 package-lock.json
 openspec/
 .atl/
+# rsc-managed files (rewritten by rsc sync)
+.claude/
+.rsc/
+.rsc.json
+01-TOOLS/
+02-DOCS/wiki/harness/

@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 
+import { openHealthRecord } from '../../lib/health-data.js';
 import { UserModel } from '../../models/user.js';
 import {
   hasMedicalAlert,
@@ -61,13 +62,13 @@ export async function resolveRosterMembers(
     _id: { $in: unique.map((id) => new Types.ObjectId(id)) },
     tenantId,
   })
-    .select('name email healthRecord.conditions healthRecord.allergies healthRecord.restrictions')
+    .select('name email healthRecord')
     .lean();
 
   for (const user of users) {
     members.set(String(user._id), {
       member: toMemberSummary(user),
-      medicalAlert: hasMedicalAlert(user.healthRecord as HealthRecordLike | null | undefined),
+      medicalAlert: hasMedicalAlert(openHealthRecord(user.healthRecord) as HealthRecordLike | null),
     });
   }
 

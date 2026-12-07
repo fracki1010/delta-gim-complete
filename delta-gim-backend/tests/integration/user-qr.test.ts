@@ -1,3 +1,4 @@
+import { sealMedicalExpiry } from '../../src/lib/health-data.js';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request, { type Test } from 'supertest';
@@ -76,7 +77,7 @@ beforeEach(async () => {
       roles: ['member'],
       status: 'active',
       memberNumber: 7,
-      medicalExpiresAt: futureDate(60),
+      medicalExpiresAt: sealMedicalExpiry(futureDate(60)),
     }),
     UserModel.create({
       _id: new Types.ObjectId(ALICE_B),

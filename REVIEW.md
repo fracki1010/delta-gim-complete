@@ -42,4 +42,4 @@ A change that touches these paths must not merge without a person approving it, 
 - `.github/workflows/`: CI.
 - `deploy/`, `docker-compose.prod.yml`, `firebase*.json`: production configuration.
 
-_Enforcement gap:_ the `risk.raise` list belongs in `.rsc/sello-config.json`, which does not exist yet in this repository. Until it does, these paths are a review rule only.
+Enforcement: `.rsc/sello-config.json` raises the cash, passes, health and infrastructure paths to tier 2. The auth and CI paths are already tier 2 by rsc's built-in table. The file keeps `"enabled": false`, so the ship gate stays off until someone sets it to `true`.

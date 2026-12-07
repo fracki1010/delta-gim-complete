@@ -1,0 +1,11 @@
+{
+  "enabled": false,
+  "risk": {
+    "raise": [
+      { "class": "cash", "tier": 2, "pattern": "(^|/)modules/cash/" },
+      { "class": "passes", "tier": 2, "pattern": "(^|/)modules/passes/" },
+      { "class": "health", "tier": 2, "pattern": "(^|/)modules/health/|(^|/)health-data\\.ts$|(^|/)field-crypto\\.ts$|(^|/)health-retention\\.ts$" },
+      { "class": "infra", "tier": 2, "pattern": "(^|/)deploy/|(^|/)docker-compose\\.prod\\.yml$|(^|/)firebase[^/]*\\.json$" }
+    ]
+  }
+}

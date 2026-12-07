@@ -35,7 +35,9 @@ Thumbs.db
 .atl/
 
 # rsc local state (hooks, seals, logs) and managed skill links — machine-local
-.rsc/
+# Exclude the contents, not the folder, so the shared risk config can be re-included.
+.rsc/*
+!.rsc/sello-config.json
 .worktrees/
 .claude/skills/analyze
 .claude/skills/asdd

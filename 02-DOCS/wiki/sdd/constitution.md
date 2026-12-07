@@ -53,7 +53,7 @@ Living specs: `openspec/` (see principle 7). Rules here override convenience.
 
 ## 6. UX / accessibility floor
 
-17. **Accessibility target: WCAG 2.2 AA.** *Proposed, not yet confirmed by the owner.*
+17. **Accessibility target: WCAG 2.2 AA.** Confirmed by the owner.
 
 ## 7. Performance budgets
 
@@ -80,7 +80,6 @@ A change is ready to merge when:
 - Principle 7: add `format:check` to CI, or drop the principle.
 - Principle 13: encryption at rest for health fields is not implemented.
 - Principle 15: retention for health data is not in `docs/retention.md` and no job enforces it.
-- Principle 17: accessibility target needs owner confirmation.
 
 ## Amendment log (append-only)
 

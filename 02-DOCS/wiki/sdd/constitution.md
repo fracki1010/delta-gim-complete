@@ -1,65 +1,90 @@
 ---
 type: constitution
 title: delta-gim — Constitution
-description: Draft written by rsc onboard from the accepted plan; not ratified.
+description: Non-negotiable rules for the delta-gim monorepo (gym bookings, shifts and cash). Proposed v1.0.0, pending ratification.
 tags: [sdd, constitution]
-timestamp: 2026-12-07T20:46:38Z
+timestamp: 2026-12-07T21:00:00Z
 topic: sdd
 status: draft
-version: draft
+version: v1.0.0 (proposed)
 ---
 
 # delta-gim — Constitution
 
-> **borrador — complétalo con la fase `constitution` antes del primer SDD.**
-> Draft: complete it with the `constitution` phase before the first SDD feature. It holds only what
-> onboarding knew; it ratifies no principle. Ratifying it removes `status: draft` and starts at v1.0.0.
+> Proposed for ratification. Until the owner says yes, `status` stays `draft`.
+> Each principle is a rule later phases must obey. Where enforcement does not exist yet, the principle says so.
 
-## Known facts (from onboarding)
+## Scope
 
-- Goal: panel de gestion en un gimnasio, sistema para guardar turnos y controlar caja
-- Project kind: software · software scope: growing
-- How code changes land: straight on the default branch (`--workflow main`).
-- Stack evidence: Detected at install: node, react (from package.json). Not ratified yet.
+Product: gym class booking and waitlist (`openspec/specs/`), plus shift and cash control.
+Monorepo: `delta-gim-backend/` (Node.js, Express, MongoDB) and `delta-gim-front-end/` (React, Vite, TanStack Query, MUI).
+Living specs: `openspec/` (see principle 7). Rules here override convenience.
 
 ## 1. Stack canon
 
-Detected at install: node, react (from package.json). Not ratified yet.
+1. **Node.js 22 or newer.** Pinned by `engines.node` in the root `package.json`.
+2. **TypeScript in strict mode in every workspace.** Inherits `strict: true` from `tsconfig.base.json`. Enforced by `npm run typecheck` in CI.
+3. **Stack changes need an amendment.** Adding or replacing a framework, database or auth provider is a MINOR amendment, recorded in the log below.
 
 ## 2. Quality bar
 
-_Pending — to be completed in the `constitution` phase._
+4. **CI is the merge gate.** `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` must pass on every pull request and on every push to `main` (`.github/workflows/ci.yml`).
+5. **TDD is mandatory for shifts and cash.** Booking capacity, overlap checks, waitlist promotion, cash movements and cash closing are written test-first: a failing test is seen before the implementation. Enforced in review (`review`, risk tier 2), not by tooling.
+6. **Other code needs tests, not test-first.** A change that alters behaviour adds or updates a test. Enforced by review.
+7. **Formatting passes Prettier.** `npm run format:check` must pass. *Gap: CI does not run it yet.*
 
 ## 3. Conventions
 
-_Pending — to be completed in the `constitution` phase._
+8. **Commit format: gitmoji plus Conventional Commits, no AI attribution.** Example: `🔧 chore(rsc): configure rsc harness`. Enforced by the gitmoji guard (`.rsc/gitmoji-guard.mjs`). Commits carry no `Co-Authored-By` or generated-with footer.
+9. **Specs live in `openspec/`.** Scenarios use Given/When/Then and RFC 2119 keywords (MUST, SHALL, SHOULD, MAY), as set in `openspec/config.yaml`. A behaviour change updates its spec in the same change. The harness spec home is not used for product specs.
 
 ## 4. Branching & shipping
 
-Chosen at install: straight on the default branch. _Pending — to be completed in the `constitution` phase._
+10. **Work lands straight on `main`.** No branch or pull request is required by the harness. A risky change (cash, shifts, auth, health data) still goes through the risk review in principle 5.
 
 ## 5. Security & privacy floor
 
-_Pending — to be completed in the `constitution` phase._
+11. **Google Identity is the only sign-in.** Every ID token is verified server-side (signature, issuer, audience, expiry) before a session exists. Enforced in `delta-gim-backend/src/auth/google-verifier.ts`.
+12. **Only these Google profile fields are stored:** `sub`, email, name, given name, family name and picture. Any other field from Google needs an amendment.
+13. **Health data is a special category.** `healthRecord` and `medicalExpiresAt` MUST be encrypted at rest and MUST NOT appear in logs, URLs, QR payloads or error messages. *Gap: encryption at rest is not present in the code yet.*
+14. **Health data is read only by roles that need it.** Access is limited by role on the server. A member reads only their own record.
+15. **Retention: health data is deleted 12 months after membership ends.** The medical certificate is kept only while it is valid. *Gap: `docs/retention.md` does not cover this yet, and no job runs it.*
+16. **Secrets are never committed.** Credentials load from environment variables; `.env` files stay out of git.
 
-## 6. UX / accessibility floor (if there is a UI)
+## 6. UX / accessibility floor
 
-_Pending — to be completed in the `constitution` phase._
+17. **Accessibility target: WCAG 2.2 AA.** *Proposed, not yet confirmed by the owner.*
 
-## 7. Performance budgets (where they matter)
+## 7. Performance budgets
 
-_Pending — to be completed in the `constitution` phase._
+18. **The frontend bundle must pass its budget.** `npm run build` runs `scripts/check-bundle-size.mjs` and fails when the budget is exceeded.
 
 ## 8. Knowledge & decisions
 
-_Pending — to be completed in the `constitution` phase._
+19. **Significant decisions are logged** in `02-DOCS/wiki/harness/decisions.md`, with date, options considered and the reason.
+20. **Git authorship is the human's.** Commits and PRs are authored by the configured git user.
 
-## Definition of Done (the merge bar `verify` runs against)
+## Definition of Done
 
-_Pending — to be completed in the `constitution` phase._
+A change is ready to merge when:
+
+- CI passes (principle 4).
+- Shift and cash logic has a test written first (principle 5).
+- Behaviour changes update their `openspec/` spec (principle 9).
+- No secret is committed (principle 16).
+- Health data touched by the change follows principles 13 to 15.
+- Bundle budget holds (principle 18).
+
+## Gaps to close before v1.0.0 is ratified
+
+- Principle 7: add `format:check` to CI, or drop the principle.
+- Principle 13: encryption at rest for health fields is not implemented.
+- Principle 15: retention for health data is not in `docs/retention.md` and no job enforces it.
+- Principle 17: accessibility target needs owner confirmation.
 
 ## Amendment log (append-only)
 
 | Date | Version | Change | Why |
 |------|---------|--------|-----|
-| 2026-12-07 | draft | Draft generated by `rsc onboard`. | The SDD floor needs a constitution; ratification is the `constitution` phase's. |
+| 2026-12-07 | draft | Draft generated by `rsc onboard`. | The SDD floor needs a constitution. |
+| 2026-12-07 | v1.0.0 (proposed) | Full draft from the owner interview: stack, quality bar, conventions, security, health data, retention, DoD. | Pending owner ratification. |

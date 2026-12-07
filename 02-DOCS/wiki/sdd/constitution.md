@@ -1,17 +1,18 @@
 ---
 type: constitution
 title: delta-gim — Constitution
-description: Non-negotiable rules for the delta-gim monorepo (gym bookings, shifts and cash). Proposed v1.0.0, pending ratification.
+description: Non-negotiable rules for the delta-gim monorepo (gym bookings, shifts and cash). Ratified v1.0.0.
 tags: [sdd, constitution]
-timestamp: 2026-12-07T21:00:00Z
+timestamp: 2026-12-07T22:00:00Z
 topic: sdd
-status: draft
-version: v1.0.0 (proposed)
+status: ratified
+version: v1.0.0
+ratified: 2026-12-07
 ---
 
 # delta-gim — Constitution
 
-> Proposed for ratification. Until the owner says yes, `status` stays `draft`.
+> Ratified by the owner on 2026-12-07 as v1.0.0.
 > Each principle is a rule later phases must obey. Where enforcement does not exist yet, the principle says so.
 
 ## Scope
@@ -87,3 +88,4 @@ None open. Every principle is enforced in code or CI. Existing dev-only health r
 | 2026-12-07 | v1.0.0 (proposed) | Full draft from the owner interview: stack, quality bar, conventions, security, health data, retention, DoD.       | Pending owner ratification.                            |
 | 2026-12-07 | v1.0.0 (proposed) | Closed gaps: Prettier added to CI (principle 7); health retention clock `disabledAt` and purge job (principle 15). | Owner chose the clock: 12 months from disabled.        |
 | 2026-12-07 | v1.0.0 (proposed) | Health fields encrypted at rest (AES-256-GCM, key in `HEALTH_DATA_KEY`); principle 13 closed.                      | Owner chose env variable; dev data only, no migration. |
+| 2026-12-07 | v1.0.0            | Ratified by the owner. Status changed from draft to ratified.                                                      | Owner approved the full v1.0.0 draft.                  |

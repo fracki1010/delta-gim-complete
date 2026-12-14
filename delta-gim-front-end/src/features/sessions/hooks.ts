@@ -8,6 +8,8 @@ import {
   createSession,
   deactivateSessionRule,
   deleteSessionRule,
+  updateSessionRule,
+  type SessionRuleUpdateInput,
   generateSessions,
   getAgenda,
   getSession,
@@ -133,6 +135,23 @@ export function useDeactivateSessionRule() {
     mutationFn: deactivateSessionRule,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.agendaAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.rules() });
+    },
+  });
+}
+
+/**
+ * Editing a template changes its future occurrences, and a time change cancels
+ * booked ones, so the agenda, rosters and rule list all reload.
+ */
+export function useUpdateSessionRule() {
+  const invalidate = useSessionInvalidation();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: SessionRuleUpdateInput }) =>
+      updateSessionRule(id, input),
+    onSuccess: () => {
+      invalidate();
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.rules() });
     },
   });

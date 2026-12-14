@@ -11,6 +11,7 @@ import {
   listSessionsQuery,
   sessionIdParams,
   suspendSessionsBody,
+  updateRuleBody,
   updateSessionBody,
 } from './sessions.schemas.js';
 
@@ -53,6 +54,13 @@ export function createSessionRouter(
     requireRole('admin'),
     validate({ params: sessionIdParams }),
     controller.deactivateRule,
+  );
+  // Template edit: admin only; applies to occurrences that start after the edit.
+  router.patch(
+    '/rules/:id',
+    requireRole('admin'),
+    validate({ params: sessionIdParams, body: updateRuleBody }),
+    controller.updateRule,
   );
   // Destructive delete: cancels the rule's future occurrences and stops it.
   router.post(

@@ -104,6 +104,19 @@ export const updateSessionBody = z
 
 export type UpdateSessionBody = z.infer<typeof updateSessionBody>;
 
+/** Edits a recurrence template; applies to its occurrences that start after the edit. */
+export const updateRuleBody = z
+  .object({
+    startTime: startTime.optional(),
+    coachId: objectId.nullable().optional(),
+    capacity: z.coerce.number().int().min(1).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'se requiere al menos un campo',
+  });
+
+export type UpdateRuleBody = z.infer<typeof updateRuleBody>;
+
 export const cancelSessionBody = z
   .object({
     cancellationReason: z.string().trim().max(500).optional(),

@@ -46,7 +46,9 @@ import {
   useSessionRules,
   useSuspendSessions,
   useUpdateSession,
+  useUpdateSessionRule,
 } from '../../sessions/hooks';
+import type { SessionRuleUpdateInput } from '../../sessions/api';
 import type { Session, SessionRule } from '../../sessions/types';
 import { useUsers } from '../../users/hooks';
 import { BookOnBehalfDialog } from '../components/BookOnBehalfDialog';
@@ -54,6 +56,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ForbiddenState } from '../components/ForbiddenState';
 import { FormDialog } from '../components/FormDialog';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
+import { RuleEditDialog } from '../components/RuleEditDialog';
 import { ScheduleFilters, type ActivityFilter } from '../components/ScheduleFilters';
 import { SessionRoster } from '../components/SessionRoster';
 import { StatusChip, type StatusTone } from '../components/StatusChip';
@@ -595,6 +598,9 @@ export function SchedulePage() {
   const rulesQuery = useSessionRules({ enabled: canManage });
   const deactivateRuleMutation = useDeactivateSessionRule();
   const deleteRuleMutation = useDeleteSessionRule();
+  const updateRuleMutation = useUpdateSessionRule();
+  const [ruleEditTarget, setRuleEditTarget] = useState<SessionRule | null>(null);
+  const [ruleEditError, setRuleEditError] = useState<string | null>(null);
 
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data]);
   const days = useMemo(() => buildWeekDays(from), [from]);
@@ -918,6 +924,25 @@ export function SchedulePage() {
     }
   };
 
+  const closeRuleEdit = () => {
+    setRuleEditTarget(null);
+    setRuleEditError(null);
+  };
+
+  /** Template edits apply to future occurrences; a time change cancels booked ones. */
+  const submitRuleEdit = async (input: SessionRuleUpdateInput) => {
+    if (!ruleEditTarget) return;
+
+    setRuleEditError(null);
+    try {
+      await updateRuleMutation.mutateAsync({ id: ruleEditTarget.id, input });
+      closeRuleEdit();
+      setToast({ message: 'Recurrencia actualizada.', severity: 'success' });
+    } catch (error) {
+      setRuleEditError(messageOf(error, 'No se pudo actualizar la recurrencia.'));
+    }
+  };
+
   const closeDeleteRule = () => {
     setDeleteRuleTarget(null);
     setDeleteRuleError(null);
@@ -1229,6 +1254,18 @@ export function SchedulePage() {
                         sx={{ minHeight: 44, flexShrink: 0 }}
                       >
                         Detener
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => {
+                          setRuleEditError(null);
+                          setRuleEditTarget(rule);
+                        }}
+                        startIcon={<MaterialSymbol name="edit" size={16} />}
+                        sx={{ minHeight: 44, flexShrink: 0 }}
+                      >
+                        Editar
                       </Button>
                       <Button
                         size="small"
@@ -1767,6 +1804,25 @@ export function SchedulePage() {
         error={deleteRuleError}
         onConfirm={() => void submitDeleteRule()}
         onClose={closeDeleteRule}
+      />
+
+      <RuleEditDialog
+        key={ruleEditTarget?.id ?? 'no-rule'}
+        open={ruleEditTarget !== null}
+        rule={ruleEditTarget}
+        activityName={
+          ruleEditTarget
+            ? (activities.get(ruleEditTarget.activityId)?.name ?? 'Actividad')
+            : ''
+        }
+        coaches={(coachesQuery.data ?? []).map((coach) => ({
+          id: coach.id,
+          label: coach.name || coach.email,
+        }))}
+        isSubmitting={updateRuleMutation.isPending}
+        error={ruleEditError}
+        onClose={closeRuleEdit}
+        onSubmit={(input) => void submitRuleEdit(input)}
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

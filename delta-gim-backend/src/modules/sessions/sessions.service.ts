@@ -18,6 +18,7 @@ import { expandAgendaWindow, resolveTenantTimeZone, type AgendaWindow } from './
 import { generateOccurrences } from './recurrence.js';
 import { readWindowState, resolvePools, syncPools, windowKey } from './session-pool.js';
 import {
+  addUtcDays,
   dateOnlyToUtcDate,
   endOfNextUtcMonth,
   endOfUtcMonth,
@@ -199,6 +200,12 @@ export interface SessionService {
   deactivateRule(tenantId: string, id: string): Promise<void>;
   /** Cancel the rule's future occurrences and stop it. Idempotent. */
   deleteRule(tenantId: string, id: string): Promise<DeleteRuleResult>;
+  /** Edit a recurrence template; applies to its occurrences that start after now. */
+  updateRule(
+    tenantId: string,
+    id: string,
+    input: { startTime?: string; coachId?: string | null; capacity?: number },
+  ): Promise<SessionRuleView>;
 }
 
 function sessionNotFound(): AppError {
@@ -808,6 +815,131 @@ export function createSessionService(deps: SessionServiceDeps = {}): SessionServ
       if (!updated) {
         throw new AppError(404, 'RULE_NOT_FOUND', 'Regla de recurrencia no encontrada');
       }
+    },
+
+    async updateRule(tenantId, id, input) {
+      const tenant = new Types.ObjectId(tenantId);
+      const ruleId = new Types.ObjectId(id);
+      const now = new Date();
+
+      const rule = await SessionRuleModel.findOne({
+        _id: ruleId,
+        tenantId: tenant,
+        isActive: true,
+      }).lean<SessionRuleRecord>();
+      if (!rule) {
+        throw new AppError(404, 'RULE_NOT_FOUND', 'Regla de recurrencia no encontrada');
+      }
+
+      // Same occurrence set as deleteRule: linked by ruleId, or by the
+      // generationKey prefix for legacy rows that predate the backfill.
+      const prefix = escapeRegExp(`${rule.activityId}:${rule.startTime}:${rule.timezone}:`);
+      const occurrences = await ScheduledSessionModel.find({
+        tenantId: tenant,
+        status: 'scheduled',
+        startAt: { $gt: now },
+        $or: [{ ruleId }, { ruleId: null, generationKey: { $regex: `^${prefix}` } }],
+      })
+        .select('_id startAt endAt timezone bookedCount')
+        .lean();
+
+      // Validate the capacity floor for every occurrence before writing anything.
+      const capacity = input.capacity;
+      if (capacity !== undefined && occurrences.some((s) => s.bookedCount > capacity)) {
+        throw new AppError(
+          409,
+          'CAPACITY_BELOW_BOOKED',
+          'La capacidad no puede ser menor que la cantidad de reservas',
+        );
+      }
+
+      const timeChanged = input.startTime !== undefined && input.startTime !== rule.startTime;
+      const coachChanged =
+        input.coachId !== undefined && String(input.coachId ?? '') !== String(rule.coachId ?? '');
+
+      // Update the template first: a concurrent agenda read then regenerates the
+      // new slot from today, and the old occurrences are cancelled below.
+      const set: Record<string, unknown> = {};
+      if (input.startTime !== undefined) set.startTime = input.startTime;
+      if (input.coachId !== undefined) {
+        set.coachId = input.coachId ? new Types.ObjectId(input.coachId) : null;
+      }
+      if (capacity !== undefined) set.capacity = capacity;
+      if (timeChanged) set.materializedThrough = addUtcDays(startOfUtcDay(now), -1);
+
+      const updated = await SessionRuleModel.findOneAndUpdate(
+        { _id: ruleId, tenantId: tenant },
+        { $set: set },
+        { returnDocument: 'after' },
+      ).lean<SessionRuleRecord>();
+      if (!updated) {
+        throw new AppError(404, 'RULE_NOT_FOUND', 'Regla de recurrencia no encontrada');
+      }
+
+      if (timeChanged) {
+        // Same cascade as DELETE /sessions/:id: refunds, seat release, waitlist
+        // expiry and the cancellation notice to every booked member.
+        for (const occurrence of occurrences) {
+          await service.remove(tenantId, String(occurrence._id));
+        }
+        return toSessionRuleView(updated);
+      }
+
+      const patch: { coachId?: string | null; capacity?: number } = {};
+      if (input.coachId !== undefined) patch.coachId = input.coachId;
+      if (capacity !== undefined) patch.capacity = capacity;
+
+      if (occurrences.length > 0 && Object.keys(patch).length > 0) {
+        // The single-session update keeps the pool and capacity checks in one path.
+        for (const occurrence of occurrences) {
+          await service.update(tenantId, String(occurrence._id), patch);
+        }
+      }
+
+      if (coachChanged && occurrences.length > 0 && notificationService) {
+        const bookings = await BookingModel.find({
+          tenantId: tenant,
+          sessionId: { $in: occurrences.map((s) => s._id) },
+          status: 'booked',
+        })
+          .select('_id userId sessionId')
+          .lean();
+
+        if (bookings.length > 0) {
+          const activity = await ActivityModel.findOne({
+            _id: rule.activityId,
+            tenantId: tenant,
+          })
+            .select('name')
+            .lean();
+          const activityName = activity?.name ?? 'tu clase';
+          const startById = new Map(
+            occurrences.map((s) => [String(s._id), formatSessionStart(s.startAt, s.timezone)]),
+          );
+
+          try {
+            await notificationService.createMany(
+              bookings.map((booking) => ({
+                tenantId,
+                userId: String(booking.userId),
+                type: 'session_updated' as const,
+                title: 'Cambio de coach',
+                body: `La clase de ${activityName} del ${startById.get(String(booking.sessionId))} cambió de coach.`,
+                data: {
+                  sessionId: String(booking.sessionId),
+                  activityId: String(rule.activityId),
+                  activityName,
+                  bookingId: String(booking._id),
+                },
+              })),
+            );
+          } catch (error) {
+            logger.error({ err: error, ruleId: id }, 'Rule coach-change notifications failed');
+          }
+        }
+      }
+
+      return toSessionRuleView(updated);
     },
 
     async deleteRule(tenantId, id) {

@@ -23,6 +23,7 @@ export interface SessionController {
   listRules: RequestHandler;
   deactivateRule: RequestHandler;
   deleteRule: RequestHandler;
+  updateRule: RequestHandler;
 }
 
 function tenantOf(req: Parameters<RequestHandler>[0]): string {
@@ -97,6 +98,19 @@ export function createSessionController(service: SessionService, bus: EventBus):
       const { id } = req.validated.params as { id: string };
       await service.deactivateRule(tenantOf(req), id);
       res.status(204).end();
+    },
+
+    updateRule: async (req, res) => {
+      const { id } = req.validated.params as { id: string };
+      const tenantId = tenantOf(req);
+      const rule = await service.updateRule(
+        tenantId,
+        id,
+        req.validated.body as Parameters<SessionService['updateRule']>[2],
+      );
+      // A time or coach change touches agenda, bookings and notifications.
+      bus.publish(tenantId, ['agenda', 'sessions', 'notifications']);
+      res.status(200).json(rule);
     },
 
     deleteRule: async (req, res) => {

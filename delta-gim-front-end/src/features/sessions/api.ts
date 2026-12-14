@@ -132,3 +132,20 @@ export async function deactivateSessionRule(id: string): Promise<void> {
 export async function deleteSessionRule(id: string): Promise<DeleteSessionRuleResult> {
   return apiFetch<DeleteSessionRuleResult>(`/sessions/rules/${id}/delete`, { method: 'POST' });
 }
+
+export interface SessionRuleUpdateInput {
+  startTime?: string;
+  coachId?: string | null;
+  capacity?: number;
+}
+
+/** Edits a template; the backend applies it to occurrences that start after now. */
+export async function updateSessionRule(
+  id: string,
+  input: SessionRuleUpdateInput,
+): Promise<SessionRule> {
+  return apiFetch<SessionRule>(`/sessions/rules/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}

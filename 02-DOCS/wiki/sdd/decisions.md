@@ -10,3 +10,13 @@ Append-only log. Each entry records the date, the options considered, and the re
   2. `02-DOCS/wiki/sdd/specs/` as the spec home, the rsc default. It would split the product specs across two trees.
 - **Reason:** the owner confirmed the existing product specs are still valid. The constitution (principle 9) already names `openspec/` as the spec home.
 - **Applies to:** the `specify` skill and any later phase. Read `openspec/config.yaml` for the conventions. Use Given/When/Then and RFC 2119 keywords.
+
+## 2026-12-14 — Editable recurrence templates apply to future occurrences
+
+- **Decision:** an admin edits a recurrence template in place (`PATCH /sessions/rules/:id`, admin only). Changes apply to occurrences that start after the edit. A time change cancels booked occurrences with refunds and notices, then regenerates at the new time. Lowering capacity below any affected booking count is blocked as a whole. A coach change notifies booked members; a capacity increase is silent.
+- **Options considered:**
+  1. Keep the delete-and-recreate flow, with a shorter generation window (no code change).
+  2. Editable template with future-occurrence propagation (chosen).
+- **Reason:** the owner runs one gym and wants to change a weekly slot without rebuilding it. Time changes cancel with refunds, so members are never silently moved.
+- **Known conflict:** the single-occurrence edit (`PATCH /sessions/:id`) still preserves bookings when the time changes. Only template edits cancel them. Decide whether to align them.
+- **Applies to:** `openspec/changes/editable-recurrence-template/`, `session-scheduling` requirements, and the `session_updated` notification type.

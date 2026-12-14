@@ -11,6 +11,17 @@ COPY delta-gim-backend/tsconfig.json delta-gim-backend/tsconfig.build.json delta
 COPY delta-gim-backend/src delta-gim-backend/src
 RUN npm run build --workspace delta-gim-backend
 
+# Gate: `docker build --target test` runs the whole backend suite. The deploy
+# script builds this target before it touches the running stack.
+FROM builder AS test
+# mongodb-memory-server runs a real mongod, which needs libcurl at runtime.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libcurl4 \
+  && rm -rf /var/lib/apt/lists/*
+COPY delta-gim-backend/vitest.config.ts delta-gim-backend/vitest.config.ts
+COPY delta-gim-backend/tests delta-gim-backend/tests
+RUN npm test --workspace delta-gim-backend
+
 FROM node:22-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

@@ -9,7 +9,7 @@
 
 ## Open
 - A single-session time change keeps bookings; a template time change cancels them. Not aligned yet (see `02-DOCS/wiki/sdd/decisions.md`).
-- The `docker build --target test` gate has not been run locally.
+- The `docker build --target test` gate passed locally: 58 files, 629 tests.
 - Production Atlas password needs rotation (owner action).
 - Cobro proposal needs payment method, validity and real infrastructure invoices (owner action).
 

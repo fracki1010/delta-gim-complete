@@ -42,6 +42,9 @@ import { createInvitationService } from './modules/invitations/invitation.servic
 import { createNotificationController } from './modules/notifications/notifications.controller.js';
 import { createNotificationPort } from './modules/notifications/notifications.port.js';
 import { createNotificationRouter } from './modules/notifications/notifications.routes.js';
+import { createPushController } from './modules/push/push.controller.js';
+import { createPushRouter } from './modules/push/push.routes.js';
+import { pushSender } from './modules/push/push.service.js';
 import { createNotificationService } from './modules/notifications/notifications.service.js';
 import { createPassController } from './modules/passes/passes.controller.js';
 import { createPassRouter } from './modules/passes/passes.routes.js';
@@ -187,6 +190,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   const cashController = createCashController(createCashService());
   const settingsController = createSettingsController(settingsService);
   const notificationController = createNotificationController(notificationService);
+  const pushController = createPushController(pushSender);
   const eventController = createEventController(eventBus);
 
   app.disable('x-powered-by');
@@ -229,6 +233,7 @@ export function buildApp(options: BuildAppOptions = {}): Express {
   api.use('/cash', createCashRouter(cashController, authenticate));
   api.use('/settings', createSettingsRouter(settingsController, authenticate));
   api.use('/notifications', createNotificationRouter(notificationController, authenticate));
+  api.use('/push', createPushRouter(pushController, authenticate));
   api.use('/events', createEventRouter(eventController, authenticate));
 
   // Exactly one feature mount; an empty prefix serves proxy-stripped paths.

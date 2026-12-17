@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPES = [
   'session_available',
   'removed_from_session',
   'pass_granted',
+  'session_reminder',
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

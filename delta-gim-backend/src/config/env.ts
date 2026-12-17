@@ -99,6 +99,12 @@ export const envSchema = z
       .default('false')
       .transform((value) => value === 'true'),
 
+    // Web Push (VAPID). All three are optional: without the key pair, push is
+    // disabled and the API reports `publicKey: null`. Never commit real values.
+    VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+    VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+    VAPID_SUBJECT: z.string().min(1).optional(),
+
     // Rate limiting. When absent, it is on everywhere except tests.
     RATE_LIMIT_ENABLED: z
       .enum(['true', 'false'])

@@ -6,6 +6,7 @@ import { connect, disconnect } from './lib/db.js';
 import { logger } from './lib/logger.js';
 import { createNotificationPort } from './modules/notifications/notifications.port.js';
 import { createNotificationService } from './modules/notifications/notifications.service.js';
+import { createClassReminderWorker } from './modules/push/class-reminders.js';
 import { ensureInfiniteRules } from './modules/sessions/session-rules.js';
 import { createInfiniteMaterializationWorker } from './modules/sessions/session-materialization.worker.js';
 
@@ -29,6 +30,13 @@ async function start(): Promise<void> {
   });
   materializationWorker.start();
 
+  // Class reminders: a 60-minute lead push plus an in-app notification.
+  const reminderNotifications = createNotificationService();
+  const reminderWorker = createClassReminderWorker({
+    notify: (inputs) => reminderNotifications.createMany(inputs),
+  });
+  reminderWorker.start();
+
   // Cloud Run allows a bounded grace period; never let a hung socket exceed it.
   const FORCED_EXIT_MS = 10_000;
 
@@ -48,6 +56,7 @@ async function start(): Promise<void> {
       clearTimeout(forceExit);
       try {
         await materializationWorker.stop();
+        reminderWorker.stop();
         await disconnect();
         process.exit(0);
       } catch (error) {

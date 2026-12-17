@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
 import { NotificationModel } from '../../models/notification.js';
+import { pushSender as defaultPushSender, type PushSender } from '../push/push.service.js';
 import {
   DEFAULT_NOTIFICATION_LIMIT,
   toNotificationView,
@@ -52,10 +53,26 @@ function toDocument(input: CreateNotificationInput) {
  * Creation is intentionally side-effect free beyond the insert: callers own the
  * best-effort policy so a notification failure never rolls back core work.
  */
-export function createNotificationService(): NotificationService {
+export interface NotificationServiceDeps {
+  push?: PushSender;
+}
+
+/** Best-effort device push for a freshly stored notification. Never awaited. */
+function pushInBackground(push: PushSender, input: CreateNotificationInput): void {
+  void push.sendToUsers(input.tenantId, [input.userId], {
+    title: input.title,
+    body: input.body,
+    url: '/',
+  });
+}
+
+export function createNotificationService(deps: NotificationServiceDeps = {}): NotificationService {
+  const push = deps.push ?? defaultPushSender;
+
   return {
     async create(input) {
       const notification = await NotificationModel.create(toDocument(input));
+      pushInBackground(push, input);
       return toNotificationView(notification);
     },
 
@@ -63,6 +80,7 @@ export function createNotificationService(): NotificationService {
       if (inputs.length === 0) return;
 
       await NotificationModel.insertMany(inputs.map(toDocument), { ordered: false });
+      for (const input of inputs) pushInBackground(push, input);
     },
 
     async listMine(tenantId, userId, options = {}) {

@@ -13,6 +13,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { BottomSheet } from '../../../components/ui/BottomSheet';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
+import { PushReminderToggle } from '../../push/components/PushReminderToggle';
 import { useMarkAllNotificationsRead, useMyNotifications } from '../hooks';
 import type { NotificationType } from '../types';
 
@@ -105,6 +106,7 @@ export function NotificationBell() {
           </Box>
         }
       >
+        <PushReminderToggle />
         {query.isPending ? (
           <Stack role="status" spacing={1.5} sx={{ py: 4, alignItems: 'center' }}>
             <CircularProgress size={28} />

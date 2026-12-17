@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // Push and notification-click handlers; see public/push-sw.js.
+          importScripts: ['push-sw.js'],
           navigateFallback: '/index.html',
           // API navigations must never resolve to the app shell.
           navigateFallbackDenylist: [/^\/api\//],

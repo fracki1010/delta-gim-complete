@@ -7,7 +7,7 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { attendanceClosesAt, attendanceOpensAt } from './attendance-window.js';
-import { assertBookingOpen } from './booking-cutoff.js';
+import { assertBookingOpen, assertCancelOpen } from './booking-cutoff.js';
 import { releaseBookingSeat, releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
 import { chargeActivity } from './credit-charge.js';
@@ -367,6 +367,10 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       const now = new Date();
       if (!staff && session.startAt.getTime() <= now.getTime()) {
         throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
+      }
+      if (!staff) {
+        const { memberCancelCutoffMinutes } = await settingsService.getSettings(tenantId);
+        assertCancelOpen(session, memberCancelCutoffMinutes, now);
       }
 
       const cancelled = await BookingModel.findOneAndUpdate(

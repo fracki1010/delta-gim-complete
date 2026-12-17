@@ -47,6 +47,8 @@ export interface TenantSettings {
   checkInGraceMinutes: number;
   /** Minutes before a class starts after which members can no longer book or join its waitlist. */
   bookingCutoffMinutes: number;
+  /** Minutes before a class after which members can no longer cancel; null means no limit. */
+  memberCancelCutoffMinutes: number | null;
   /** Minutes before a booked class when the reminder push and notice go out. */
   reminderLeadMinutes: number;
   /** Default days an invitation stays valid when the admin does not choose. */
@@ -120,6 +122,17 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
       min: 0,
       max: 10080,
       validate: { validator: Number.isInteger, message: 'bookingCutoffMinutes must be an integer' },
+    },
+    memberCancelCutoffMinutes: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 10080,
+      validate: {
+        // null means "no limit"; mongoose runs validators on it too.
+        validator: (value: number | null) => value === null || Number.isInteger(value),
+        message: 'memberCancelCutoffMinutes must be an integer',
+      },
     },
     reminderLeadMinutes: {
       type: Number,

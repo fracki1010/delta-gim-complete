@@ -8,6 +8,25 @@ export function bookingCutoffAt(startAt: Date, cutoffMinutes: number): Date {
 }
 
 /**
+ * Member-facing cancel gate: after the tenant's cancel cutoff a member can no
+ * longer cancel. `null` means no limit. Staff cancellation does not use this rule.
+ */
+export function assertCancelOpen(
+  session: { startAt: Date },
+  cancelCutoffMinutes: number | null,
+  now: Date,
+): void {
+  if (cancelCutoffMinutes === null) return;
+  if (now.getTime() >= bookingCutoffAt(session.startAt, cancelCutoffMinutes).getTime()) {
+    throw new AppError(
+      409,
+      'CANCEL_CLOSED',
+      `Las cancelaciones cierran ${cancelCutoffMinutes} minutos antes de la clase`,
+    );
+  }
+}
+
+/**
  * Member-facing booking gate: the class must not have started, and must still
  * be before the tenant's cutoff. Staff on-behalf booking does not use this rule.
  */

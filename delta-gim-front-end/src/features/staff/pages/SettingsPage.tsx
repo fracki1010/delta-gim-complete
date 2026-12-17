@@ -76,6 +76,16 @@ function validateBookingCutoff(value: string): string | null {
   return null;
 }
 
+function validateMemberCancel(value: string): string | null {
+  // Blank means no limit: members can cancel until the class starts.
+  if (value.trim() === '') return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 10080) {
+    return 'Ingresá un número entero entre 0 y 10080, o dejalo vacío';
+  }
+  return null;
+}
+
 const REMINDER_LEAD_MESSAGE = 'Ingresá un número entero entre 5 y 1440 (24 horas)';
 const INVITATION_EXPIRY_MESSAGE = 'Ingresá un número entero entre 1 y 365 días';
 
@@ -277,6 +287,8 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
   const [checkInGraceMinutes, setCheckInGraceMinutes] = useState('60');
   const [bookingCutoffMinutes, setBookingCutoffMinutes] = useState('60');
   const [bookingCutoffError, setBookingCutoffError] = useState<string | null>(null);
+  const [memberCancelCutoff, setMemberCancelCutoff] = useState('');
+  const [memberCancelError, setMemberCancelError] = useState<string | null>(null);
   const [reminderLeadMinutes, setReminderLeadMinutes] = useState('60');
   const [reminderLeadError, setReminderLeadError] = useState<string | null>(null);
   const [invitationExpiryDays, setInvitationExpiryDays] = useState('7');
@@ -301,6 +313,7 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
     setGeneralCreditsForPersonal(String(settingsQuery.data.generalCreditsForPersonal));
     setCheckInGraceMinutes(String(settingsQuery.data.checkInGraceMinutes ?? 60));
     setBookingCutoffMinutes(String(settingsQuery.data.bookingCutoffMinutes ?? 60));
+    setMemberCancelCutoff(String(settingsQuery.data.memberCancelCutoffMinutes ?? ''));
     setReminderLeadMinutes(String(settingsQuery.data.reminderLeadMinutes ?? 60));
     setInvitationExpiryDays(String(settingsQuery.data.invitationExpiryDays ?? 7));
     setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
@@ -408,8 +421,12 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
       setBookingCutoffError(cutoffError);
       const reminderError = validateReminderLead(reminderLeadMinutes);
       setReminderLeadError(reminderError);
-      if (cutoffError || reminderError) return;
+      const cancelError = validateMemberCancel(memberCancelCutoff);
+      setMemberCancelError(cancelError);
+      if (cutoffError || reminderError || cancelError) return;
       payload.bookingCutoffMinutes = Number(bookingCutoffMinutes);
+      payload.memberCancelCutoffMinutes =
+        memberCancelCutoff.trim() === '' ? null : Number(memberCancelCutoff);
       payload.reminderLeadMinutes = Number(reminderLeadMinutes);
     }
 
@@ -880,6 +897,26 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
                         'Cuánto antes de la clase llega el aviso a los socios anotados'
                       }
                       slotProps={{ htmlInput: { min: 5, max: 1440, step: 1 } }}
+                      sx={{ maxWidth: { sm: 320 } }}
+                      fullWidth
+                    />
+
+                    <TextField
+                      label="Cancelación del socio (minutos antes de la clase)"
+                      type="number"
+                      value={memberCancelCutoff}
+                      onChange={(event) => {
+                        setMemberCancelCutoff(event.target.value);
+                        if (memberCancelError) {
+                          setMemberCancelError(null);
+                        }
+                      }}
+                      error={Boolean(memberCancelError)}
+                      helperText={
+                        memberCancelError ??
+                        'Vacío: el socio puede cancelar hasta que empiece la clase'
+                      }
+                      slotProps={{ htmlInput: { min: 0, max: 10080, step: 1 } }}
                       sx={{ maxWidth: { sm: 320 } }}
                       fullWidth
                     />

@@ -350,6 +350,7 @@ describe('settings navigation', () => {
     expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
     const patch = calls.find((call) => call.init?.method === 'PATCH');
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
+      memberCancelCutoffMinutes: null,
       bookingCutoffMinutes: 30,
       reminderLeadMinutes: 60,
     });
@@ -375,6 +376,7 @@ describe('settings navigation', () => {
     expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
     const patch = calls.find((call) => call.init?.method === 'PATCH');
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
+      memberCancelCutoffMinutes: null,
       bookingCutoffMinutes: 60,
       reminderLeadMinutes: 30,
     });
@@ -409,5 +411,42 @@ describe('settings navigation', () => {
       await screen.findByText('Ingresá un número entero entre 1 y 365 días'),
     ).toBeInTheDocument();
     expect(calls.find((call) => call.init?.method === 'PATCH')).toBeUndefined();
+  });
+
+  it('saves a blank member cancel cutoff as null (no limit)', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/bookings', 'admin');
+
+    const cancel = await screen.findByLabelText(
+      'Cancelación del socio (minutos antes de la clase)',
+    );
+    await user.clear(cancel);
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({
+      memberCancelCutoffMinutes: null,
+    });
+  });
+
+  it('saves a member cancel cutoff in minutes', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/bookings', 'admin');
+
+    const cancel = await screen.findByLabelText(
+      'Cancelación del socio (minutos antes de la clase)',
+    );
+    await user.clear(cancel);
+    await user.type(cancel, '120');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({
+      memberCancelCutoffMinutes: 120,
+    });
   });
 });

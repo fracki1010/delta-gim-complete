@@ -20,3 +20,12 @@ Append-only log. Each entry records the date, the options considered, and the re
 - **Reason:** the owner runs one gym and wants to change a weekly slot without rebuilding it. Time changes cancel with refunds, so members are never silently moved.
 - **Known conflict:** the single-occurrence edit (`PATCH /sessions/:id`) still preserves bookings when the time changes. Only template edits cancel them. Decide whether to align them.
 - **Applies to:** `openspec/changes/editable-recurrence-template/`, `session-scheduling` requirements, and the `session_updated` notification type.
+
+## 2026-12-17 — Consent signature and online payments are out of scope
+
+- **Decision:** the owner rejects two backlog items: a digital consent signature at registration, and online payment of passes through a payment provider. Neither is built now, and no provider is chosen.
+- **Options considered:**
+  1. Keep both on the backlog for a later decision (not chosen; the owner said no).
+  2. Drop both from the current plan (chosen).
+- **Reason:** the owner does not want these items at this stage. Payment handling would also require a fiscal decision that the owner has not made.
+- **Applies to:** the improvement plan from the 2026-12-17 audit. Web push (`02-DOCS/raw/features/push-web.md`) is unaffected and stays inert until VAPID keys are configured.

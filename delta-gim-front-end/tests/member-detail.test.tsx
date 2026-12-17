@@ -75,6 +75,7 @@ const settings: TenantSettings = {
   checkInGraceMinutes: 60,
   bookingCutoffMinutes: 60,
   memberCancelCutoffMinutes: null,
+  bookingWindowDays: null,
   reminderLeadMinutes: 60,
   invitationExpiryDays: 7,
 };

@@ -76,6 +76,16 @@ function validateBookingCutoff(value: string): string | null {
   return null;
 }
 
+function validateBookingWindow(value: string): string | null {
+  // Blank means no horizon: members can book any class however far ahead.
+  if (value.trim() === '') return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) {
+    return 'Ingresá un número entero entre 1 y 365 días, o dejalo vacío';
+  }
+  return null;
+}
+
 function validateMemberCancel(value: string): string | null {
   // Blank means no limit: members can cancel until the class starts.
   if (value.trim() === '') return null;
@@ -287,6 +297,8 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
   const [checkInGraceMinutes, setCheckInGraceMinutes] = useState('60');
   const [bookingCutoffMinutes, setBookingCutoffMinutes] = useState('60');
   const [bookingCutoffError, setBookingCutoffError] = useState<string | null>(null);
+  const [bookingWindow, setBookingWindow] = useState('');
+  const [bookingWindowError, setBookingWindowError] = useState<string | null>(null);
   const [memberCancelCutoff, setMemberCancelCutoff] = useState('');
   const [memberCancelError, setMemberCancelError] = useState<string | null>(null);
   const [reminderLeadMinutes, setReminderLeadMinutes] = useState('60');
@@ -313,6 +325,7 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
     setGeneralCreditsForPersonal(String(settingsQuery.data.generalCreditsForPersonal));
     setCheckInGraceMinutes(String(settingsQuery.data.checkInGraceMinutes ?? 60));
     setBookingCutoffMinutes(String(settingsQuery.data.bookingCutoffMinutes ?? 60));
+    setBookingWindow(String(settingsQuery.data.bookingWindowDays ?? ''));
     setMemberCancelCutoff(String(settingsQuery.data.memberCancelCutoffMinutes ?? ''));
     setReminderLeadMinutes(String(settingsQuery.data.reminderLeadMinutes ?? 60));
     setInvitationExpiryDays(String(settingsQuery.data.invitationExpiryDays ?? 7));
@@ -423,7 +436,10 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
       setReminderLeadError(reminderError);
       const cancelError = validateMemberCancel(memberCancelCutoff);
       setMemberCancelError(cancelError);
-      if (cutoffError || reminderError || cancelError) return;
+      const windowError = validateBookingWindow(bookingWindow);
+      setBookingWindowError(windowError);
+      if (cutoffError || reminderError || cancelError || windowError) return;
+      payload.bookingWindowDays = bookingWindow.trim() === '' ? null : Number(bookingWindow);
       payload.bookingCutoffMinutes = Number(bookingCutoffMinutes);
       payload.memberCancelCutoffMinutes =
         memberCancelCutoff.trim() === '' ? null : Number(memberCancelCutoff);
@@ -917,6 +933,26 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
                         'Vacío: el socio puede cancelar hasta que empiece la clase'
                       }
                       slotProps={{ htmlInput: { min: 0, max: 10080, step: 1 } }}
+                      sx={{ maxWidth: { sm: 320 } }}
+                      fullWidth
+                    />
+
+                    <TextField
+                      label="Ventana de reserva (días antes de la clase)"
+                      type="number"
+                      value={bookingWindow}
+                      onChange={(event) => {
+                        setBookingWindow(event.target.value);
+                        if (bookingWindowError) {
+                          setBookingWindowError(null);
+                        }
+                      }}
+                      error={Boolean(bookingWindowError)}
+                      helperText={
+                        bookingWindowError ??
+                        'Vacío: los socios pueden anotarse en cualquier clase futura'
+                      }
+                      slotProps={{ htmlInput: { min: 1, max: 365, step: 1 } }}
                       sx={{ maxWidth: { sm: 320 } }}
                       fullWidth
                     />

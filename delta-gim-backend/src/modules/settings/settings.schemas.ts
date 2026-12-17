@@ -90,6 +90,14 @@ const bookingCutoffMinutes = z.coerce
   .max(10080, 'Los minutos de cierre no pueden superar 10080 (7 días)')
   .optional();
 
+/** Days ahead a member can book (1 to 365); blank or null means no limit. */
+const bookingWindowDays = z
+  .preprocess(
+    (value) => (value === '' ? null : value),
+    z.union([z.null(), z.coerce.number().int().min(1).max(365)]),
+  )
+  .optional();
+
 /** Minutes before a class after which members cannot cancel; blank or null means no limit. */
 const memberCancelCutoffMinutes = z
   .preprocess(
@@ -144,6 +152,7 @@ export const updateSettingsBody = z.object({
   checkInGraceMinutes,
   bookingCutoffMinutes,
   memberCancelCutoffMinutes,
+  bookingWindowDays,
   reminderLeadMinutes,
   invitationExpiryDays,
   creditPackages: z
@@ -165,6 +174,7 @@ export interface SettingsView {
   checkInGraceMinutes: number;
   bookingCutoffMinutes: number;
   memberCancelCutoffMinutes: number | null;
+  bookingWindowDays: number | null;
   reminderLeadMinutes: number;
   invitationExpiryDays: number;
   creditPackages: CreditPackage[];

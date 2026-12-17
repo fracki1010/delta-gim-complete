@@ -8,6 +8,25 @@ export function bookingCutoffAt(startAt: Date, cutoffMinutes: number): Date {
 }
 
 /**
+ * Member-facing horizon: a class starting after `windowDays` from now cannot be
+ * booked yet. `null` means no limit.
+ */
+export function assertWithinBookingWindow(
+  session: { startAt: Date },
+  windowDays: number | null,
+  now: Date,
+): void {
+  if (windowDays === null) return;
+  if (session.startAt.getTime() > now.getTime() + windowDays * 24 * 60 * MINUTE_MS) {
+    throw new AppError(
+      409,
+      'BOOKING_TOO_FAR',
+      `Las inscripciones abren ${windowDays} días antes de la clase`,
+    );
+  }
+}
+
+/**
  * Member-facing cancel gate: after the tenant's cancel cutoff a member can no
  * longer cancel. `null` means no limit. Staff cancellation does not use this rule.
  */

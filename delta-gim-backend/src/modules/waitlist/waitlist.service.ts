@@ -5,7 +5,7 @@ import { AppError } from '../../errors/app-error.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
-import { assertBookingOpen } from '../bookings/booking-cutoff.js';
+import { assertBookingOpen, assertWithinBookingWindow } from '../bookings/booking-cutoff.js';
 import { createSettingsService, type SettingsService } from '../settings/settings.service.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
 import { ensurePool } from '../sessions/session-pool.js';
@@ -98,8 +98,10 @@ export function createWaitlistService(deps: WaitlistServiceDeps = {}): WaitlistS
       if (session.status !== 'scheduled') {
         throw new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
       }
-      const { bookingCutoffMinutes } = await settingsService.getSettings(tenantId);
+      const { bookingCutoffMinutes, bookingWindowDays } =
+        await settingsService.getSettings(tenantId);
       assertBookingOpen(session, bookingCutoffMinutes, now);
+      assertWithinBookingWindow(session, bookingWindowDays, now);
 
       const activeBooking = await BookingModel.exists({
         tenantId: tenant,

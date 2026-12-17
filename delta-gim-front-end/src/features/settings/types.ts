@@ -29,6 +29,8 @@ export interface TenantSettings {
   checkInGraceMinutes: number;
   /** Minutes before a class starts after which members can no longer book. */
   bookingCutoffMinutes: number;
+  /** Days ahead a member can book; null means no limit. */
+  bookingWindowDays: number | null;
   /** Minutes before a class after which members cannot cancel; null means no limit. */
   memberCancelCutoffMinutes: number | null;
   /** Minutes before a booked class when its reminder goes out. */
@@ -48,6 +50,7 @@ export interface SettingsInput {
   checkInGraceMinutes?: number;
   bookingCutoffMinutes?: number;
   memberCancelCutoffMinutes?: number | null;
+  bookingWindowDays?: number | null;
   reminderLeadMinutes?: number;
   invitationExpiryDays?: number;
 }

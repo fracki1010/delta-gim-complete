@@ -350,6 +350,7 @@ describe('settings navigation', () => {
     expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
     const patch = calls.find((call) => call.init?.method === 'PATCH');
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
+      bookingWindowDays: null,
       memberCancelCutoffMinutes: null,
       bookingCutoffMinutes: 30,
       reminderLeadMinutes: 60,
@@ -376,6 +377,7 @@ describe('settings navigation', () => {
     expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
     const patch = calls.find((call) => call.init?.method === 'PATCH');
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
+      bookingWindowDays: null,
       memberCancelCutoffMinutes: null,
       bookingCutoffMinutes: 60,
       reminderLeadMinutes: 30,
@@ -448,5 +450,36 @@ describe('settings navigation', () => {
     expect(JSON.parse(String(patch?.init?.body))).toMatchObject({
       memberCancelCutoffMinutes: 120,
     });
+  });
+
+  it('saves a booking window in days from the Inscripciones section', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/bookings', 'admin');
+
+    const window = await screen.findByLabelText('Ventana de reserva (días antes de la clase)');
+    await user.clear(window);
+    await user.type(window, '14');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({ bookingWindowDays: 14 });
+  });
+
+  it('blocks a booking window above 365 days before calling the API', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/bookings', 'admin');
+
+    const window = await screen.findByLabelText('Ventana de reserva (días antes de la clase)');
+    await user.clear(window);
+    await user.type(window, '400');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(
+      await screen.findByText('Ingresá un número entero entre 1 y 365 días, o dejalo vacío'),
+    ).toBeInTheDocument();
+    expect(calls.find((call) => call.init?.method === 'PATCH')).toBeUndefined();
   });
 });

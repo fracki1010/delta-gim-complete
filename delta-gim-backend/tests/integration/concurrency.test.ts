@@ -164,4 +164,24 @@ describe('capacity concurrency', () => {
     expect((await WaitlistEntryModel.findById(entryOne).lean())?.status).toBe('promoted');
     expect((await WaitlistEntryModel.findById(entryTwo).lean())?.status).toBe('promoted');
   });
+
+  it('keeps one waiting entry when the same member joins concurrently', async () => {
+    const activityId = await seedActivity(TENANT_A);
+    const sessionId = await seedSession(TENANT_A, activityId, { capacity: 1, bookedCount: 1 });
+    const member = await makeMember('waitlist-race');
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(app).post(`/api/sessions/${sessionId}/waitlist`).set(writeHeaders(member)),
+      ),
+    );
+
+    expect(responses.filter((response) => response.status === 201)).toHaveLength(1);
+    expect(
+      responses
+        .filter((response) => response.status !== 201)
+        .every((response) => response.body.error.code === 'ALREADY_WAITLISTED'),
+    ).toBe(true);
+    expect(await WaitlistEntryModel.countDocuments({ sessionId, status: 'waiting' })).toBe(1);
+  });
 });

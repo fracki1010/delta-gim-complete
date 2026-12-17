@@ -169,7 +169,7 @@ describe('mutation publishing', () => {
 
     const response = await request(app)
       .post('/api/passes')
-      .set(writeHeaders(receptionA))
+      .set(writeHeaders(adminA))
       .send({
         userId: memberA1.actor.userId,
         credits: 3,

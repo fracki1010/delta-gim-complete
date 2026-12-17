@@ -8,6 +8,7 @@ import { connect, disconnect } from '../../src/lib/db.js';
 import { ActivityModel } from '../../src/models/activity.js';
 import { BookingModel } from '../../src/models/booking.js';
 import { FeePaymentModel } from '../../src/models/fee-payment.js';
+import { TenantSettingsModel } from '../../src/models/tenant-settings.js';
 import { PassModel } from '../../src/models/pass.js';
 import { ScheduledSessionModel } from '../../src/models/scheduled-session.js';
 import { UserModel } from '../../src/models/user.js';
@@ -116,6 +117,14 @@ beforeEach(async () => {
   ]);
 });
 
+const PACK_8 = {
+  name: '8 clases',
+  credits: 8,
+  price: 32000,
+  validityDays: 30,
+  kind: 'general' as const,
+};
+
 function grantRequest(session: TestSession, body: Record<string, unknown>) {
   return request(app).post('/api/passes').set(writeHeaders(session)).send(body);
 }
@@ -137,24 +146,87 @@ function cancelRequest(session: TestSession, bookingId: string) {
 }
 
 describe('POST /api/passes', () => {
-  it('lets reception grant a pass scoped to the token tenant', async () => {
+  it('lets reception grant a configured package, scoped to the token tenant', async () => {
+    await TenantSettingsModel.updateOne(
+      { tenantId: TENANT_A },
+      { $set: { creditPackages: [PACK_8] } },
+      { upsert: true },
+    );
     const response = await grantRequest(receptionA, {
       userId: memberA1.actor.userId,
-      credits: 10,
-      expiresAt: futureDate(30).toISOString(),
+      packageName: PACK_8.name,
     });
 
     expect(response.status).toBe(201);
     expect(response.body.pass).toMatchObject({
       tenantId: TENANT_A,
       userId: memberA1.actor.userId,
-      remaining: 10,
-      granted: 10,
+      remaining: 8,
+      granted: 8,
       type: 'pack',
       grantedBy: receptionA.actor.userId,
       active: true,
     });
-    expect(response.body.pass.expiresAt).toBeTruthy();
+  });
+
+  it('ignores the credits, price and expiry sent by reception and uses the package', async () => {
+    await TenantSettingsModel.updateOne(
+      { tenantId: TENANT_A },
+      { $set: { creditPackages: [PACK_8] } },
+      { upsert: true },
+    );
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      packageName: PACK_8.name,
+      credits: 1000,
+      price: 1,
+      expiresAt: futureDate(3650).toISOString(),
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.pass.granted).toBe(8);
+    const sale = await FeePaymentModel.findOne({
+      tenantId: TENANT_A,
+      userId: memberA1.actor.userId,
+    }).lean();
+    expect(sale?.amount).toBe(PACK_8.price);
+  });
+
+  it('refuses a custom grant from reception', async () => {
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      credits: 10,
+      expiresAt: futureDate(30).toISOString(),
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('PACKAGE_REQUIRED');
+  });
+
+  it('refuses a package name that is not configured', async () => {
+    await TenantSettingsModel.updateOne(
+      { tenantId: TENANT_A },
+      { $set: { creditPackages: [PACK_8] } },
+      { upsert: true },
+    );
+    const response = await grantRequest(receptionA, {
+      userId: memberA1.actor.userId,
+      packageName: 'Inventado',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('PACKAGE_UNKNOWN');
+  });
+
+  it('lets an admin grant a custom amount, unchanged', async () => {
+    const response = await grantRequest(adminA, {
+      userId: memberA1.actor.userId,
+      credits: 10,
+      expiresAt: futureDate(30).toISOString(),
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.pass.granted).toBe(10);
   });
 
   it('derives a pack for a multi-credit grant', async () => {
@@ -182,7 +254,7 @@ describe('POST /api/passes', () => {
   it('records a credit sale in the ledger when a price is provided', async () => {
     const before = Date.now();
 
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 10,
       expiresAt: futureDate(30).toISOString(),
@@ -203,12 +275,12 @@ describe('POST /api/passes', () => {
       note: 'Pack 10 clases',
       period: new Date().toISOString().slice(0, 7),
     });
-    expect(String(payment?.receivedBy)).toBe(receptionA.actor.userId);
+    expect(String(payment?.receivedBy)).toBe(adminA.actor.userId);
     expect(payment?.paidAt.getTime()).toBeGreaterThanOrEqual(before);
   });
 
   it('defaults the sale method to cash', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 4,
       expiresAt: futureDate(30).toISOString(),
@@ -224,7 +296,7 @@ describe('POST /api/passes', () => {
   });
 
   it('records the chosen payment method on the sale', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 4,
       expiresAt: futureDate(30).toISOString(),
@@ -241,7 +313,7 @@ describe('POST /api/passes', () => {
   });
 
   it('rejects an unknown payment method', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 4,
       expiresAt: futureDate(30).toISOString(),
@@ -254,7 +326,7 @@ describe('POST /api/passes', () => {
   });
 
   it('uses a default note when the bundle has no name', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 4,
       expiresAt: futureDate(30).toISOString(),
@@ -270,12 +342,12 @@ describe('POST /api/passes', () => {
   });
 
   it('records no sale when the price is omitted or zero', async () => {
-    const omitted = await grantRequest(receptionA, {
+    const omitted = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 5,
       expiresAt: futureDate(30).toISOString(),
     });
-    const zero = await grantRequest(receptionA, {
+    const zero = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 5,
       expiresAt: futureDate(30).toISOString(),
@@ -288,7 +360,7 @@ describe('POST /api/passes', () => {
   });
 
   it('scopes the credit sale to the token tenant', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 5,
       expiresAt: futureDate(30).toISOString(),
@@ -307,7 +379,7 @@ describe('POST /api/passes', () => {
   });
 
   it('shows a pass sale in the cash register', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 10,
       expiresAt: futureDate(30).toISOString(),
@@ -325,7 +397,7 @@ describe('POST /api/passes', () => {
       userId: memberA1.actor.userId,
       userName: 'Member One',
       amount: 25000,
-      receivedBy: receptionA.actor.userId,
+      receivedBy: adminA.actor.userId,
       note: 'Pack 10 clases',
     });
     expect(register.body.sales[0]).toMatchObject({ method: 'cash' });
@@ -338,7 +410,7 @@ describe('POST /api/passes', () => {
       .mockRejectedValueOnce(new Error('ledger unavailable') as never);
 
     try {
-      const response = await grantRequest(receptionA, {
+      const response = await grantRequest(adminA, {
         userId: memberA1.actor.userId,
         credits: 6,
         expiresAt: futureDate(30).toISOString(),
@@ -353,13 +425,13 @@ describe('POST /api/passes', () => {
   });
 
   it('rejects a negative price and an over-long package name', async () => {
-    const negative = await grantRequest(receptionA, {
+    const negative = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 2,
       expiresAt: futureDate().toISOString(),
       price: -1,
     });
-    const longName = await grantRequest(receptionA, {
+    const longName = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 2,
       expiresAt: futureDate().toISOString(),
@@ -390,7 +462,7 @@ describe('POST /api/passes', () => {
   });
 
   it('does not grant to a member of another tenant', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberB.actor.userId,
       credits: 5,
       expiresAt: futureDate().toISOString(),
@@ -401,16 +473,16 @@ describe('POST /api/passes', () => {
   });
 
   it('rejects a non-positive balance, a missing expiry, and a past expiry', async () => {
-    const zero = await grantRequest(receptionA, {
+    const zero = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 0,
       expiresAt: futureDate().toISOString(),
     });
-    const missing = await grantRequest(receptionA, {
+    const missing = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 2,
     });
-    const past = await grantRequest(receptionA, {
+    const past = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 2,
       expiresAt: pastDate().toISOString(),
@@ -419,7 +491,7 @@ describe('POST /api/passes', () => {
     expect(zero.status).toBe(400);
     expect(zero.body.error.code).toBe('VALIDATION_ERROR');
     expect(missing.status).toBe(400);
-    expect(missing.body.error.code).toBe('VALIDATION_ERROR');
+    expect(missing.body.error.code).toBe('PASS_FIELDS_REQUIRED');
     expect(past.status).toBe(400);
     expect(past.body.error.code).toBe('PASS_EXPIRY_INVALID');
   });

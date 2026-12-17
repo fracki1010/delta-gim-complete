@@ -111,6 +111,8 @@ export function MemberDetailPage() {
   const { color } = theme.tokens;
   const navigate = useNavigate();
   const { roles } = useAuth();
+  // Only admins may grant a custom amount; everyone else grants configured packages.
+  const canGrantCustom = hasAnyRole(roles, ['admin']);
   const { userId } = useParams<{ userId: string }>();
   const memberId = userId ?? null;
   // The route already restricts the screen; the action stays explicit so a
@@ -211,6 +213,9 @@ export function MemberDetailPage() {
     setGrantCredits('1');
     setGrantDays(String(DEFAULT_GRANT_DAYS));
     setGrantCreditKind('general');
+    if (!canGrantCustom && creditPackages.length > 0) {
+      selectPackage('0');
+    }
     setGrantMethod('cash');
     setGrantError(null);
     setGrantOpen(true);
@@ -593,7 +598,7 @@ export function MemberDetailPage() {
                 helperText="Elegí un paquete para cobrarlo o cargá créditos a mano."
                 fullWidth
               >
-                <MenuItem value="custom">Personalizado</MenuItem>
+                {canGrantCustom ? <MenuItem value="custom">Personalizado</MenuItem> : null}
                 {creditPackages.map((creditPackage, index) => (
                   <MenuItem key={`${creditPackage.name}-${index}`} value={String(index)}>
                     {`${creditPackage.name} — ${creditPackage.credits} ${

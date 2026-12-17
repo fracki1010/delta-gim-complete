@@ -24,6 +24,16 @@ vi.mock('../src/lib/api-client', async (importOriginal) => {
 
 const WAIT = { timeout: 5_000 } as const;
 
+const admin: AuthUser = {
+  id: 'user-admin',
+  email: 'admin@example.com',
+  displayName: 'Admin',
+  avatarUrl: null,
+  roles: ['admin'],
+  tenantId: 'tenant-1',
+  status: 'active',
+};
+
 const reception: AuthUser = {
   id: 'user-reception',
   email: 'reception@example.com',
@@ -350,7 +360,7 @@ describe('member detail screen', () => {
   it('grants custom credits with the chosen days and no sale', async () => {
     const calls = stubDetail();
     const user = userEvent.setup();
-    renderDetail();
+    renderDetail(admin);
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
 
@@ -456,7 +466,7 @@ describe('member detail screen', () => {
   it('defaults the package sale to cash and hides the method on a custom grant', async () => {
     const calls = stubDetail();
     const user = userEvent.setup();
-    renderDetail();
+    renderDetail(admin);
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
     await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
@@ -487,7 +497,7 @@ describe('member detail screen', () => {
       },
     });
     const user = userEvent.setup();
-    renderDetail();
+    renderDetail(admin);
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
     await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
@@ -517,7 +527,7 @@ describe('member detail screen', () => {
   it('offers a Personalizado option for a manual grant', async () => {
     stubDetail();
     const user = userEvent.setup();
-    renderDetail();
+    renderDetail(admin);
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
     await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
@@ -665,5 +675,21 @@ describe('member detail screen', () => {
 
     await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
     expect(screen.queryByRole('button', { name: 'Anotar en clase' })).toBeNull();
+  });
+
+  it('hides the Personalizado option from reception, who grants packages only', async () => {
+    stubDetail();
+    const user = userEvent.setup();
+    renderDetail();
+
+    await screen.findByRole('heading', { name: 'Ada Lovelace' }, WAIT);
+    await user.click(screen.getByRole('button', { name: 'Otorgar créditos' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Otorgar créditos a Ada Lovelace',
+    });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Paquete' }));
+    const listbox = await screen.findByRole('listbox');
+
+    expect(within(listbox).queryByRole('option', { name: 'Personalizado' })).toBeNull();
   });
 });

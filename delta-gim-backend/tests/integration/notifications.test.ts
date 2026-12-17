@@ -307,7 +307,7 @@ describe('notification producers', () => {
 
     const response = await request(app)
       .post('/api/passes')
-      .set(writeHeaders(receptionA))
+      .set(writeHeaders(adminA))
       .send({
         userId: memberA1.actor.userId,
         credits: 3,
@@ -339,7 +339,7 @@ describe('notification producers', () => {
     try {
       const response = await request(app)
         .post('/api/passes')
-        .set(writeHeaders(receptionA))
+        .set(writeHeaders(adminA))
         .send({
           userId: memberA1.actor.userId,
           credits: 2,

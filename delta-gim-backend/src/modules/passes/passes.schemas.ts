@@ -32,8 +32,9 @@ export type PassHistoryQuery = z.infer<typeof passHistoryQuery>;
 /** One grant: a positive integer balance that expires at a concrete instant. */
 export const grantPassBody = z.object({
   userId: objectId,
-  credits: z.coerce.number().int().min(1).max(1000),
-  expiresAt: isoInstant,
+  // Required for admin custom grants; non-admin grants derive both from a package.
+  credits: z.coerce.number().int().min(1).max(1000).optional(),
+  expiresAt: isoInstant.optional(),
   /** Credit family the bundle grants; defaults to `general`. */
   creditKind: z.enum(CREDIT_KINDS).optional(),
   /** Money collected for the bundle; `0`/omitted records no sale. */

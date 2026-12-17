@@ -149,10 +149,10 @@ export function buildApp(options: BuildAppOptions = {}): Express {
 
   // One pass ledger shared by bookings and the cancellation cascade so credit
   // consumption and refunds always use the same implementation.
-  const passService = createPassService({ notificationService });
+  const settingsService = createSettingsService();
+  const passService = createPassService({ notificationService, settingsService });
   // The attendance window reads the tenant's check-in grace from settings, so
   // bookings and the settings router share a single service instance.
-  const settingsService = createSettingsService();
 
   const registrationTokenService = createRegistrationTokenService(tokens);
   const authController = createAuthController(

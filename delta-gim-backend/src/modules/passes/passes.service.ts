@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 
+import type { Role } from '../../auth/roles.js';
 import { AppError } from '../../errors/app-error.js';
 import { logger } from '../../lib/logger.js';
 import { ActivityModel } from '../../models/activity.js';
@@ -15,6 +16,7 @@ import {
   type HistoryBookingLike,
   type HistorySessionLike,
 } from './pass-history.js';
+import { createSettingsService, type SettingsService } from '../settings/settings.service.js';
 import type { NotificationService } from '../notifications/notifications.service.js';
 import {
   summarizePasses,
@@ -33,7 +35,12 @@ export interface ConsumedCredit {
 }
 
 export interface PassService {
-  grantPass(tenantId: string, grantedBy: string, input: GrantPassBody): Promise<PassView>;
+  grantPass(
+    tenantId: string,
+    grantedBy: string,
+    input: GrantPassBody,
+    actorRoles: readonly Role[],
+  ): Promise<PassView>;
   listPassesForUser(tenantId: string, userId: string): Promise<PassView[]>;
   listMyPasses(tenantId: string, actorId: string): Promise<PassView[]>;
   summaryForUser(tenantId: string, userId: string): Promise<PassSummary>;
@@ -262,6 +269,57 @@ export interface PassServiceDeps {
    * write fails, so the call site logs and swallows transport errors.
    */
   notificationService?: NotificationService;
+  /** Reads the configured packages that non-admin grants must match. */
+  settingsService?: SettingsService;
+}
+
+const ADMIN_ROLES: readonly Role[] = ['admin', 'super_admin'];
+const DAY_MS = 86_400_000;
+
+/** A grant with its amount and expiry fixed, ready for the ledger. */
+type ResolvedGrant = Omit<GrantPassBody, 'credits' | 'expiresAt'> & {
+  credits: number;
+  expiresAt: Date;
+};
+
+/** Admin custom grants must state the amount and the expiry explicitly. */
+function requireCustomGrant(requested: GrantPassBody): ResolvedGrant {
+  if (requested.credits === undefined || requested.expiresAt === undefined) {
+    throw new AppError(400, 'PASS_FIELDS_REQUIRED', 'Faltan los créditos o la expiración');
+  }
+  return { ...requested, credits: requested.credits, expiresAt: requested.expiresAt };
+}
+
+/**
+ * Non-admin staff may only grant a configured package. Credits, price, family
+ * and expiry come from the tenant's settings, never from the request body.
+ */
+async function resolvePackageGrant(
+  tenantId: string,
+  requested: GrantPassBody,
+  settingsService: SettingsService,
+): Promise<ResolvedGrant> {
+  if (!requested.packageName) {
+    throw new AppError(
+      403,
+      'PACKAGE_REQUIRED',
+      'Solo un administrador puede otorgar créditos personalizados',
+    );
+  }
+  const { creditPackages } = await settingsService.getSettings(tenantId);
+  const pkg = creditPackages.find((candidate) => candidate.name === requested.packageName);
+  if (!pkg) {
+    throw new AppError(400, 'PACKAGE_UNKNOWN', 'El paquete no existe en la configuración');
+  }
+  return {
+    userId: requested.userId,
+    credits: pkg.credits,
+    expiresAt: new Date(Date.now() + pkg.validityDays * DAY_MS),
+    creditKind: pkg.kind,
+    price: pkg.price,
+    packageName: pkg.name,
+    method: requested.method,
+  };
 }
 
 /**
@@ -273,8 +331,13 @@ export interface PassServiceDeps {
  */
 export function createPassService(deps: PassServiceDeps = {}): PassService {
   const { notificationService } = deps;
+  const settingsService = deps.settingsService ?? createSettingsService();
   return {
-    async grantPass(tenantId, grantedBy, input) {
+    async grantPass(tenantId, grantedBy, requested, actorRoles) {
+      const isAdmin = ADMIN_ROLES.some((role) => actorRoles.includes(role));
+      const input = isAdmin
+        ? requireCustomGrant(requested)
+        : await resolvePackageGrant(tenantId, requested, settingsService);
       const tenant = new Types.ObjectId(tenantId);
       const user = new Types.ObjectId(input.userId);
       const now = new Date();

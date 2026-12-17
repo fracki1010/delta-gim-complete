@@ -69,12 +69,12 @@ function grantRequest(session: TestSession, body: Record<string, unknown>) {
 
 describe('pass families and summary', () => {
   it('defaults a granted pass to general and accepts personal', async () => {
-    const general = await grantRequest(receptionA, {
+    const general = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 4,
       expiresAt: futureDate(30).toISOString(),
     });
-    const personal = await grantRequest(receptionA, {
+    const personal = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 2,
       expiresAt: futureDate(30).toISOString(),
@@ -88,7 +88,7 @@ describe('pass families and summary', () => {
   });
 
   it('rejects an unknown credit kind on a grant', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 2,
       expiresAt: futureDate(30).toISOString(),
@@ -114,7 +114,7 @@ describe('pass families and summary', () => {
   });
 
   it('tags a personalized sale in the ledger note', async () => {
-    const response = await grantRequest(receptionA, {
+    const response = await grantRequest(adminA, {
       userId: memberA1.actor.userId,
       credits: 4,
       expiresAt: futureDate(30).toISOString(),

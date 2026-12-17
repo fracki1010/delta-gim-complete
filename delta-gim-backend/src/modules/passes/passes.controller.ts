@@ -35,7 +35,7 @@ export function createPassController(service: PassService, bus: EventBus): PassC
     grant: async (req, res) => {
       const input = req.validated.body as GrantPassBody;
       const tenantId = tenantOf(req);
-      const pass = await service.grantPass(tenantId, actorOf(req), input);
+      const pass = await service.grantPass(tenantId, actorOf(req), input, req.context.roles);
       // A grant also writes the member's `pass_granted` notification.
       bus.publish(tenantId, ['passes', 'notifications']);
       res.status(201).json({ pass });

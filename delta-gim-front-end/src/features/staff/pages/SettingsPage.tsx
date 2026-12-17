@@ -892,20 +892,6 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
               <Card>
                 <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
                   <Stack spacing={2.5}>
-                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                      <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
-                        <MaterialSymbol name="mail" size={22} />
-                      </Box>
-                      <Box>
-                        <Typography variant="h6" component="h2">
-                          Invitaciones
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          Plazo por defecto de las invitaciones nuevas.
-                        </Typography>
-                      </Box>
-                    </Stack>
-
                     <TextField
                       label="Días de validez de la invitación"
                       type="number"

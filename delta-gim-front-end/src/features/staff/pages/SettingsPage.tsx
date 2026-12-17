@@ -12,13 +12,14 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
+import { Link as RouterLink, Navigate, useParams } from 'react-router';
 import { MaterialSymbol } from '../../../components/ui/MaterialSymbol';
 import { Toast, type ToastMessage } from '../../../components/ui/Toast';
 import { formatCurrency } from '../../../lib/format';
 import { CREDIT_KIND_LABELS } from '../../passes/lib/format';
 import { CREDIT_KINDS, type CreditKind } from '../../passes/types';
 import { useSettings, useUpdateSettings } from '../../settings/hooks';
-import type { CreditPackage } from '../../settings/types';
+import type { CreditPackage, SettingsInput } from '../../settings/types';
 import { QueryStateBoundary } from '../components/QueryStateBoundary';
 
 const WHATSAPP_FORMAT_MESSAGE = 'Usá solo números, espacios, guiones y un "+" al inicio.';
@@ -204,7 +205,38 @@ function messageOf(error: unknown, fallback: string): string {
  * Admin settings: the tenant's support contact plus the credit catalog used by
  * the desk to sell packages.
  */
-export function SettingsPage() {
+export const SETTINGS_SECTIONS = ['gym', 'pricing', 'attendance', 'bookings'] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+const SECTION_HEADERS: Record<SettingsSection, { title: string; description: string }> = {
+  gym: {
+    title: 'Gimnasio',
+    description: 'Cómo te contactan los socios y en qué zona horaria opera el gimnasio.',
+  },
+  pricing: {
+    title: 'Créditos y precios',
+    description: 'Cuántos créditos cuesta cada clase y qué paquetes se venden.',
+  },
+  attendance: {
+    title: 'Asistencia',
+    description: 'Hasta cuándo se puede marcar presente después de una clase.',
+  },
+  bookings: {
+    title: 'Inscripciones',
+    description: 'Hasta cuándo pueden anotarse los socios antes de cada clase.',
+  },
+};
+
+/** Route wrapper: an unknown section name goes back to the settings index. */
+export function SettingsSectionRoute() {
+  const { section } = useParams();
+  if (!SETTINGS_SECTIONS.includes(section as SettingsSection)) {
+    return <Navigate to="/staff/settings" replace />;
+  }
+  return <SettingsSectionPage section={section as SettingsSection} />;
+}
+
+export function SettingsSectionPage({ section }: { section: SettingsSection }) {
   const theme = useTheme();
   const settingsQuery = useSettings();
   const updateMutation = useUpdateSettings();
@@ -287,36 +319,38 @@ export function SettingsPage() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const error = validateWhatsapp(whatsappNumber);
-    setWhatsappError(error);
+    // Each section validates and sends only its own fields, so saving one
+    // screen can never overwrite a value that belongs to another.
+    const payload: SettingsInput = {};
 
-    const zoneError = validateTimezone(timezone);
-    setTimezoneError(zoneError);
+    if (section === 'gym') {
+      const error = validateWhatsapp(whatsappNumber);
+      setWhatsappError(error);
+      const zoneError = validateTimezone(timezone);
+      setTimezoneError(zoneError);
+      if (error || zoneError) return;
 
-    const graceError = validateCheckInGrace(checkInGraceMinutes);
-    setCheckInGraceError(graceError);
-
-    const cutoffError = validateBookingCutoff(bookingCutoffMinutes);
-    setBookingCutoffError(cutoffError);
-
-    const nextPricingErrors = validatePricing(creditsPerClass, generalCreditsForPersonal, packages);
-    setPricingErrors(nextPricingErrors);
-
-    if (error || zoneError || graceError || cutoffError || hasPricingErrors(nextPricingErrors)) {
-      return;
-    }
-
-    const number = whatsappNumber.trim();
-    const hours = supportHours.trim();
-    try {
-      await updateMutation.mutateAsync({
+      const number = whatsappNumber.trim();
+      const hours = supportHours.trim();
+      Object.assign(payload, {
         whatsappNumber: number === '' ? null : number,
         supportHours: hours === '' ? null : hours,
         timezone: timezone.trim(),
+      });
+    }
+
+    if (section === 'pricing') {
+      const nextPricingErrors = validatePricing(
+        creditsPerClass,
+        generalCreditsForPersonal,
+        packages,
+      );
+      setPricingErrors(nextPricingErrors);
+      if (hasPricingErrors(nextPricingErrors)) return;
+
+      Object.assign(payload, {
         creditsPerClass: Number(creditsPerClass),
         generalCreditsForPersonal: Number(generalCreditsForPersonal),
-        checkInGraceMinutes: Number(checkInGraceMinutes),
-        bookingCutoffMinutes: Number(bookingCutoffMinutes),
         creditPackages: packages.map((row) => ({
           name: row.name.trim(),
           credits: Number(row.credits),
@@ -325,6 +359,24 @@ export function SettingsPage() {
           kind: row.kind,
         })),
       });
+    }
+
+    if (section === 'attendance') {
+      const graceError = validateCheckInGrace(checkInGraceMinutes);
+      setCheckInGraceError(graceError);
+      if (graceError) return;
+      payload.checkInGraceMinutes = Number(checkInGraceMinutes);
+    }
+
+    if (section === 'bookings') {
+      const cutoffError = validateBookingCutoff(bookingCutoffMinutes);
+      setBookingCutoffError(cutoffError);
+      if (cutoffError) return;
+      payload.bookingCutoffMinutes = Number(bookingCutoffMinutes);
+    }
+
+    try {
+      await updateMutation.mutateAsync(payload);
       setToast({ message: 'Ajustes guardados.', severity: 'success' });
     } catch (failure) {
       setToast({
@@ -337,11 +389,19 @@ export function SettingsPage() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h4" component="h1">
+        <Button
+          component={RouterLink}
+          to="/staff/settings"
+          startIcon={<MaterialSymbol name="arrow_back" size={18} />}
+          sx={{ mb: 1, px: 0 }}
+        >
           Ajustes
+        </Button>
+        <Typography variant="h4" component="h1">
+          {SECTION_HEADERS[section].title}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          Definí cómo los socios se comunican con el gimnasio y cuánto cuestan los créditos.
+          {SECTION_HEADERS[section].description}
         </Typography>
       </Box>
 
@@ -352,385 +412,416 @@ export function SettingsPage() {
       >
         <Box component="form" noValidate onSubmit={(event) => void submit(event)}>
           <Stack spacing={3}>
-            <Card>
-              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-                <Stack spacing={2.5}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
-                      <MaterialSymbol name="support_agent" size={22} />
-                    </Box>
-                    <Box>
-                      <Typography variant="h6" component="h2">
-                        Contacto de soporte
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Este número recibe los mensajes de soporte de los socios desde la app.
-                      </Typography>
-                    </Box>
-                  </Stack>
-
-                  <TextField
-                    label="WhatsApp de soporte"
-                    type="tel"
-                    value={whatsappNumber}
-                    onChange={(event) => {
-                      setWhatsappNumber(event.target.value);
-                      if (whatsappError) {
-                        setWhatsappError(null);
-                      }
-                    }}
-                    error={Boolean(whatsappError)}
-                    helperText={whatsappError ?? 'Por ejemplo: +54 9 11 1234-5678'}
-                    placeholder="+54 9 11 1234-5678"
-                    autoComplete="tel"
-                    fullWidth
-                  />
-
-                  <TextField
-                    label="Horario de atención"
-                    value={supportHours}
-                    onChange={(event) => setSupportHours(event.target.value)}
-                    helperText="Por ejemplo: Lunes a viernes de 8 a 22 h · Sábados de 9 a 13 h"
-                    slotProps={{ htmlInput: { maxLength: 120 } }}
-                    fullWidth
-                  />
-
-                  <Alert severity="info" icon={<MaterialSymbol name="info" size={20} />}>
-                    Si dejás un campo vacío, la app mostrará que el dato todavía no está
-                    configurado.
-                  </Alert>
-                </Stack>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-                <Stack spacing={2.5}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
-                      <MaterialSymbol name="schedule" size={22} />
-                    </Box>
-                    <Box>
-                      <Typography variant="h6" component="h2">
-                        Zona horaria
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Se usa para agrupar la agenda y calcular los días del gimnasio.
-                      </Typography>
-                    </Box>
-                  </Stack>
-
-                  <TextField
-                    label="Zona horaria"
-                    value={timezone}
-                    onChange={(event) => {
-                      setTimezone(event.target.value);
-                      if (timezoneError) {
-                        setTimezoneError(null);
-                      }
-                    }}
-                    error={Boolean(timezoneError)}
-                    helperText={
-                      timezoneError ?? 'Formato IANA, por ejemplo America/Argentina/Buenos_Aires.'
-                    }
-                    placeholder={DEFAULT_TIMEZONE}
-                    slotProps={{ htmlInput: { maxLength: 64 } }}
-                    sx={{ maxWidth: { sm: 420 } }}
-                    fullWidth
-                  />
-                </Stack>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-                <Stack spacing={2.5}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
-                      <MaterialSymbol name="payments" size={22} />
-                    </Box>
-                    <Box>
-                      <Typography variant="h6" component="h2">
-                        Precios
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Cada reserva consume créditos. Definí cuántos cuesta una clase y qué
-                        paquetes puede comprar el socio.
-                      </Typography>
-                    </Box>
-                  </Stack>
-
-                  <Box
-                    sx={{
-                      display: 'grid',
-                      gap: 2,
-                      gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                      maxWidth: { sm: 640 },
-                    }}
-                  >
-                    <TextField
-                      label="Créditos por clase"
-                      type="number"
-                      value={creditsPerClass}
-                      onChange={(event) => {
-                        setCreditsPerClass(event.target.value);
-                        if (pricingErrors.creditsPerClass) {
-                          setPricingErrors((current) => ({
-                            ...current,
-                            creditsPerClass: undefined,
-                          }));
-                        }
-                      }}
-                      error={Boolean(pricingErrors.creditsPerClass)}
-                      helperText={
-                        pricingErrors.creditsPerClass ?? 'Cuánto consume una reserva por clase.'
-                      }
-                      slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                      fullWidth
-                    />
-                    <TextField
-                      label="Créditos generales por personalizada"
-                      type="number"
-                      value={generalCreditsForPersonal}
-                      onChange={(event) => {
-                        setGeneralCreditsForPersonal(event.target.value);
-                        if (pricingErrors.generalCreditsForPersonal) {
-                          setPricingErrors((current) => ({
-                            ...current,
-                            generalCreditsForPersonal: undefined,
-                          }));
-                        }
-                      }}
-                      error={Boolean(pricingErrors.generalCreditsForPersonal)}
-                      helperText={
-                        pricingErrors.generalCreditsForPersonal ??
-                        'Cuántos créditos generales cuesta una clase personalizada sin pase personal.'
-                      }
-                      slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                      fullWidth
-                    />
-                  </Box>
-
-                  <Box>
-                    <Stack
-                      direction="row"
-                      sx={{
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 1,
-                        mb: 1.5,
-                      }}
-                    >
+            {section === 'gym' ? (
+              <Card>
+                <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                  <Stack spacing={2.5}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                      <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                        <MaterialSymbol name="support_agent" size={22} />
+                      </Box>
                       <Box>
-                        <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>
-                          Paquetes de créditos
+                        <Typography variant="h6" component="h2">
+                          Contacto de soporte
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          El recepcionista los elige al vender créditos.
+                          Este número recibe los mensajes de soporte de los socios desde la app.
                         </Typography>
                       </Box>
-                      <Button
-                        type="button"
-                        variant="outlined"
-                        size="small"
-                        onClick={addPackage}
-                        disabled={packages.length >= MAX_PACKAGES}
-                        startIcon={<MaterialSymbol name="add" size={18} />}
-                        sx={{ minHeight: 44 }}
-                      >
-                        Agregar paquete
-                      </Button>
                     </Stack>
 
-                    {packages.length === 0 ? (
-                      <Alert severity="info">
-                        Todavía no hay paquetes cargados. Agregá el primero para vender créditos.
-                      </Alert>
-                    ) : (
-                      <Stack spacing={1.5}>
-                        {packages.map((row) => {
-                          const rowErrors = pricingErrors.packages[row.id] ?? {};
-                          return (
-                            <Paper
-                              key={row.id}
-                              elevation={0}
-                              sx={{
-                                p: 1.5,
-                                borderRadius: 2,
-                                border: 1,
-                                borderColor: 'divider',
-                                bgcolor: theme.tokens.color.surfaceContainerLow,
-                              }}
-                            >
-                              <Stack spacing={1.5}>
-                                <Stack
-                                  direction="row"
-                                  sx={{ alignItems: 'center', justifyContent: 'space-between' }}
-                                >
-                                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                                    Paquete
-                                  </Typography>
-                                  <IconButton
-                                    aria-label={`Quitar ${row.name.trim() || 'paquete'}`}
-                                    onClick={() => removePackage(row.id)}
-                                    sx={{ minWidth: 44, minHeight: 44 }}
-                                  >
-                                    <MaterialSymbol name="delete" size={20} />
-                                  </IconButton>
-                                </Stack>
+                    <TextField
+                      label="WhatsApp de soporte"
+                      type="tel"
+                      value={whatsappNumber}
+                      onChange={(event) => {
+                        setWhatsappNumber(event.target.value);
+                        if (whatsappError) {
+                          setWhatsappError(null);
+                        }
+                      }}
+                      error={Boolean(whatsappError)}
+                      helperText={whatsappError ?? 'Por ejemplo: +54 9 11 1234-5678'}
+                      placeholder="+54 9 11 1234-5678"
+                      autoComplete="tel"
+                      fullWidth
+                    />
 
-                                <TextField
-                                  label="Nombre del paquete"
-                                  value={row.name}
-                                  onChange={(event) =>
-                                    updatePackage(row.id, 'name', event.target.value)
-                                  }
-                                  error={Boolean(rowErrors.name)}
-                                  helperText={rowErrors.name}
-                                  slotProps={{ htmlInput: { maxLength: 40 } }}
-                                  fullWidth
-                                />
+                    <TextField
+                      label="Horario de atención"
+                      value={supportHours}
+                      onChange={(event) => setSupportHours(event.target.value)}
+                      helperText="Por ejemplo: Lunes a viernes de 8 a 22 h · Sábados de 9 a 13 h"
+                      slotProps={{ htmlInput: { maxLength: 120 } }}
+                      fullWidth
+                    />
 
-                                <Box
-                                  sx={{
-                                    display: 'grid',
-                                    gap: 1.5,
-                                    gridTemplateColumns: {
-                                      xs: '1fr',
-                                      sm: 'repeat(3, minmax(0, 1fr))',
-                                    },
-                                  }}
-                                >
-                                  <TextField
-                                    label="Créditos"
-                                    type="number"
-                                    value={row.credits}
-                                    onChange={(event) =>
-                                      updatePackage(row.id, 'credits', event.target.value)
-                                    }
-                                    error={Boolean(rowErrors.credits)}
-                                    helperText={rowErrors.credits}
-                                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                                    fullWidth
-                                  />
-                                  <TextField
-                                    label="Precio"
-                                    type="number"
-                                    value={row.price}
-                                    onChange={(event) =>
-                                      updatePackage(row.id, 'price', event.target.value)
-                                    }
-                                    error={Boolean(rowErrors.price)}
-                                    helperText={rowErrors.price}
-                                    slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
-                                    fullWidth
-                                  />
-                                  <TextField
-                                    label="Validez (días)"
-                                    type="number"
-                                    value={row.validityDays}
-                                    onChange={(event) =>
-                                      updatePackage(row.id, 'validityDays', event.target.value)
-                                    }
-                                    error={Boolean(rowErrors.validityDays)}
-                                    helperText={rowErrors.validityDays}
-                                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                                    fullWidth
-                                  />
-                                </Box>
+                    <Alert severity="info" icon={<MaterialSymbol name="info" size={20} />}>
+                      Si dejás un campo vacío, la app mostrará que el dato todavía no está
+                      configurado.
+                    </Alert>
+                  </Stack>
+                </CardContent>
+              </Card>
+            ) : null}
 
-                                <TextField
-                                  select
-                                  label="Tipo de crédito"
-                                  value={row.kind}
-                                  onChange={(event) =>
-                                    updatePackageKind(row.id, event.target.value as CreditKind)
-                                  }
-                                  helperText="Familia de créditos que otorga este paquete."
-                                  fullWidth
-                                >
-                                  {CREDIT_KINDS.map((kind) => (
-                                    <MenuItem key={kind} value={kind}>
-                                      {CREDIT_KIND_LABELS[kind]}
-                                    </MenuItem>
-                                  ))}
-                                </TextField>
+            {section === 'gym' ? (
+              <Card>
+                <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                  <Stack spacing={2.5}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                      <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                        <MaterialSymbol name="schedule" size={22} />
+                      </Box>
+                      <Box>
+                        <Typography variant="h6" component="h2">
+                          Zona horaria
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Se usa para agrupar la agenda y calcular los días del gimnasio.
+                        </Typography>
+                      </Box>
+                    </Stack>
 
-                                {isNonNegativeNumber(row.price) ? (
-                                  <Typography variant="caption" color="text.secondary">
-                                    Se venderá por {formatCurrency(Number(row.price))}.
-                                  </Typography>
-                                ) : null}
-                              </Stack>
-                            </Paper>
-                          );
-                        })}
-                      </Stack>
-                    )}
-                  </Box>
-                </Stack>
-              </CardContent>
-            </Card>
+                    <TextField
+                      label="Zona horaria"
+                      value={timezone}
+                      onChange={(event) => {
+                        setTimezone(event.target.value);
+                        if (timezoneError) {
+                          setTimezoneError(null);
+                        }
+                      }}
+                      error={Boolean(timezoneError)}
+                      helperText={
+                        timezoneError ?? 'Formato IANA, por ejemplo America/Argentina/Buenos_Aires.'
+                      }
+                      placeholder={DEFAULT_TIMEZONE}
+                      slotProps={{ htmlInput: { maxLength: 64 } }}
+                      sx={{ maxWidth: { sm: 420 } }}
+                      fullWidth
+                    />
+                  </Stack>
+                </CardContent>
+              </Card>
+            ) : null}
 
-            <Card>
-              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-                <Stack spacing={2.5}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-                    <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
-                      <MaterialSymbol name="how_to_reg" size={22} />
+            {section === 'pricing' ? (
+              <Card>
+                <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                  <Stack spacing={2.5}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                      <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                        <MaterialSymbol name="payments" size={22} />
+                      </Box>
+                      <Box>
+                        <Typography variant="h6" component="h2">
+                          Precios
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Cada reserva consume créditos. Definí cuántos cuesta una clase y qué
+                          paquetes puede comprar el socio.
+                        </Typography>
+                      </Box>
+                    </Stack>
+
+                    <Box
+                      sx={{
+                        display: 'grid',
+                        gap: 2,
+                        gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                        maxWidth: { sm: 640 },
+                      }}
+                    >
+                      <TextField
+                        label="Créditos por clase"
+                        type="number"
+                        value={creditsPerClass}
+                        onChange={(event) => {
+                          setCreditsPerClass(event.target.value);
+                          if (pricingErrors.creditsPerClass) {
+                            setPricingErrors((current) => ({
+                              ...current,
+                              creditsPerClass: undefined,
+                            }));
+                          }
+                        }}
+                        error={Boolean(pricingErrors.creditsPerClass)}
+                        helperText={
+                          pricingErrors.creditsPerClass ?? 'Cuánto consume una reserva por clase.'
+                        }
+                        slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                        fullWidth
+                      />
+                      <TextField
+                        label="Créditos generales por personalizada"
+                        type="number"
+                        value={generalCreditsForPersonal}
+                        onChange={(event) => {
+                          setGeneralCreditsForPersonal(event.target.value);
+                          if (pricingErrors.generalCreditsForPersonal) {
+                            setPricingErrors((current) => ({
+                              ...current,
+                              generalCreditsForPersonal: undefined,
+                            }));
+                          }
+                        }}
+                        error={Boolean(pricingErrors.generalCreditsForPersonal)}
+                        helperText={
+                          pricingErrors.generalCreditsForPersonal ??
+                          'Cuántos créditos generales cuesta una clase personalizada sin pase personal.'
+                        }
+                        slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                        fullWidth
+                      />
                     </Box>
+
                     <Box>
-                      <Typography variant="h6" component="h2">
-                        Check-in
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Definí hasta cuándo se puede marcar la asistencia después de una clase.
-                      </Typography>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 1,
+                          mb: 1.5,
+                        }}
+                      >
+                        <Box>
+                          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>
+                            Paquetes de créditos
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            El recepcionista los elige al vender créditos.
+                          </Typography>
+                        </Box>
+                        <Button
+                          type="button"
+                          variant="outlined"
+                          size="small"
+                          onClick={addPackage}
+                          disabled={packages.length >= MAX_PACKAGES}
+                          startIcon={<MaterialSymbol name="add" size={18} />}
+                          sx={{ minHeight: 44 }}
+                        >
+                          Agregar paquete
+                        </Button>
+                      </Stack>
+
+                      {packages.length === 0 ? (
+                        <Alert severity="info">
+                          Todavía no hay paquetes cargados. Agregá el primero para vender créditos.
+                        </Alert>
+                      ) : (
+                        <Stack spacing={1.5}>
+                          {packages.map((row) => {
+                            const rowErrors = pricingErrors.packages[row.id] ?? {};
+                            return (
+                              <Paper
+                                key={row.id}
+                                elevation={0}
+                                sx={{
+                                  p: 1.5,
+                                  borderRadius: 2,
+                                  border: 1,
+                                  borderColor: 'divider',
+                                  bgcolor: theme.tokens.color.surfaceContainerLow,
+                                }}
+                              >
+                                <Stack spacing={1.5}>
+                                  <Stack
+                                    direction="row"
+                                    sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                                  >
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                                      Paquete
+                                    </Typography>
+                                    <IconButton
+                                      aria-label={`Quitar ${row.name.trim() || 'paquete'}`}
+                                      onClick={() => removePackage(row.id)}
+                                      sx={{ minWidth: 44, minHeight: 44 }}
+                                    >
+                                      <MaterialSymbol name="delete" size={20} />
+                                    </IconButton>
+                                  </Stack>
+
+                                  <TextField
+                                    label="Nombre del paquete"
+                                    value={row.name}
+                                    onChange={(event) =>
+                                      updatePackage(row.id, 'name', event.target.value)
+                                    }
+                                    error={Boolean(rowErrors.name)}
+                                    helperText={rowErrors.name}
+                                    slotProps={{ htmlInput: { maxLength: 40 } }}
+                                    fullWidth
+                                  />
+
+                                  <Box
+                                    sx={{
+                                      display: 'grid',
+                                      gap: 1.5,
+                                      gridTemplateColumns: {
+                                        xs: '1fr',
+                                        sm: 'repeat(3, minmax(0, 1fr))',
+                                      },
+                                    }}
+                                  >
+                                    <TextField
+                                      label="Créditos"
+                                      type="number"
+                                      value={row.credits}
+                                      onChange={(event) =>
+                                        updatePackage(row.id, 'credits', event.target.value)
+                                      }
+                                      error={Boolean(rowErrors.credits)}
+                                      helperText={rowErrors.credits}
+                                      slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                                      fullWidth
+                                    />
+                                    <TextField
+                                      label="Precio"
+                                      type="number"
+                                      value={row.price}
+                                      onChange={(event) =>
+                                        updatePackage(row.id, 'price', event.target.value)
+                                      }
+                                      error={Boolean(rowErrors.price)}
+                                      helperText={rowErrors.price}
+                                      slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+                                      fullWidth
+                                    />
+                                    <TextField
+                                      label="Validez (días)"
+                                      type="number"
+                                      value={row.validityDays}
+                                      onChange={(event) =>
+                                        updatePackage(row.id, 'validityDays', event.target.value)
+                                      }
+                                      error={Boolean(rowErrors.validityDays)}
+                                      helperText={rowErrors.validityDays}
+                                      slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                                      fullWidth
+                                    />
+                                  </Box>
+
+                                  <TextField
+                                    select
+                                    label="Tipo de crédito"
+                                    value={row.kind}
+                                    onChange={(event) =>
+                                      updatePackageKind(row.id, event.target.value as CreditKind)
+                                    }
+                                    helperText="Familia de créditos que otorga este paquete."
+                                    fullWidth
+                                  >
+                                    {CREDIT_KINDS.map((kind) => (
+                                      <MenuItem key={kind} value={kind}>
+                                        {CREDIT_KIND_LABELS[kind]}
+                                      </MenuItem>
+                                    ))}
+                                  </TextField>
+
+                                  {isNonNegativeNumber(row.price) ? (
+                                    <Typography variant="caption" color="text.secondary">
+                                      Se venderá por {formatCurrency(Number(row.price))}.
+                                    </Typography>
+                                  ) : null}
+                                </Stack>
+                              </Paper>
+                            );
+                          })}
+                        </Stack>
+                      )}
                     </Box>
                   </Stack>
+                </CardContent>
+              </Card>
+            ) : null}
 
-                  <TextField
-                    label="Minutos de gracia para el check-in"
-                    type="number"
-                    value={checkInGraceMinutes}
-                    onChange={(event) => {
-                      setCheckInGraceMinutes(event.target.value);
-                      if (checkInGraceError) {
-                        setCheckInGraceError(null);
-                      }
-                    }}
-                    error={Boolean(checkInGraceError)}
-                    helperText={
-                      checkInGraceError ?? 'Cuánto después del fin se puede marcar presente'
-                    }
-                    slotProps={{ htmlInput: { min: 0, max: 1440, step: 1 } }}
-                    sx={{ maxWidth: { sm: 320 } }}
-                    fullWidth
-                  />
+            {section === 'attendance' ? (
+              <Card>
+                <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                  <Stack spacing={2.5}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                      <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                        <MaterialSymbol name="how_to_reg" size={22} />
+                      </Box>
+                      <Box>
+                        <Typography variant="h6" component="h2">
+                          Check-in
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Definí hasta cuándo se puede marcar la asistencia después de una clase.
+                        </Typography>
+                      </Box>
+                    </Stack>
 
-                  <TextField
-                    label="Cierre de inscripciones (minutos antes de la clase)"
-                    type="number"
-                    value={bookingCutoffMinutes}
-                    onChange={(event) => {
-                      setBookingCutoffMinutes(event.target.value);
-                      if (bookingCutoffError) {
-                        setBookingCutoffError(null);
+                    <TextField
+                      label="Minutos de gracia para el check-in"
+                      type="number"
+                      value={checkInGraceMinutes}
+                      onChange={(event) => {
+                        setCheckInGraceMinutes(event.target.value);
+                        if (checkInGraceError) {
+                          setCheckInGraceError(null);
+                        }
+                      }}
+                      error={Boolean(checkInGraceError)}
+                      helperText={
+                        checkInGraceError ?? 'Cuánto después del fin se puede marcar presente'
                       }
-                    }}
-                    error={Boolean(bookingCutoffError)}
-                    helperText={
-                      bookingCutoffError ??
-                      'Hasta cuántos minutos antes del inicio pueden anotarse los socios'
-                    }
-                    slotProps={{ htmlInput: { min: 0, max: MAX_BOOKING_CUTOFF_MINUTES, step: 1 } }}
-                    sx={{ maxWidth: { sm: 320 } }}
-                    fullWidth
-                  />
-                </Stack>
-              </CardContent>
-            </Card>
+                      slotProps={{ htmlInput: { min: 0, max: 1440, step: 1 } }}
+                      sx={{ maxWidth: { sm: 320 } }}
+                      fullWidth
+                    />
+                  </Stack>
+                </CardContent>
+              </Card>
+            ) : null}
+            {section === 'bookings' ? (
+              <Card>
+                <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                  <Stack spacing={2.5}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                      <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                        <MaterialSymbol name="event_available" size={22} />
+                      </Box>
+                      <Box>
+                        <Typography variant="h6" component="h2">
+                          Cierre de inscripciones
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Definí hasta cuándo pueden anotarse los socios antes de cada clase.
+                        </Typography>
+                      </Box>
+                    </Stack>
+
+                    <TextField
+                      label="Cierre de inscripciones (minutos antes de la clase)"
+                      type="number"
+                      value={bookingCutoffMinutes}
+                      onChange={(event) => {
+                        setBookingCutoffMinutes(event.target.value);
+                        if (bookingCutoffError) {
+                          setBookingCutoffError(null);
+                        }
+                      }}
+                      error={Boolean(bookingCutoffError)}
+                      helperText={
+                        bookingCutoffError ??
+                        'Hasta cuántos minutos antes del inicio pueden anotarse los socios'
+                      }
+                      slotProps={{
+                        htmlInput: { min: 0, max: MAX_BOOKING_CUTOFF_MINUTES, step: 1 },
+                      }}
+                      sx={{ maxWidth: { sm: 320 } }}
+                      fullWidth
+                    />
+                  </Stack>
+                </CardContent>
+              </Card>
+            ) : null}
 
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button

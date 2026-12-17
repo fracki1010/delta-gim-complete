@@ -109,9 +109,9 @@ afterEach(() => {
 describe('admin settings page', () => {
   it('loads the configured support contact at /staff/settings', async () => {
     stubSettings();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/gym', 'admin');
 
-    expect(await screen.findByRole('heading', { name: 'Ajustes' }, WAIT)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Gimnasio' }, WAIT)).toBeInTheDocument();
     expect(await screen.findByLabelText('WhatsApp de soporte')).toHaveValue('+5491112345678');
     expect(screen.getByLabelText('Horario de atención')).toHaveValue('Lunes a viernes de 8 a 22 h');
     expect(
@@ -122,7 +122,7 @@ describe('admin settings page', () => {
   it('saves the number and the hours and confirms with a toast', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/gym', 'admin');
 
     const whatsapp = await screen.findByLabelText('WhatsApp de soporte');
     const hours = screen.getByLabelText('Horario de atención');
@@ -137,24 +137,18 @@ describe('admin settings page', () => {
 
     const patch = calls.find((call) => call.init?.method === 'PATCH');
     expect(patch?.path).toBe('/settings');
+    // Only the gym section's fields are sent; other areas stay untouched.
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
       whatsappNumber: '+54 9 11 5555-4444',
       supportHours: 'Lunes a sábado de 9 a 20 h',
       timezone: 'America/Argentina/Buenos_Aires',
-      creditsPerClass: 2,
-      generalCreditsForPersonal: 3,
-      checkInGraceMinutes: 60,
-      bookingCutoffMinutes: 60,
-      creditPackages: [
-        { name: '8 clases', credits: 8, price: 32000, validityDays: 30, kind: 'general' },
-      ],
     });
   });
 
   it('saves credits per class and the credit packages in one PATCH', async () => {
     const { calls } = stubSettings({ ...DEFAULT_SETTINGS, creditPackages: [] });
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/pricing', 'admin');
 
     const perClass = await screen.findByLabelText('Créditos por clase');
     await user.clear(perClass);
@@ -185,7 +179,7 @@ describe('admin settings page', () => {
   it('saves general credits for personalized classes and the package kind', async () => {
     const { calls } = stubSettings({ ...DEFAULT_SETTINGS, creditPackages: [] });
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/pricing', 'admin');
 
     const general = await screen.findByLabelText('Créditos generales por personalizada');
     await user.clear(general);
@@ -213,7 +207,7 @@ describe('admin settings page', () => {
   it('loads and saves the IANA timezone', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/gym', 'admin');
 
     const zone = await screen.findByLabelText('Zona horaria');
     expect(zone).toHaveValue('America/Argentina/Buenos_Aires');
@@ -237,7 +231,7 @@ describe('admin settings page', () => {
   it('loads and saves the check-in grace minutes', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/attendance', 'admin');
 
     const grace = await screen.findByLabelText('Minutos de gracia para el check-in');
     expect(grace).toHaveValue(60);
@@ -257,7 +251,7 @@ describe('admin settings page', () => {
   it('rejects check-in grace minutes outside 0 to 1440', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/attendance', 'admin');
 
     const grace = await screen.findByLabelText('Minutos de gracia para el check-in');
     await user.clear(grace);
@@ -282,7 +276,7 @@ describe('admin settings page', () => {
   it('clears a blank field instead of storing an empty string', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/gym', 'admin');
 
     const whatsapp = await screen.findByLabelText('WhatsApp de soporte');
     await user.clear(whatsapp);
@@ -297,7 +291,7 @@ describe('admin settings page', () => {
   it('rejects an invalid number before calling the API', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
-    renderStaff('/staff/settings', 'admin');
+    renderStaff('/staff/settings/gym', 'admin');
 
     const whatsapp = await screen.findByLabelText('WhatsApp de soporte');
     await user.clear(whatsapp);
@@ -316,5 +310,52 @@ describe('settings navigation', () => {
 
     expect(adminLabels).toContain('Ajustes');
     expect(receptionLabels).not.toContain('Ajustes');
+  });
+
+  it('lists each configurable area on the settings index', async () => {
+    stubSettings();
+    renderStaff('/staff/settings', 'admin');
+
+    expect(await screen.findByRole('heading', { name: 'Ajustes' }, WAIT)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Gimnasio/ })).toHaveAttribute(
+      'href',
+      '/staff/settings/gym',
+    );
+    expect(screen.getByRole('link', { name: /Créditos y precios/ })).toHaveAttribute(
+      'href',
+      '/staff/settings/pricing',
+    );
+    expect(screen.getByRole('link', { name: /Asistencia/ })).toHaveAttribute(
+      'href',
+      '/staff/settings/attendance',
+    );
+    expect(screen.getByRole('link', { name: /Inscripciones/ })).toHaveAttribute(
+      'href',
+      '/staff/settings/bookings',
+    );
+  });
+
+  it('saves only the booking cutoff from the Inscripciones section', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/bookings', 'admin');
+
+    const cutoff = await screen.findByLabelText(
+      'Cierre de inscripciones (minutos antes de la clase)',
+    );
+    await user.clear(cutoff);
+    await user.type(cutoff, '30');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toEqual({ bookingCutoffMinutes: 30 });
+  });
+
+  it('sends the user back to the index for an unknown section', async () => {
+    stubSettings();
+    renderStaff('/staff/settings/inexistente', 'admin');
+
+    expect(await screen.findByRole('heading', { name: 'Ajustes' }, WAIT)).toBeInTheDocument();
   });
 });

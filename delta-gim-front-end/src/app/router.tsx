@@ -93,9 +93,14 @@ const AnalyticsPage = lazy(() =>
     default: module.AnalyticsPage,
   })),
 );
-const SettingsPage = lazy(() =>
+const SettingsIndexPage = lazy(() =>
+  import('../features/staff/pages/SettingsIndexPage').then((module) => ({
+    default: module.SettingsIndexPage,
+  })),
+);
+const SettingsSectionRoute = lazy(() =>
   import('../features/staff/pages/SettingsPage').then((module) => ({
-    default: module.SettingsPage,
+    default: module.SettingsSectionRoute,
   })),
 );
 
@@ -319,7 +324,15 @@ export const routes: RouteObject[] = [
             path: 'settings',
             element: (
               <StaffRoute allow={['admin']}>
-                <SettingsPage />
+                <SettingsIndexPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'settings/:section',
+            element: (
+              <StaffRoute allow={['admin']}>
+                <SettingsSectionRoute />
               </StaffRoute>
             ),
           },

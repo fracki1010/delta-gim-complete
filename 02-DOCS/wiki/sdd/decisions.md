@@ -29,3 +29,12 @@ Append-only log. Each entry records the date, the options considered, and the re
   2. Drop both from the current plan (chosen).
 - **Reason:** the owner does not want these items at this stage. Payment handling would also require a fiscal decision that the owner has not made.
 - **Applies to:** the improvement plan from the 2026-12-17 audit. Web push (`02-DOCS/raw/features/push-web.md`) is unaffected and stays inert until VAPID keys are configured.
+
+## 2026-12-17 — Booking cutoff defaults to 60 minutes
+
+- **Decision:** members can book or join a waitlist up to 60 minutes before a class starts. The owner can change it per gym in Configuración (0 to 10080 minutes).
+- **Options considered:**
+  1. Close at class start, as before (default 0).
+  2. Close 60 minutes before start (chosen).
+- **Reason:** the owner wants members to book until one hour before the class. This changes behavior for every gym that keeps the default.
+- **Applies to:** `bookingCutoffMinutes` in the tenant settings model, the booking and waitlist gate in `booking-cutoff.ts`, and the settings page.

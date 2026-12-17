@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import { sendNotification, setVapidDetails } from 'web-push';
 import { Types } from 'mongoose';
 
 import { env } from '../../config/env.js';
@@ -39,7 +39,7 @@ export function createPushSender(deps: PushSenderDeps = {}): PushSender {
   const log = deps.log ?? logger;
 
   if (vapid) {
-    webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+    setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
   }
 
   return {
@@ -57,7 +57,7 @@ export function createPushSender(deps: PushSenderDeps = {}): PushSender {
         await Promise.all(
           subscriptions.map(async (subscription) => {
             try {
-              await webpush.sendNotification(
+              await sendNotification(
                 { endpoint: subscription.endpoint, keys: subscription.keys },
                 JSON.stringify(payload),
                 { TTL: 60 * 60 },

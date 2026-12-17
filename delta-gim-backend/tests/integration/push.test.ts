@@ -2,7 +2,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import webpush from 'web-push';
+import { sendNotification as webpushSend } from 'web-push';
 
 import { buildApp } from '../../src/app.js';
 import { connect, disconnect } from '../../src/lib/db.js';
@@ -28,10 +28,11 @@ import {
 } from '../helpers/booking-fixtures.js';
 
 vi.mock('web-push', () => ({
-  default: { setVapidDetails: vi.fn(), sendNotification: vi.fn() },
+  setVapidDetails: vi.fn(),
+  sendNotification: vi.fn(),
 }));
 
-const sendNotification = vi.mocked(webpush.sendNotification);
+const sendNotification = vi.mocked(webpushSend);
 const VAPID = { publicKey: 'BPublicTest', privateKey: 'private-test', subject: 'mailto:ops@test' };
 const app = buildApp({ apiBasePath: '/api' });
 

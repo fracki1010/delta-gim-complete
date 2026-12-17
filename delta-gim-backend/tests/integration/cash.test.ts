@@ -402,6 +402,16 @@ describe('GET /api/cash', () => {
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('rejects a window wider than 366 days', async () => {
+    const response = await request(app)
+      .get('/api/cash')
+      .query({ from: '2025-01-01T00:00:00.000Z', to: '2026-06-01T00:00:00.000Z' })
+      .set(readHeaders(adminA));
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('RANGE_TOO_LARGE');
+  });
+
   it('rejects a malformed instant at the edge', async () => {
     const response = await request(app)
       .get('/api/cash')

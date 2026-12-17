@@ -24,6 +24,9 @@ export interface CashService {
 }
 
 /** First instant of the current UTC month. */
+/** Caps the register window so one request cannot aggregate unbounded history. */
+const MAX_CASH_WINDOW_MS = 366 * 24 * 60 * 60 * 1000;
+
 function startOfMonthUtc(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
@@ -55,6 +58,9 @@ export function createCashService(): CashService {
 
       if (from.getTime() >= to.getTime()) {
         throw new AppError(400, 'VALIDATION_ERROR', '`from` debe ser anterior a `to`');
+      }
+      if (to.getTime() - from.getTime() > MAX_CASH_WINDOW_MS) {
+        throw new AppError(400, 'RANGE_TOO_LARGE', 'La ventana de caja no puede superar 366 días');
       }
 
       const tenant = new Types.ObjectId(tenantId);

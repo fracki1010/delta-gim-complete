@@ -5,6 +5,8 @@ import { AppError } from '../../errors/app-error.js';
 import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { WaitlistEntryModel } from '../../models/waitlist-entry.js';
+import { assertBookingOpen } from '../bookings/booking-cutoff.js';
+import { createSettingsService, type SettingsService } from '../settings/settings.service.js';
 import type { SessionLike } from '../sessions/sessions.schemas.js';
 import { ensurePool } from '../sessions/session-pool.js';
 import { resolveMembers } from '../users/member-lookup.js';
@@ -78,7 +80,12 @@ async function positionOf(
  * `bookedCount`. Leaving frees the queue slot without promoting anyone;
  * promotion only runs through the cancellation path.
  */
-export function createWaitlistService(): WaitlistService {
+export interface WaitlistServiceDeps {
+  settingsService?: SettingsService;
+}
+
+export function createWaitlistService(deps: WaitlistServiceDeps = {}): WaitlistService {
+  const settingsService = deps.settingsService ?? createSettingsService();
   return {
     async join(tenantId, actorId, sessionId) {
       const tenant = new Types.ObjectId(tenantId);
@@ -91,9 +98,8 @@ export function createWaitlistService(): WaitlistService {
       if (session.status !== 'scheduled') {
         throw new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
       }
-      if (session.startAt.getTime() <= now.getTime()) {
-        throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
-      }
+      const { bookingCutoffMinutes } = await settingsService.getSettings(tenantId);
+      assertBookingOpen(session, bookingCutoffMinutes, now);
 
       const activeBooking = await BookingModel.exists({
         tenantId: tenant,

@@ -63,6 +63,18 @@ function isPositiveInteger(value: string): boolean {
   return Number.isInteger(parsed) && parsed >= 1;
 }
 
+const MAX_BOOKING_CUTOFF_MINUTES = 10080;
+const BOOKING_CUTOFF_MESSAGE = 'Ingresá un número entero entre 0 y 10080 (7 días)';
+
+/** Mirrors the API range for the booking cutoff. */
+function validateBookingCutoff(value: string): string | null {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > MAX_BOOKING_CUTOFF_MINUTES) {
+    return BOOKING_CUTOFF_MESSAGE;
+  }
+  return null;
+}
+
 /** Mirrors the API range so the form can reject an out-of-bounds grace early. */
 function validateCheckInGrace(value: string): string | null {
   const parsed = Number(value);
@@ -202,6 +214,8 @@ export function SettingsPage() {
   const [creditsPerClass, setCreditsPerClass] = useState('1');
   const [generalCreditsForPersonal, setGeneralCreditsForPersonal] = useState('3');
   const [checkInGraceMinutes, setCheckInGraceMinutes] = useState('60');
+  const [bookingCutoffMinutes, setBookingCutoffMinutes] = useState('60');
+  const [bookingCutoffError, setBookingCutoffError] = useState<string | null>(null);
   const [packages, setPackages] = useState<PackageRowForm[]>([]);
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
   const [timezoneError, setTimezoneError] = useState<string | null>(null);
@@ -221,6 +235,7 @@ export function SettingsPage() {
     setCreditsPerClass(String(settingsQuery.data.creditsPerClass));
     setGeneralCreditsForPersonal(String(settingsQuery.data.generalCreditsForPersonal));
     setCheckInGraceMinutes(String(settingsQuery.data.checkInGraceMinutes ?? 60));
+    setBookingCutoffMinutes(String(settingsQuery.data.bookingCutoffMinutes ?? 60));
     setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
   }, [settingsQuery.data]);
 
@@ -281,10 +296,13 @@ export function SettingsPage() {
     const graceError = validateCheckInGrace(checkInGraceMinutes);
     setCheckInGraceError(graceError);
 
+    const cutoffError = validateBookingCutoff(bookingCutoffMinutes);
+    setBookingCutoffError(cutoffError);
+
     const nextPricingErrors = validatePricing(creditsPerClass, generalCreditsForPersonal, packages);
     setPricingErrors(nextPricingErrors);
 
-    if (error || zoneError || graceError || hasPricingErrors(nextPricingErrors)) {
+    if (error || zoneError || graceError || cutoffError || hasPricingErrors(nextPricingErrors)) {
       return;
     }
 
@@ -298,6 +316,7 @@ export function SettingsPage() {
         creditsPerClass: Number(creditsPerClass),
         generalCreditsForPersonal: Number(generalCreditsForPersonal),
         checkInGraceMinutes: Number(checkInGraceMinutes),
+        bookingCutoffMinutes: Number(bookingCutoffMinutes),
         creditPackages: packages.map((row) => ({
           name: row.name.trim(),
           credits: Number(row.credits),
@@ -686,6 +705,26 @@ export function SettingsPage() {
                       checkInGraceError ?? 'Cuánto después del fin se puede marcar presente'
                     }
                     slotProps={{ htmlInput: { min: 0, max: 1440, step: 1 } }}
+                    sx={{ maxWidth: { sm: 320 } }}
+                    fullWidth
+                  />
+
+                  <TextField
+                    label="Cierre de inscripciones (minutos antes de la clase)"
+                    type="number"
+                    value={bookingCutoffMinutes}
+                    onChange={(event) => {
+                      setBookingCutoffMinutes(event.target.value);
+                      if (bookingCutoffError) {
+                        setBookingCutoffError(null);
+                      }
+                    }}
+                    error={Boolean(bookingCutoffError)}
+                    helperText={
+                      bookingCutoffError ??
+                      'Hasta cuántos minutos antes del inicio pueden anotarse los socios'
+                    }
+                    slotProps={{ htmlInput: { min: 0, max: MAX_BOOKING_CUTOFF_MINUTES, step: 1 } }}
                     sx={{ maxWidth: { sm: 320 } }}
                     fullWidth
                   />

@@ -82,6 +82,14 @@ const checkInGraceMinutes = z.coerce
   .max(1440, 'Los minutos de gracia no pueden superar los 1440')
   .optional();
 
+/** Minutes before a class starts after which members can no longer book (max one week). */
+const bookingCutoffMinutes = z.coerce
+  .number()
+  .int('Los minutos de cierre de inscripciones deben ser un número entero')
+  .min(0, 'Los minutos de cierre no pueden ser negativos')
+  .max(10080, 'Los minutos de cierre no pueden superar 10080 (7 días)')
+  .optional();
+
 /** One sellable bundle: a name, a positive credit count, a price, and a validity. */
 const creditPackage = z.object({
   name: z
@@ -110,6 +118,7 @@ export const updateSettingsBody = z.object({
   creditsPerClass,
   generalCreditsForPersonal,
   checkInGraceMinutes,
+  bookingCutoffMinutes,
   creditPackages: z
     .array(creditPackage)
     .max(MAX_CREDIT_PACKAGES, `No se pueden configurar más de ${MAX_CREDIT_PACKAGES} paquetes`)
@@ -127,5 +136,6 @@ export interface SettingsView {
   creditsPerClass: number;
   generalCreditsForPersonal: number;
   checkInGraceMinutes: number;
+  bookingCutoffMinutes: number;
   creditPackages: CreditPackage[];
 }

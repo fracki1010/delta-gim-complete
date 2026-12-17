@@ -28,6 +28,7 @@ interface Settings {
   generalCreditsForPersonal: number;
   creditPackages: CreditPackage[];
   checkInGraceMinutes: number;
+  bookingCutoffMinutes: number;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +41,7 @@ const DEFAULT_SETTINGS: Settings = {
     { name: '8 clases', credits: 8, price: 32000, validityDays: 30, kind: 'general' },
   ],
   checkInGraceMinutes: 60,
+  bookingCutoffMinutes: 60,
 };
 
 /** In-memory settings stub: a PATCH mutates the document the GET returns. */
@@ -142,6 +144,7 @@ describe('admin settings page', () => {
       creditsPerClass: 2,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
+      bookingCutoffMinutes: 60,
       creditPackages: [
         { name: '8 clases', credits: 8, price: 32000, validityDays: 30, kind: 'general' },
       ],

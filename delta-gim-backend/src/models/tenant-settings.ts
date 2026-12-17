@@ -45,6 +45,8 @@ export interface TenantSettings {
   generalCreditsForPersonal: number;
   /** Minutes after a session ends during which staff may still check members in. */
   checkInGraceMinutes: number;
+  /** Minutes before a class starts after which members can no longer book or join its waitlist. */
+  bookingCutoffMinutes: number;
   /** Catalog of credit bundles the tenant sells. */
   creditPackages: CreditPackage[];
   createdAt: Date;
@@ -107,6 +109,13 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
       min: 0,
       max: 1440,
       validate: { validator: Number.isInteger, message: 'checkInGraceMinutes must be an integer' },
+    },
+    bookingCutoffMinutes: {
+      type: Number,
+      default: 60,
+      min: 0,
+      max: 10080,
+      validate: { validator: Number.isInteger, message: 'bookingCutoffMinutes must be an integer' },
     },
     creditPackages: { type: [creditPackageSchema], default: [] },
   },

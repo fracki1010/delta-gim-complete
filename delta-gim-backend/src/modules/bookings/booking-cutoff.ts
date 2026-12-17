@@ -1,0 +1,29 @@
+import { AppError } from '../../errors/app-error.js';
+
+const MINUTE_MS = 60_000;
+
+/** Instant after which members can no longer book a class starting at `startAt`. */
+export function bookingCutoffAt(startAt: Date, cutoffMinutes: number): Date {
+  return new Date(startAt.getTime() - cutoffMinutes * MINUTE_MS);
+}
+
+/**
+ * Member-facing booking gate: the class must not have started, and must still
+ * be before the tenant's cutoff. Staff on-behalf booking does not use this rule.
+ */
+export function assertBookingOpen(
+  session: { startAt: Date },
+  cutoffMinutes: number,
+  now: Date,
+): void {
+  if (session.startAt.getTime() <= now.getTime()) {
+    throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
+  }
+  if (now.getTime() >= bookingCutoffAt(session.startAt, cutoffMinutes).getTime()) {
+    throw new AppError(
+      409,
+      'BOOKING_CLOSED',
+      `Las inscripciones cierran ${cutoffMinutes} minutos antes de la clase`,
+    );
+  }
+}

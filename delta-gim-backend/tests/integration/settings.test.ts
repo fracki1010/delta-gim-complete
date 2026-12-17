@@ -89,6 +89,7 @@ describe('GET /api/settings', () => {
         creditsPerClass: 1,
         generalCreditsForPersonal: 3,
         checkInGraceMinutes: 60,
+        bookingCutoffMinutes: 60,
         creditPackages: [],
       },
     });
@@ -127,6 +128,7 @@ describe('PATCH /api/settings', () => {
         creditsPerClass: 1,
         generalCreditsForPersonal: 3,
         checkInGraceMinutes: 60,
+        bookingCutoffMinutes: 60,
         creditPackages: [],
       },
     });
@@ -164,6 +166,7 @@ describe('PATCH /api/settings', () => {
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
+      bookingCutoffMinutes: 60,
       creditPackages: [],
     });
   });
@@ -182,6 +185,7 @@ describe('PATCH /api/settings', () => {
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
+      bookingCutoffMinutes: 60,
       creditPackages: [],
     });
   });
@@ -434,6 +438,7 @@ describe('tenant isolation', () => {
       creditsPerClass: 1,
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
+      bookingCutoffMinutes: 60,
       creditPackages: [],
     });
     expect(await TenantSettingsModel.countDocuments({})).toBe(2);
@@ -489,5 +494,26 @@ describe('timezone settings', () => {
     expect(response.body.error.details).toEqual(
       expect.arrayContaining([expect.objectContaining({ path: 'timezone' })]),
     );
+  });
+
+  it('stores the booking cutoff and rejects values outside 0..10080', async () => {
+    const updated = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ bookingCutoffMinutes: 30 });
+    expect(updated.status).toBe(200);
+    expect(updated.body.settings.bookingCutoffMinutes).toBe(30);
+
+    const negative = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ bookingCutoffMinutes: -1 });
+    expect(negative.status).toBe(400);
+
+    const tooLarge = await request(app)
+      .patch('/api/settings')
+      .set(writeHeaders(adminA))
+      .send({ bookingCutoffMinutes: 10081 });
+    expect(tooLarge.status).toBe(400);
   });
 });

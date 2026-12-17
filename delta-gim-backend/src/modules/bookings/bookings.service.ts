@@ -7,6 +7,7 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { attendanceClosesAt, attendanceOpensAt } from './attendance-window.js';
+import { assertBookingOpen } from './booking-cutoff.js';
 import { releaseBookingSeat, releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
 import { chargeActivity } from './credit-charge.js';
@@ -198,9 +199,8 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
     if (session.status !== 'scheduled') {
       throw new AppError(409, 'SESSION_CANCELLED', 'La sesión está cancelada');
     }
-    if (session.startAt.getTime() <= now.getTime()) {
-      throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
-    }
+    const { bookingCutoffMinutes } = await settingsService.getSettings(tenantId);
+    assertBookingOpen(session, bookingCutoffMinutes, now);
 
     // The activity decides the credit family; the tenant supplies fallbacks.
     const pricing = await resolveActivityPricing(tenant, session.activityId);

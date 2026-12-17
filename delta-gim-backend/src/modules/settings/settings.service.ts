@@ -20,6 +20,7 @@ type ViewFields = Pick<
   | 'creditsPerClass'
   | 'generalCreditsForPersonal'
   | 'checkInGraceMinutes'
+  | 'bookingCutoffMinutes'
   | 'creditPackages'
 >;
 
@@ -35,6 +36,8 @@ function toView(settings: ViewFields): SettingsView {
     generalCreditsForPersonal: settings.generalCreditsForPersonal ?? 3,
     // Documents written before the check-in window existed fall back to 60.
     checkInGraceMinutes: settings.checkInGraceMinutes ?? 60,
+    // Documents written before the booking cutoff existed close at 60 minutes.
+    bookingCutoffMinutes: settings.bookingCutoffMinutes ?? 60,
     // Legacy packages predate `kind`; they belong to the general family.
     creditPackages: (settings.creditPackages ?? []).map((pkg) => ({
       ...pkg,
@@ -88,6 +91,9 @@ export function createSettingsService(): SettingsService {
     }
     if (input.checkInGraceMinutes !== undefined) {
       updates.checkInGraceMinutes = input.checkInGraceMinutes;
+    }
+    if (input.bookingCutoffMinutes !== undefined) {
+      updates.bookingCutoffMinutes = input.bookingCutoffMinutes;
     }
     if (input.creditPackages !== undefined) {
       updates.creditPackages = input.creditPackages;

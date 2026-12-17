@@ -87,8 +87,22 @@ function removalError(error: unknown): string {
     : 'No se pudo quitar al socio. Inténtalo de nuevo.';
 }
 
+/**
+ * Exact enrolment instant in the gym's zone, to the second, so staff can see
+ * who booked first when a waitlist or a dispute depends on it.
+ */
+export function formatBookedAt(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('es-AR', {
+    dateStyle: 'short',
+    timeStyle: 'medium',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(new Date(iso));
+}
+
 interface RosterCardProps {
   readonly booking: Booking;
+  readonly timeZone: string;
   readonly pending: boolean;
   readonly removePending: boolean;
   readonly checkInDisabled: boolean;
@@ -100,6 +114,7 @@ interface RosterCardProps {
 /** One booked member as a touch card; actions disappear once attendance is set. */
 function RosterCard({
   booking,
+  timeZone,
   pending,
   removePending,
   checkInDisabled,
@@ -140,6 +155,9 @@ function RosterCard({
               </Typography>
               <Typography variant="caption" color="text.secondary" noWrap component="p">
                 {booking.member?.email ?? 'Identidad no disponible'}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" noWrap component="p">
+                Anotado el {formatBookedAt(booking.bookedAt, timeZone)}
               </Typography>
             </Box>
           </Stack>
@@ -233,6 +251,8 @@ export function SessionRoster({
   // Coaches cannot always read tenant settings; the backend stays authoritative.
   const settingsQuery = useSettings();
   const now = useNow();
+  const rosterTimeZone =
+    settingsQuery.data?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const grace =
     checkInGraceMinutes ??
     settingsQuery.data?.checkInGraceMinutes ??
@@ -345,6 +365,7 @@ export function SessionRoster({
               <RosterCard
                 key={booking.id}
                 booking={booking}
+                timeZone={rosterTimeZone}
                 pending={attendance.isPending}
                 removePending={removal.isPending}
                 checkInDisabled={windowState !== 'open'}

@@ -183,7 +183,10 @@ export function buildApp(options: BuildAppOptions = {}): Express {
     }),
     eventBus,
   );
-  const waitlistController = createWaitlistController(createWaitlistService(), eventBus);
+  const waitlistController = createWaitlistController(
+    createWaitlistService({ settingsService }),
+    eventBus,
+  );
   const invitationController = createInvitationController(createInvitationService());
   const registrationTokenController = createRegistrationTokenController(registrationTokenService);
   const userController = createUserController(createUserService());

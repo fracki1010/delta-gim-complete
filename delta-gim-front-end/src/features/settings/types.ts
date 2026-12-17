@@ -27,6 +27,8 @@ export interface TenantSettings {
   creditPackages: CreditPackage[];
   /** Minutes after a class ends during which attendance stays open. */
   checkInGraceMinutes: number;
+  /** Minutes before a class starts after which members can no longer book. */
+  bookingCutoffMinutes: number;
 }
 
 /** Writable settings accepted by the admin form. */
@@ -38,4 +40,5 @@ export interface SettingsInput {
   generalCreditsForPersonal?: number;
   creditPackages?: CreditPackage[];
   checkInGraceMinutes?: number;
+  bookingCutoffMinutes?: number;
 }

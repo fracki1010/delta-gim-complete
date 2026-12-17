@@ -114,7 +114,6 @@ export function BookOnBehalfDialog({
           placeholder="Nombre o correo"
           size="small"
           fullWidth
-          autoFocus
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);

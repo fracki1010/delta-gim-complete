@@ -87,7 +87,6 @@ export function AssignRoleDialog({
           label="Buscar usuario"
           placeholder="Nombre o correo"
           fullWidth
-          autoFocus
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           slotProps={{

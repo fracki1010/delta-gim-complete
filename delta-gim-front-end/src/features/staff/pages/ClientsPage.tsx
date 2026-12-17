@@ -194,7 +194,6 @@ export function ClientsPage() {
                 placeholder="Nombre o correo"
                 size="small"
                 fullWidth
-                autoFocus
                 value={searchInput}
                 onChange={(event) => changeSearch(event.target.value)}
                 slotProps={{

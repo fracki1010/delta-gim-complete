@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -26,6 +27,12 @@ export default tseslint.config(
   {
     files: ['delta-gim-front-end/**/*.{js,jsx,ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
+  },
+  {
+    // WCAG 2.2 AA floor from the constitution; enforced on front-end JSX.
+    files: ['delta-gim-front-end/**/*.{jsx,tsx}'],
+    plugins: { 'jsx-a11y': jsxA11y },
+    rules: { ...jsxA11y.configs.recommended.rules },
   },
   {
     // Node build/deploy scripts need Node globals and may write to the console.

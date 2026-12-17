@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import type { ReactNode } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router';
+import { initAnalytics, trackPageView } from '../lib/analytics';
 import type { RouteObject } from 'react-router';
 import { AuthLoading } from '../components/auth/AuthLoading';
 import { RequireAuth } from '../components/auth/RequireAuth';
@@ -349,3 +350,15 @@ export const routes: RouteObject[] = [
 ];
 
 export const router = createBrowserRouter(routes);
+
+initAnalytics();
+trackPageView(router.state.location.pathname);
+// The router notifies on every state change (loading included); a new location
+// key marks one navigation, so each route is counted once.
+let lastLocationKey = router.state.location.key;
+router.subscribe((state) => {
+  if (state.location.key !== lastLocationKey) {
+    lastLocationKey = state.location.key;
+    trackPageView(state.location.pathname);
+  }
+});

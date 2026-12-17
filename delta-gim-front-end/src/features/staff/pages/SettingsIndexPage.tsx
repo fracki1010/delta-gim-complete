@@ -39,8 +39,14 @@ const ITEMS: readonly SettingsItem[] = [
   {
     id: 'bookings',
     title: 'Inscripciones',
-    description: 'Cuánto antes de la clase se cierran las inscripciones',
+    description: 'Cierre de inscripciones y aviso previo a la clase',
     icon: 'event_available',
+  },
+  {
+    id: 'invitations',
+    title: 'Invitaciones',
+    description: 'Plazo por defecto para las invitaciones nuevas',
+    icon: 'mail',
   },
 ];
 

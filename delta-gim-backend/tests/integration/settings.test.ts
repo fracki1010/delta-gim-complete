@@ -90,6 +90,8 @@ describe('GET /api/settings', () => {
         generalCreditsForPersonal: 3,
         checkInGraceMinutes: 60,
         bookingCutoffMinutes: 60,
+        reminderLeadMinutes: 60,
+        invitationExpiryDays: 7,
         creditPackages: [],
       },
     });
@@ -129,6 +131,8 @@ describe('PATCH /api/settings', () => {
         generalCreditsForPersonal: 3,
         checkInGraceMinutes: 60,
         bookingCutoffMinutes: 60,
+        reminderLeadMinutes: 60,
+        invitationExpiryDays: 7,
         creditPackages: [],
       },
     });
@@ -167,6 +171,8 @@ describe('PATCH /api/settings', () => {
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
       bookingCutoffMinutes: 60,
+      reminderLeadMinutes: 60,
+      invitationExpiryDays: 7,
       creditPackages: [],
     });
   });
@@ -186,6 +192,8 @@ describe('PATCH /api/settings', () => {
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
       bookingCutoffMinutes: 60,
+      reminderLeadMinutes: 60,
+      invitationExpiryDays: 7,
       creditPackages: [],
     });
   });
@@ -439,6 +447,8 @@ describe('tenant isolation', () => {
       generalCreditsForPersonal: 3,
       checkInGraceMinutes: 60,
       bookingCutoffMinutes: 60,
+      reminderLeadMinutes: 60,
+      invitationExpiryDays: 7,
       creditPackages: [],
     });
     expect(await TenantSettingsModel.countDocuments({})).toBe(2);

@@ -5,9 +5,10 @@ import { BookingModel } from '../../models/booking.js';
 import { ReminderLogModel } from '../../models/reminder-log.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import type { CreateNotificationInput } from '../notifications/notifications.schemas.js';
+import { createSettingsService, type SettingsService } from '../settings/settings.service.js';
 
-/** A reminder goes out for classes starting within this window. */
-export const REMINDER_LEAD_MS = 60 * 60 * 1000;
+/** Widest lead a tenant may configure (24 hours); the scan window is bounded by it. */
+export const MAX_REMINDER_LEAD_MS = 24 * 60 * 60 * 1000;
 
 /** How often the worker scans for classes entering the window. */
 export const REMINDER_INTERVAL_MS = 5 * 60 * 1000;
@@ -18,6 +19,8 @@ export interface ClassReminderDeps {
   /** Writes the in-app notifications; the push fan-out happens inside. */
   notify: (inputs: readonly CreateNotificationInput[]) => Promise<void>;
   now?: () => Date;
+  /** Per-gym lead time source. Defaults to the tenant settings. */
+  settingsService?: SettingsService;
 }
 
 function formatClock(startAt: Date, timezone: string): string {
@@ -33,11 +36,23 @@ function formatClock(startAt: Date, timezone: string): string {
  */
 export async function sendClassReminders(deps: ClassReminderDeps): Promise<number> {
   const now = deps.now?.() ?? new Date();
+  const settingsService = deps.settingsService ?? createSettingsService();
   const sessions = await ScheduledSessionModel.find({
     status: 'scheduled',
-    startAt: { $gt: now, $lte: new Date(now.getTime() + REMINDER_LEAD_MS) },
+    startAt: { $gt: now, $lte: new Date(now.getTime() + MAX_REMINDER_LEAD_MS) },
   }).lean();
   if (sessions.length === 0) return 0;
+
+  // Each gym decides its own lead; resolve it once per tenant in this pass.
+  const leadByTenant = new Map<string, number>();
+  const leadFor = async (tenantId: string): Promise<number> => {
+    let lead = leadByTenant.get(tenantId);
+    if (lead === undefined) {
+      lead = (await settingsService.getSettings(tenantId)).reminderLeadMinutes * 60 * 1000;
+      leadByTenant.set(tenantId, lead);
+    }
+    return lead;
+  };
 
   const activities = await ActivityModel.find({
     _id: { $in: [...new Set(sessions.map((session) => String(session.activityId)))] },
@@ -50,6 +65,9 @@ export async function sendClassReminders(deps: ClassReminderDeps): Promise<numbe
 
   const inputs: CreateNotificationInput[] = [];
   for (const session of sessions) {
+    const lead = await leadFor(String(session.tenantId));
+    if (session.startAt.getTime() > now.getTime() + lead) continue;
+
     const bookings = await BookingModel.find({ sessionId: session._id, status: 'booked' }).lean();
     for (const booking of bookings) {
       try {

@@ -2,13 +2,13 @@ import { Types } from 'mongoose';
 
 import { AppError } from '../../errors/app-error.js';
 import { InvitationModel } from '../../models/invitation.js';
+import { createSettingsService, type SettingsService } from '../settings/settings.service.js';
 import {
   toInvitationView,
   type CreateInvitationBody,
   type InvitationView,
 } from './invitation.schemas.js';
 
-const DEFAULT_EXPIRY_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 const DUPLICATE_KEY = 11000;
@@ -35,7 +35,12 @@ export interface InvitationService {
  * Tenant-scoped invitation service. Every query filters by the tenant derived
  * from the verified token — never by a request header or body field.
  */
-export function createInvitationService(): InvitationService {
+export interface InvitationServiceDeps {
+  settingsService?: SettingsService;
+}
+
+export function createInvitationService(deps: InvitationServiceDeps = {}): InvitationService {
+  const settingsService = deps.settingsService ?? createSettingsService();
   return {
     async create(tenantId, actorId, input) {
       const tenant = new Types.ObjectId(tenantId);
@@ -49,8 +54,10 @@ export function createInvitationService(): InvitationService {
         );
       }
 
+      // An explicit request value wins; otherwise the gym's configured default applies.
+      const { invitationExpiryDays } = await settingsService.getSettings(tenantId);
       const expiresAt = new Date(
-        Date.now() + (input.expiresInDays ?? DEFAULT_EXPIRY_DAYS) * DAY_MS,
+        Date.now() + (input.expiresInDays ?? invitationExpiryDays) * DAY_MS,
       );
 
       try {

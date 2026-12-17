@@ -90,6 +90,22 @@ const bookingCutoffMinutes = z.coerce
   .max(10080, 'Los minutos de cierre no pueden superar 10080 (7 días)')
   .optional();
 
+/** Minutes before a booked class when its reminder goes out (5 minutes to 24 hours). */
+const reminderLeadMinutes = z.coerce
+  .number()
+  .int('Los minutos de recordatorio deben ser un número entero')
+  .min(5, 'El recordatorio debe ser de al menos 5 minutos antes')
+  .max(1440, 'El recordatorio no puede superar 1440 minutos (24 horas)')
+  .optional();
+
+/** Default validity of a new invitation in days (1 to 365, the request maximum). */
+const invitationExpiryDays = z.coerce
+  .number()
+  .int('Los días de vencimiento deben ser un número entero')
+  .min(1, 'Las invitaciones deben vencer en al menos 1 día')
+  .max(365, 'Las invitaciones no pueden vencer después de 365 días')
+  .optional();
+
 /** One sellable bundle: a name, a positive credit count, a price, and a validity. */
 const creditPackage = z.object({
   name: z
@@ -119,6 +135,8 @@ export const updateSettingsBody = z.object({
   generalCreditsForPersonal,
   checkInGraceMinutes,
   bookingCutoffMinutes,
+  reminderLeadMinutes,
+  invitationExpiryDays,
   creditPackages: z
     .array(creditPackage)
     .max(MAX_CREDIT_PACKAGES, `No se pueden configurar más de ${MAX_CREDIT_PACKAGES} paquetes`)
@@ -137,5 +155,7 @@ export interface SettingsView {
   generalCreditsForPersonal: number;
   checkInGraceMinutes: number;
   bookingCutoffMinutes: number;
+  reminderLeadMinutes: number;
+  invitationExpiryDays: number;
   creditPackages: CreditPackage[];
 }

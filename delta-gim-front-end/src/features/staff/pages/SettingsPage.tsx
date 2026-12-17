@@ -76,6 +76,25 @@ function validateBookingCutoff(value: string): string | null {
   return null;
 }
 
+const REMINDER_LEAD_MESSAGE = 'Ingresá un número entero entre 5 y 1440 (24 horas)';
+const INVITATION_EXPIRY_MESSAGE = 'Ingresá un número entero entre 1 y 365 días';
+
+function validateReminderLead(value: string): string | null {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 5 || parsed > 1440) {
+    return REMINDER_LEAD_MESSAGE;
+  }
+  return null;
+}
+
+function validateInvitationExpiry(value: string): string | null {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) {
+    return INVITATION_EXPIRY_MESSAGE;
+  }
+  return null;
+}
+
 /** Mirrors the API range so the form can reject an out-of-bounds grace early. */
 function validateCheckInGrace(value: string): string | null {
   const parsed = Number(value);
@@ -205,7 +224,13 @@ function messageOf(error: unknown, fallback: string): string {
  * Admin settings: the tenant's support contact plus the credit catalog used by
  * the desk to sell packages.
  */
-export const SETTINGS_SECTIONS = ['gym', 'pricing', 'attendance', 'bookings'] as const;
+export const SETTINGS_SECTIONS = [
+  'gym',
+  'pricing',
+  'attendance',
+  'bookings',
+  'invitations',
+] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 const SECTION_HEADERS: Record<SettingsSection, { title: string; description: string }> = {
@@ -223,7 +248,11 @@ const SECTION_HEADERS: Record<SettingsSection, { title: string; description: str
   },
   bookings: {
     title: 'Inscripciones',
-    description: 'Hasta cuándo pueden anotarse los socios antes de cada clase.',
+    description: 'Hasta cuándo pueden anotarse los socios y cuándo se les avisa antes de la clase.',
+  },
+  invitations: {
+    title: 'Invitaciones',
+    description: 'Cuánto tiempo sigue válida una invitación si no elegís otro plazo.',
   },
 };
 
@@ -248,6 +277,10 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
   const [checkInGraceMinutes, setCheckInGraceMinutes] = useState('60');
   const [bookingCutoffMinutes, setBookingCutoffMinutes] = useState('60');
   const [bookingCutoffError, setBookingCutoffError] = useState<string | null>(null);
+  const [reminderLeadMinutes, setReminderLeadMinutes] = useState('60');
+  const [reminderLeadError, setReminderLeadError] = useState<string | null>(null);
+  const [invitationExpiryDays, setInvitationExpiryDays] = useState('7');
+  const [invitationExpiryError, setInvitationExpiryError] = useState<string | null>(null);
   const [packages, setPackages] = useState<PackageRowForm[]>([]);
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
   const [timezoneError, setTimezoneError] = useState<string | null>(null);
@@ -268,6 +301,8 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
     setGeneralCreditsForPersonal(String(settingsQuery.data.generalCreditsForPersonal));
     setCheckInGraceMinutes(String(settingsQuery.data.checkInGraceMinutes ?? 60));
     setBookingCutoffMinutes(String(settingsQuery.data.bookingCutoffMinutes ?? 60));
+    setReminderLeadMinutes(String(settingsQuery.data.reminderLeadMinutes ?? 60));
+    setInvitationExpiryDays(String(settingsQuery.data.invitationExpiryDays ?? 7));
     setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
   }, [settingsQuery.data]);
 
@@ -371,8 +406,18 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
     if (section === 'bookings') {
       const cutoffError = validateBookingCutoff(bookingCutoffMinutes);
       setBookingCutoffError(cutoffError);
-      if (cutoffError) return;
+      const reminderError = validateReminderLead(reminderLeadMinutes);
+      setReminderLeadError(reminderError);
+      if (cutoffError || reminderError) return;
       payload.bookingCutoffMinutes = Number(bookingCutoffMinutes);
+      payload.reminderLeadMinutes = Number(reminderLeadMinutes);
+    }
+
+    if (section === 'invitations') {
+      const expiryError = validateInvitationExpiry(invitationExpiryDays);
+      setInvitationExpiryError(expiryError);
+      if (expiryError) return;
+      payload.invitationExpiryDays = Number(invitationExpiryDays);
     }
 
     try {
@@ -815,6 +860,68 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
                       slotProps={{
                         htmlInput: { min: 0, max: MAX_BOOKING_CUTOFF_MINUTES, step: 1 },
                       }}
+                      sx={{ maxWidth: { sm: 320 } }}
+                      fullWidth
+                    />
+
+                    <TextField
+                      label="Recordatorio antes de la clase (minutos)"
+                      type="number"
+                      value={reminderLeadMinutes}
+                      onChange={(event) => {
+                        setReminderLeadMinutes(event.target.value);
+                        if (reminderLeadError) {
+                          setReminderLeadError(null);
+                        }
+                      }}
+                      error={Boolean(reminderLeadError)}
+                      helperText={
+                        reminderLeadError ??
+                        'Cuánto antes de la clase llega el aviso a los socios anotados'
+                      }
+                      slotProps={{ htmlInput: { min: 5, max: 1440, step: 1 } }}
+                      sx={{ maxWidth: { sm: 320 } }}
+                      fullWidth
+                    />
+                  </Stack>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            {section === 'invitations' ? (
+              <Card>
+                <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                  <Stack spacing={2.5}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+                      <Box aria-hidden sx={{ color: 'primary.main', mt: 0.25 }}>
+                        <MaterialSymbol name="mail" size={22} />
+                      </Box>
+                      <Box>
+                        <Typography variant="h6" component="h2">
+                          Invitaciones
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Plazo por defecto de las invitaciones nuevas.
+                        </Typography>
+                      </Box>
+                    </Stack>
+
+                    <TextField
+                      label="Días de validez de la invitación"
+                      type="number"
+                      value={invitationExpiryDays}
+                      onChange={(event) => {
+                        setInvitationExpiryDays(event.target.value);
+                        if (invitationExpiryError) {
+                          setInvitationExpiryError(null);
+                        }
+                      }}
+                      error={Boolean(invitationExpiryError)}
+                      helperText={
+                        invitationExpiryError ??
+                        'Se usa cuando la invitación no define sus propios días'
+                      }
+                      slotProps={{ htmlInput: { min: 1, max: 365, step: 1 } }}
                       sx={{ maxWidth: { sm: 320 } }}
                       fullWidth
                     />

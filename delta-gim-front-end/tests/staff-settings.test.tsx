@@ -335,7 +335,7 @@ describe('settings navigation', () => {
     );
   });
 
-  it('saves only the booking cutoff from the Inscripciones section', async () => {
+  it('saves the booking cutoff and reminder from the Inscripciones section', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
     renderStaff('/staff/settings/bookings', 'admin');
@@ -349,7 +349,10 @@ describe('settings navigation', () => {
 
     expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
     const patch = calls.find((call) => call.init?.method === 'PATCH');
-    expect(JSON.parse(String(patch?.init?.body))).toEqual({ bookingCutoffMinutes: 30 });
+    expect(JSON.parse(String(patch?.init?.body))).toEqual({
+      bookingCutoffMinutes: 30,
+      reminderLeadMinutes: 60,
+    });
   });
 
   it('sends the user back to the index for an unknown section', async () => {
@@ -357,5 +360,54 @@ describe('settings navigation', () => {
     renderStaff('/staff/settings/inexistente', 'admin');
 
     expect(await screen.findByRole('heading', { name: 'Ajustes' }, WAIT)).toBeInTheDocument();
+  });
+
+  it('saves the reminder lead from the Inscripciones section together with the cutoff', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/bookings', 'admin');
+
+    const reminder = await screen.findByLabelText('Recordatorio antes de la clase (minutos)');
+    await user.clear(reminder);
+    await user.type(reminder, '30');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toEqual({
+      bookingCutoffMinutes: 60,
+      reminderLeadMinutes: 30,
+    });
+  });
+
+  it('saves the invitation validity from its own section', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/invitations', 'admin');
+
+    const days = await screen.findByLabelText('Días de validez de la invitación');
+    await user.clear(days);
+    await user.type(days, '14');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toEqual({ invitationExpiryDays: 14 });
+  });
+
+  it('blocks an invitation validity above 365 days before calling the API', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/invitations', 'admin');
+
+    const days = await screen.findByLabelText('Días de validez de la invitación');
+    await user.clear(days);
+    await user.type(days, '400');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(
+      await screen.findByText('Ingresá un número entero entre 1 y 365 días'),
+    ).toBeInTheDocument();
+    expect(calls.find((call) => call.init?.method === 'PATCH')).toBeUndefined();
   });
 });

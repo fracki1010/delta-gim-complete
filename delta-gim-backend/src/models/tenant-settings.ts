@@ -47,6 +47,10 @@ export interface TenantSettings {
   checkInGraceMinutes: number;
   /** Minutes before a class starts after which members can no longer book or join its waitlist. */
   bookingCutoffMinutes: number;
+  /** Minutes before a booked class when the reminder push and notice go out. */
+  reminderLeadMinutes: number;
+  /** Default days an invitation stays valid when the admin does not choose. */
+  invitationExpiryDays: number;
   /** Catalog of credit bundles the tenant sells. */
   creditPackages: CreditPackage[];
   createdAt: Date;
@@ -116,6 +120,20 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
       min: 0,
       max: 10080,
       validate: { validator: Number.isInteger, message: 'bookingCutoffMinutes must be an integer' },
+    },
+    reminderLeadMinutes: {
+      type: Number,
+      default: 60,
+      min: 5,
+      max: 1440,
+      validate: { validator: Number.isInteger, message: 'reminderLeadMinutes must be an integer' },
+    },
+    invitationExpiryDays: {
+      type: Number,
+      default: 7,
+      min: 1,
+      max: 365,
+      validate: { validator: Number.isInteger, message: 'invitationExpiryDays must be an integer' },
     },
     creditPackages: { type: [creditPackageSchema], default: [] },
   },

@@ -29,6 +29,10 @@ export interface TenantSettings {
   checkInGraceMinutes: number;
   /** Minutes before a class starts after which members can no longer book. */
   bookingCutoffMinutes: number;
+  /** Minutes before a booked class when its reminder goes out. */
+  reminderLeadMinutes: number;
+  /** Default validity of a new invitation, in days. */
+  invitationExpiryDays: number;
 }
 
 /** Writable settings accepted by the admin form. */
@@ -41,4 +45,6 @@ export interface SettingsInput {
   creditPackages?: CreditPackage[];
   checkInGraceMinutes?: number;
   bookingCutoffMinutes?: number;
+  reminderLeadMinutes?: number;
+  invitationExpiryDays?: number;
 }

@@ -74,6 +74,8 @@ const settings: TenantSettings = {
   creditPackages: [{ name: 'Pack 8', credits: 8, price: 32000, validityDays: 30, kind: 'general' }],
   checkInGraceMinutes: 60,
   bookingCutoffMinutes: 60,
+  reminderLeadMinutes: 60,
+  invitationExpiryDays: 7,
 };
 
 const pass: Pass = {

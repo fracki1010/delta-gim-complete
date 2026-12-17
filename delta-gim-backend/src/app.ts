@@ -187,7 +187,9 @@ export function buildApp(options: BuildAppOptions = {}): Express {
     createWaitlistService({ settingsService }),
     eventBus,
   );
-  const invitationController = createInvitationController(createInvitationService());
+  const invitationController = createInvitationController(
+    createInvitationService({ settingsService }),
+  );
   const registrationTokenController = createRegistrationTokenController(registrationTokenService);
   const userController = createUserController(createUserService());
   const cashController = createCashController(createCashService());

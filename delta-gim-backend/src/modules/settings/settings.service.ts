@@ -21,6 +21,8 @@ type ViewFields = Pick<
   | 'generalCreditsForPersonal'
   | 'checkInGraceMinutes'
   | 'bookingCutoffMinutes'
+  | 'reminderLeadMinutes'
+  | 'invitationExpiryDays'
   | 'creditPackages'
 >;
 
@@ -38,6 +40,8 @@ function toView(settings: ViewFields): SettingsView {
     checkInGraceMinutes: settings.checkInGraceMinutes ?? 60,
     // Documents written before the booking cutoff existed close at 60 minutes.
     bookingCutoffMinutes: settings.bookingCutoffMinutes ?? 60,
+    reminderLeadMinutes: settings.reminderLeadMinutes ?? 60,
+    invitationExpiryDays: settings.invitationExpiryDays ?? 7,
     // Legacy packages predate `kind`; they belong to the general family.
     creditPackages: (settings.creditPackages ?? []).map((pkg) => ({
       ...pkg,
@@ -94,6 +98,12 @@ export function createSettingsService(): SettingsService {
     }
     if (input.bookingCutoffMinutes !== undefined) {
       updates.bookingCutoffMinutes = input.bookingCutoffMinutes;
+    }
+    if (input.reminderLeadMinutes !== undefined) {
+      updates.reminderLeadMinutes = input.reminderLeadMinutes;
+    }
+    if (input.invitationExpiryDays !== undefined) {
+      updates.invitationExpiryDays = input.invitationExpiryDays;
     }
     if (input.creditPackages !== undefined) {
       updates.creditPackages = input.creditPackages;

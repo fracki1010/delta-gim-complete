@@ -98,7 +98,7 @@ const bookingWindowDays = z
   )
   .optional();
 
-/** Minutes before a class after which members cannot cancel; blank or null means no limit. */
+/** Minutes before a class after which a member cancel frees the seat but forfeits the credit; blank or null means no cutoff. */
 const memberCancelCutoffMinutes = z
   .preprocess(
     (value) => (value === '' ? null : value),

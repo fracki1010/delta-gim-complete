@@ -9,7 +9,7 @@ Hoy el socio puede inscribirse hasta el inicio de la clase. El gimnasio quiere c
 ## Alcance
 
 - Dentro: setting `bookingCutoffMinutes` (0 a 10080, default 60); aplica a la inscripción del socio y al ingreso a lista de espera; admin lo edita en Configuración.
-- Fuera (decisión tomada): el staff que inscribe a un socio no se ve afectado; las promociones desde lista de espera tampoco cambian (siguen hasta el inicio). Cancelar siempre sigue permitido.
+- Fuera (decisión tomada): el staff que inscribe a un socio no se ve afectado; las promociones desde lista de espera tampoco cambian (siguen hasta el inicio). Cancelar sigue permitido. Cancelación tardía (setting `memberCancelCutoffMinutes`, ver Inscripciones): pasado ese plazo el socio puede cancelar, libera el cupo (y se promueve la lista de espera), pero el crédito no se devuelve. Staff no pierde créditos.
 
 ## Checklist
 

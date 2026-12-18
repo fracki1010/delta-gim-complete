@@ -930,7 +930,7 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
                       error={Boolean(memberCancelError)}
                       helperText={
                         memberCancelError ??
-                        'Vacío: el socio puede cancelar hasta que empiece la clase'
+                        'Después de este plazo, el socio cancela, libera el lugar y pierde el crédito. Vacío: siempre se devuelve'
                       }
                       slotProps={{ htmlInput: { min: 0, max: 10080, step: 1 } }}
                       sx={{ maxWidth: { sm: 320 } }}

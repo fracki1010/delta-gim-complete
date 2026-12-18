@@ -45,6 +45,15 @@ function describeCredits(credits: number): string {
   return credits === 1 ? '1 crédito por clase' : `${credits} créditos por clase`;
 }
 
+/** Spanish copy for the tenant's cancel cutoff, for example `2 horas` or `45 minutos`. */
+function describeCutoff(minutes: number): string {
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60;
+    return hours === 1 ? '1 hora' : `${hours} horas`;
+  }
+  return `${minutes} minutos`;
+}
+
 /** Long local date in the session's own zone, for example `Lunes, 7 de enero`. */
 function formatSessionDate(iso: string, timeZone: string): string {
   const label = new Intl.DateTimeFormat('es-AR', {
@@ -174,6 +183,13 @@ export function SessionDetailPage() {
     !started &&
     session.status !== 'cancelled' &&
     !cancelledLocally,
+  );
+  // Null means no cutoff: every cancel before the start refunds the credit.
+  const cancelCutoffMinutes = settingsQuery.data?.memberCancelCutoffMinutes ?? null;
+  const lateCancel = Boolean(
+    session &&
+    cancelCutoffMinutes !== null &&
+    Date.now() >= Date.parse(session.startAt) - cancelCutoffMinutes * 60_000,
   );
   const hasSeat = Boolean(
     booking && (booking.status === 'booked' || booking.status === 'attended'),
@@ -513,6 +529,15 @@ export function SessionDetailPage() {
                 {actionSummary}
               </Typography>
             ) : null}
+            {cancellable ? (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                {lateCancel
+                  ? 'Ya pasó el plazo: si cancelas ahora, el lugar queda libre pero el crédito no se devuelve.'
+                  : cancelCutoffMinutes === null
+                    ? 'Si cancelas antes de que empiece la clase, recuperas tu crédito.'
+                    : `Si cancelas antes de ${describeCutoff(cancelCutoffMinutes)} de la clase, recuperas tu crédito.`}
+              </Typography>
+            ) : null}
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ gap: 1.5 }}>
               {cancellable ? (
                 <Button
@@ -579,6 +604,9 @@ export function SessionDetailPage() {
         <Typography variant="body2">
           ¿Seguro que quieres cancelar tu reserva para {activityLabel ?? 'esta clase'}? El lugar
           quedará libre para otro miembro.
+          {lateCancel
+            ? ' Ya pasó el plazo, así que el crédito no se devolverá.'
+            : ' Recuperarás tu crédito.'}
         </Typography>
       </BottomSheet>
 

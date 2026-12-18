@@ -7,11 +7,7 @@ import { BookingModel } from '../../models/booking.js';
 import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { attendanceClosesAt, attendanceOpensAt } from './attendance-window.js';
-import {
-  assertBookingOpen,
-  assertCancelOpen,
-  assertWithinBookingWindow,
-} from './booking-cutoff.js';
+import { assertBookingOpen, isLateCancel, assertWithinBookingWindow } from './booking-cutoff.js';
 import { releaseBookingSeat, releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
 import { chargeActivity } from './credit-charge.js';
@@ -373,10 +369,14 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
       if (!staff && session.startAt.getTime() <= now.getTime()) {
         throw new AppError(409, 'SESSION_STARTED', 'La sesión ya comenzó');
       }
-      if (!staff) {
-        const { memberCancelCutoffMinutes } = await settingsService.getSettings(tenantId);
-        assertCancelOpen(session, memberCancelCutoffMinutes, now);
-      }
+      // A member cancelling after the cutoff frees the seat but forfeits the credit.
+      const forfeitCredit =
+        !staff &&
+        isLateCancel(
+          session,
+          (await settingsService.getSettings(tenantId)).memberCancelCutoffMinutes,
+          now,
+        );
 
       const cancelled = await BookingModel.findOneAndUpdate(
         { _id: booking._id, tenantId: tenant, status: 'booked' },
@@ -410,7 +410,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
           sessionId: booking.sessionId,
           bookingId: cancelled._id,
         }),
-        booking.passId
+        booking.passId && !forfeitCredit
           ? refundBookingCredit({
               tenantId: tenant,
               bookingId: cancelled._id,

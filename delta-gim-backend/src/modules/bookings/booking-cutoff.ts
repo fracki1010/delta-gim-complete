@@ -27,22 +27,17 @@ export function assertWithinBookingWindow(
 }
 
 /**
- * Member-facing cancel gate: after the tenant's cancel cutoff a member can no
- * longer cancel. `null` means no limit. Staff cancellation does not use this rule.
+ * Member late cancel: once the tenant's cancel cutoff has passed, a member can
+ * still cancel, but the seat is released and the credit is not refunded.
+ * `null` means no cutoff, so every member cancel refunds. Staff never forfeit.
  */
-export function assertCancelOpen(
+export function isLateCancel(
   session: { startAt: Date },
   cancelCutoffMinutes: number | null,
   now: Date,
-): void {
-  if (cancelCutoffMinutes === null) return;
-  if (now.getTime() >= bookingCutoffAt(session.startAt, cancelCutoffMinutes).getTime()) {
-    throw new AppError(
-      409,
-      'CANCEL_CLOSED',
-      `Las cancelaciones cierran ${cancelCutoffMinutes} minutos antes de la clase`,
-    );
-  }
+): boolean {
+  if (cancelCutoffMinutes === null) return false;
+  return now.getTime() >= bookingCutoffAt(session.startAt, cancelCutoffMinutes).getTime();
 }
 
 /**

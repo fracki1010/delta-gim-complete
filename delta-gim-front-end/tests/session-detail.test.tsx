@@ -102,6 +102,8 @@ interface StubOptions {
   readonly unknownSession?: boolean;
   /** Override the occurrence returned by the detail and agenda reads. */
   readonly session?: Session;
+  /** Tenant cancel cutoff in minutes; null means no cutoff. Defaults to null. */
+  readonly memberCancelCutoffMinutes?: number | null;
 }
 
 /**
@@ -159,6 +161,7 @@ function stubFetch(state: StubState, options: StubOptions = {}) {
             supportHours: null,
             creditsPerClass: 1,
             creditPackages: [],
+            memberCancelCutoffMinutes: options.memberCancelCutoffMinutes ?? null,
           },
         }),
       );
@@ -304,6 +307,40 @@ describe('SessionDetailPage', () => {
           String(input).includes('/bookings/booking-1') && init?.method === 'DELETE',
       ),
     ).toBe(true);
+  });
+
+  it('warns that a late cancel frees the seat but forfeits the credit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    stubFetch({ bookings: [bookingFixture('booked')] }, { memberCancelCutoffMinutes: 180 });
+    const user = userEvent.setup();
+
+    renderAt(`/member/mis-clases/${session.id}`);
+
+    expect(
+      await screen.findByText(/el crédito no se devuelve\.$/, { selector: 'p' }),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Cancelar reserva' }));
+
+    expect(
+      await screen.findByText(/Ya pasó el plazo, así que el crédito no se devolverá\./),
+    ).toBeInTheDocument();
+  });
+
+  it('tells the member the credit is refunded before the cutoff', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-07T12:00:00.000Z'));
+    stubFetch({ bookings: [bookingFixture('booked')] }, { memberCancelCutoffMinutes: 60 });
+    const user = userEvent.setup();
+
+    renderAt(`/member/mis-clases/${session.id}`);
+
+    expect(
+      await screen.findByText('Si cancelas antes de 1 hora de la clase, recuperas tu crédito.'),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Cancelar reserva' }));
+
+    expect(await screen.findByText(/Recuperarás tu crédito\./)).toBeInTheDocument();
   });
 
   it('shows a friendly message for an unknown session id', async () => {

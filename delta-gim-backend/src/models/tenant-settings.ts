@@ -49,7 +49,7 @@ export interface TenantSettings {
   bookingCutoffMinutes: number;
   /** Days ahead a member can book; null means no limit. */
   bookingWindowDays: number | null;
-  /** Minutes before a class after which members can no longer cancel; null means no limit. */
+  /** Minutes before a class after which a member cancel forfeits the credit; null means no cutoff. */
   memberCancelCutoffMinutes: number | null;
   /** Minutes before a booked class when the reminder push and notice go out. */
   reminderLeadMinutes: number;

@@ -96,6 +96,16 @@ function validateMemberCancel(value: string): string | null {
   return null;
 }
 
+// Blank means no limit: a member may hold any number of classes per day.
+function validateDailyLimit(value: string): string | null {
+  if (value.trim() === '') return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 50) {
+    return 'Ingresá un número entero entre 1 y 50, o dejalo vacío';
+  }
+  return null;
+}
+
 const REMINDER_LEAD_MESSAGE = 'Ingresá un número entero entre 5 y 1440 (24 horas)';
 const INVITATION_EXPIRY_MESSAGE = 'Ingresá un número entero entre 1 y 365 días';
 
@@ -301,6 +311,8 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
   const [bookingWindowError, setBookingWindowError] = useState<string | null>(null);
   const [memberCancelCutoff, setMemberCancelCutoff] = useState('');
   const [memberCancelError, setMemberCancelError] = useState<string | null>(null);
+  const [dailyLimit, setDailyLimit] = useState('');
+  const [dailyLimitError, setDailyLimitError] = useState<string | null>(null);
   const [reminderLeadMinutes, setReminderLeadMinutes] = useState('60');
   const [reminderLeadError, setReminderLeadError] = useState<string | null>(null);
   const [invitationExpiryDays, setInvitationExpiryDays] = useState('7');
@@ -327,6 +339,7 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
     setBookingCutoffMinutes(String(settingsQuery.data.bookingCutoffMinutes ?? 60));
     setBookingWindow(String(settingsQuery.data.bookingWindowDays ?? ''));
     setMemberCancelCutoff(String(settingsQuery.data.memberCancelCutoffMinutes ?? ''));
+    setDailyLimit(String(settingsQuery.data.memberDailyBookingLimit ?? ''));
     setReminderLeadMinutes(String(settingsQuery.data.reminderLeadMinutes ?? 60));
     setInvitationExpiryDays(String(settingsQuery.data.invitationExpiryDays ?? 7));
     setPackages(toPackageRows(settingsQuery.data.creditPackages ?? []));
@@ -436,9 +449,12 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
       setReminderLeadError(reminderError);
       const cancelError = validateMemberCancel(memberCancelCutoff);
       setMemberCancelError(cancelError);
+      const limitError = validateDailyLimit(dailyLimit);
+      setDailyLimitError(limitError);
       const windowError = validateBookingWindow(bookingWindow);
       setBookingWindowError(windowError);
-      if (cutoffError || reminderError || cancelError || windowError) return;
+      if (cutoffError || reminderError || cancelError || limitError || windowError) return;
+      payload.memberDailyBookingLimit = dailyLimit.trim() === '' ? null : Number(dailyLimit);
       payload.bookingWindowDays = bookingWindow.trim() === '' ? null : Number(bookingWindow);
       payload.bookingCutoffMinutes = Number(bookingCutoffMinutes);
       payload.memberCancelCutoffMinutes =
@@ -933,6 +949,26 @@ export function SettingsSectionPage({ section }: { section: SettingsSection }) {
                         'Después de este plazo, el socio cancela, libera el lugar y pierde el crédito. Vacío: siempre se devuelve'
                       }
                       slotProps={{ htmlInput: { min: 0, max: 10080, step: 1 } }}
+                      sx={{ maxWidth: { sm: 320 } }}
+                      fullWidth
+                    />
+
+                    <TextField
+                      label="Límite de reservas por día del socio"
+                      type="number"
+                      value={dailyLimit}
+                      onChange={(event) => {
+                        setDailyLimit(event.target.value);
+                        if (dailyLimitError) {
+                          setDailyLimitError(null);
+                        }
+                      }}
+                      error={Boolean(dailyLimitError)}
+                      helperText={
+                        dailyLimitError ??
+                        'Máximo de clases que el socio puede reservar en un mismo día. Vacío: sin límite'
+                      }
+                      slotProps={{ htmlInput: { min: 1, max: 50, step: 1 } }}
                       sx={{ maxWidth: { sm: 320 } }}
                       fullWidth
                     />

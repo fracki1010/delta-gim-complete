@@ -22,3 +22,9 @@ Hoy el socio puede inscribirse hasta el inicio de la clase. El gimnasio quiere c
 ## Hora de inscripción en el roster
 
 - El staff ve `Anotado el <fecha y hora con segundos>` en cada socio de la lista de la sesión, en la zona horaria del gimnasio (24 h). Dato existente: `bookedAt`.
+
+## Límite de reservas por día del socio
+
+- Setting `memberDailyBookingLimit` (vacío = sin límite, 1 a 50). Cuenta las reservas activas del socio para sesiones del mismo día local del gimnasio, excluyendo la sesión que intenta reservar.
+- Solo aplica a la autorreserva del socio. El staff que inscribe a un socio no se ve afectado.
+- Cancelar libera el día. La lista de espera no cuenta hasta que se promueve, y la promoción no se valida contra este límite.

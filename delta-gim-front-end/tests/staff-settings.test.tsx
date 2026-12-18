@@ -352,6 +352,7 @@ describe('settings navigation', () => {
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
       bookingWindowDays: null,
       memberCancelCutoffMinutes: null,
+      memberDailyBookingLimit: null,
       bookingCutoffMinutes: 30,
       reminderLeadMinutes: 60,
     });
@@ -379,6 +380,7 @@ describe('settings navigation', () => {
     expect(JSON.parse(String(patch?.init?.body))).toEqual({
       bookingWindowDays: null,
       memberCancelCutoffMinutes: null,
+      memberDailyBookingLimit: null,
       bookingCutoffMinutes: 60,
       reminderLeadMinutes: 30,
     });
@@ -415,6 +417,21 @@ describe('settings navigation', () => {
     expect(calls.find((call) => call.init?.method === 'PATCH')).toBeUndefined();
   });
 
+  it('saves the member daily booking limit as a whole number', async () => {
+    const { calls } = stubSettings();
+    const user = userEvent.setup();
+    renderStaff('/staff/settings/bookings', 'admin');
+
+    const limit = await screen.findByLabelText('Límite de reservas por día del socio');
+    await user.clear(limit);
+    await user.type(limit, '2');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Ajustes guardados.')).toBeInTheDocument();
+    const patch = calls.find((call) => call.init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.init?.body))).toMatchObject({ memberDailyBookingLimit: 2 });
+  });
+
   it('saves a blank member cancel cutoff as null (no limit)', async () => {
     const { calls } = stubSettings();
     const user = userEvent.setup();
@@ -430,6 +447,7 @@ describe('settings navigation', () => {
     const patch = calls.find((call) => call.init?.method === 'PATCH');
     expect(JSON.parse(String(patch?.init?.body))).toMatchObject({
       memberCancelCutoffMinutes: null,
+      memberDailyBookingLimit: null,
     });
   });
 

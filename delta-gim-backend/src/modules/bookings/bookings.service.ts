@@ -8,6 +8,7 @@ import { ScheduledSessionModel } from '../../models/scheduled-session.js';
 import { UserModel } from '../../models/user.js';
 import { attendanceClosesAt, attendanceOpensAt } from './attendance-window.js';
 import { assertBookingOpen, isLateCancel, assertWithinBookingWindow } from './booking-cutoff.js';
+import { assertDailyLimit, localDayBounds } from './daily-limit.js';
 import { releaseBookingSeat, releaseSeat, reserveSeat } from './capacity.js';
 import { activateBooking } from './booking-core.js';
 import { chargeActivity } from './credit-charge.js';
@@ -185,6 +186,46 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
    * resolved credit cost per seat, and a full compensation of every partially
    * applied step.
    */
+  /**
+   * Member self-booking only: counts the actor's held seats on the session's
+   * gym-local day, excluding this session so re-booking reports ALREADY_BOOKED.
+   */
+  async function enforceDailyLimit(
+    tenantId: string,
+    userId: string,
+    sessionId: string,
+  ): Promise<void> {
+    const { memberDailyBookingLimit, timezone } = await settingsService.getSettings(tenantId);
+    if (memberDailyBookingLimit === null) return;
+
+    const tenant = new Types.ObjectId(tenantId);
+    const sessionObjectId = new Types.ObjectId(sessionId);
+    const session = await ScheduledSessionModel.findOne({
+      _id: sessionObjectId,
+      tenantId: tenant,
+    })
+      .select('startAt')
+      .lean();
+    // A missing session is reported by the booking pipeline itself.
+    if (!session) return;
+
+    const { start, endExclusive } = localDayBounds(session.startAt, timezone);
+    const sameDay = await ScheduledSessionModel.find({
+      tenantId: tenant,
+      startAt: { $gte: start, $lt: endExclusive },
+      _id: { $ne: sessionObjectId },
+    })
+      .select('_id')
+      .lean();
+    const held = await BookingModel.countDocuments({
+      tenantId: tenant,
+      userId: new Types.ObjectId(userId),
+      status: { $in: ['booked', 'attended'] },
+      sessionId: { $in: sameDay.map((row) => row._id) },
+    });
+    assertDailyLimit(held, memberDailyBookingLimit);
+  }
+
   async function bookForUser(
     tenantId: string,
     userId: string,
@@ -316,6 +357,7 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
 
   return {
     async book(tenantId, actorId, sessionId) {
+      await enforceDailyLimit(tenantId, actorId, sessionId);
       return bookForUser(tenantId, actorId, sessionId);
     },
 

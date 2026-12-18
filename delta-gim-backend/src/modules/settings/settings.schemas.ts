@@ -106,6 +106,14 @@ const memberCancelCutoffMinutes = z
   )
   .optional();
 
+/** Classes per gym-local day a member may hold; blank or null means no limit. */
+const memberDailyBookingLimit = z
+  .preprocess(
+    (value) => (value === '' ? null : value),
+    z.union([z.null(), z.coerce.number().int().min(1).max(50)]),
+  )
+  .optional();
+
 /** Minutes before a booked class when its reminder goes out (5 minutes to 24 hours). */
 const reminderLeadMinutes = z.coerce
   .number()
@@ -152,6 +160,7 @@ export const updateSettingsBody = z.object({
   checkInGraceMinutes,
   bookingCutoffMinutes,
   memberCancelCutoffMinutes,
+  memberDailyBookingLimit,
   bookingWindowDays,
   reminderLeadMinutes,
   invitationExpiryDays,
@@ -174,6 +183,7 @@ export interface SettingsView {
   checkInGraceMinutes: number;
   bookingCutoffMinutes: number;
   memberCancelCutoffMinutes: number | null;
+  memberDailyBookingLimit: number | null;
   bookingWindowDays: number | null;
   reminderLeadMinutes: number;
   invitationExpiryDays: number;

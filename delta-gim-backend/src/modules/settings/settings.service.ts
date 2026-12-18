@@ -22,6 +22,7 @@ type ViewFields = Pick<
   | 'checkInGraceMinutes'
   | 'bookingCutoffMinutes'
   | 'memberCancelCutoffMinutes'
+  | 'memberDailyBookingLimit'
   | 'bookingWindowDays'
   | 'reminderLeadMinutes'
   | 'invitationExpiryDays'
@@ -43,6 +44,7 @@ function toView(settings: ViewFields): SettingsView {
     // Documents written before the booking cutoff existed close at 60 minutes.
     bookingCutoffMinutes: settings.bookingCutoffMinutes ?? 60,
     memberCancelCutoffMinutes: settings.memberCancelCutoffMinutes ?? null,
+    memberDailyBookingLimit: settings.memberDailyBookingLimit ?? null,
     bookingWindowDays: settings.bookingWindowDays ?? null,
     reminderLeadMinutes: settings.reminderLeadMinutes ?? 60,
     invitationExpiryDays: settings.invitationExpiryDays ?? 7,
@@ -108,6 +110,9 @@ export function createSettingsService(): SettingsService {
     }
     if (input.memberCancelCutoffMinutes !== undefined) {
       updates.memberCancelCutoffMinutes = input.memberCancelCutoffMinutes;
+    }
+    if (input.memberDailyBookingLimit !== undefined) {
+      updates.memberDailyBookingLimit = input.memberDailyBookingLimit;
     }
     if (input.reminderLeadMinutes !== undefined) {
       updates.reminderLeadMinutes = input.reminderLeadMinutes;

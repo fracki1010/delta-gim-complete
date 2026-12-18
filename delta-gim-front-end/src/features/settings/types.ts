@@ -33,6 +33,7 @@ export interface TenantSettings {
   bookingWindowDays: number | null;
   /** Minutes before a class after which members cannot cancel; null means no limit. */
   memberCancelCutoffMinutes: number | null;
+  memberDailyBookingLimit: number | null;
   /** Minutes before a booked class when its reminder goes out. */
   reminderLeadMinutes: number;
   /** Default validity of a new invitation, in days. */
@@ -50,6 +51,7 @@ export interface SettingsInput {
   checkInGraceMinutes?: number;
   bookingCutoffMinutes?: number;
   memberCancelCutoffMinutes?: number | null;
+  memberDailyBookingLimit?: number | null;
   bookingWindowDays?: number | null;
   reminderLeadMinutes?: number;
   invitationExpiryDays?: number;

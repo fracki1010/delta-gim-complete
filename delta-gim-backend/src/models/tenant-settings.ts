@@ -51,6 +51,8 @@ export interface TenantSettings {
   bookingWindowDays: number | null;
   /** Minutes before a class after which a member cancel forfeits the credit; null means no cutoff. */
   memberCancelCutoffMinutes: number | null;
+  /** Most classes a member may hold per gym-local day; null means no limit. */
+  memberDailyBookingLimit: number | null;
   /** Minutes before a booked class when the reminder push and notice go out. */
   reminderLeadMinutes: number;
   /** Default days an invitation stays valid when the admin does not choose. */
@@ -145,6 +147,17 @@ const tenantSettingsSchema = new Schema<TenantSettings>(
         // null means "no limit"; mongoose runs validators on it too.
         validator: (value: number | null) => value === null || Number.isInteger(value),
         message: 'memberCancelCutoffMinutes must be an integer',
+      },
+    },
+    memberDailyBookingLimit: {
+      type: Number,
+      default: null,
+      min: 1,
+      max: 50,
+      validate: {
+        // null means "no limit"; mongoose runs validators on it too.
+        validator: (value: number | null) => value === null || Number.isInteger(value),
+        message: 'memberDailyBookingLimit must be an integer',
       },
     },
     reminderLeadMinutes: {

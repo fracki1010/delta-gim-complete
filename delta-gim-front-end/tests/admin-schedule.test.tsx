@@ -329,11 +329,11 @@ function stubSchedule(
   return { fetchMock, sessions, rules };
 }
 
-function renderSchedule(user: AuthUser = admin) {
+function renderSchedule(user: AuthUser = admin, path = '/staff/schedule') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: 0 } },
   });
-  const router = createMemoryRouter(routes, { initialEntries: ['/staff/schedule'] });
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
 
   return render(
     <ThemeProvider theme={theme} defaultMode="dark">
@@ -704,11 +704,10 @@ describe('admin weekly schedule', () => {
   it('deletes a recurrence after confirmation and calls the delete endpoint', async () => {
     const { fetchMock, rules } = stubSchedule({ rules: [makeRule()] });
     const user = userEvent.setup();
-    renderSchedule();
+    renderSchedule(admin, '/staff/schedule/recurrences');
 
-    await findMonday();
     const panel = await screen.findByLabelText('Recurrencias activas', {}, WAIT);
-    await user.click(within(panel).getByRole('button', { name: 'Eliminar' }));
+    await user.click(await within(panel).findByRole('button', { name: 'Eliminar' }, WAIT));
 
     const confirm = await screen.findByRole('dialog', { name: '¿Eliminar recurrencia?' });
     expect(confirm).toHaveTextContent('Se cancelarán las clases futuras');
@@ -1032,11 +1031,10 @@ describe('admin weekly schedule', () => {
   it('lists active recurrences and stops one after confirmation', async () => {
     const { fetchMock, rules } = stubSchedule({ rules: [makeRule()] });
     const user = userEvent.setup();
-    renderSchedule();
+    renderSchedule(admin, '/staff/schedule/recurrences');
 
-    await findMonday();
     const panel = await screen.findByLabelText('Recurrencias activas', {}, WAIT);
-    expect(within(panel).getByText('Pilates')).toBeInTheDocument();
+    expect(await within(panel).findByText('Pilates', {}, WAIT)).toBeInTheDocument();
     expect(
       within(panel).getByText(`Lun · Mié · Vie · 09:00 h · desde ${formatDayShort(WEEK_START)}`),
     ).toBeInTheDocument();
@@ -1059,11 +1057,23 @@ describe('admin weekly schedule', () => {
     expect(deleteCall).toBeDefined();
   });
 
-  it('shows an empty state when there are no active recurrences', async () => {
+  it('opens the recurrences page from a link on the Agenda', async () => {
     stubSchedule();
+    const user = userEvent.setup();
     renderSchedule();
 
     await findMonday();
+    await user.click(screen.getByRole('button', { name: 'Recurrencias activas' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Recurrencias', level: 1 }, WAIT),
+    ).toBeInTheDocument();
+  });
+
+  it('shows an empty state when there are no active recurrences', async () => {
+    stubSchedule();
+    renderSchedule(admin, '/staff/schedule/recurrences');
+
     expect(await screen.findByText('No hay recurrencias activas.', {}, WAIT)).toBeInTheDocument();
   });
 

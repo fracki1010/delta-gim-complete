@@ -369,6 +369,7 @@ interface AgendaDayProps {
   readonly onOpenRoster: (session: Session) => void;
   readonly onEdit: (session: Session) => void;
   readonly onCancel: (session: Session) => void;
+  readonly onCloseDay: (dayKey: string) => void;
 }
 
 /** One Monday-to-Sunday day: a compact header and its occurrence cards. */
@@ -383,6 +384,7 @@ export function AgendaDay({
   onOpenRoster,
   onEdit,
   onCancel,
+  onCloseDay,
 }: AgendaDayProps) {
   const { weekday, day } = formatDayChip(dayKey);
   const count = sessions.length;
@@ -416,6 +418,18 @@ export function AgendaDay({
           <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
             {count === 1 ? '1 sesión' : `${count} sesiones`}
           </Typography>
+        ) : null}
+        {canManage && count > 0 ? (
+          <Button
+            size="small"
+            color="error"
+            variant="outlined"
+            startIcon={<MaterialSymbol name="event_busy" size={16} />}
+            onClick={() => onCloseDay(dayKey)}
+            sx={{ minHeight: 44, flexShrink: 0 }}
+          >
+            Cerrar día
+          </Button>
         ) : null}
       </Stack>
 

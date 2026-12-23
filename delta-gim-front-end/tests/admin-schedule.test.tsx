@@ -568,6 +568,38 @@ describe('admin weekly schedule', () => {
     expect(within(rosterDialog).queryByRole('button', { name: 'Suspender clase' })).toBeNull();
   });
 
+  it('closes a whole gym day from its header, cancelling every class of that day', async () => {
+    const { fetchMock } = stubSchedule();
+    const user = userEvent.setup();
+    renderSchedule(admin);
+
+    await findMonday();
+    await user.click(screen.getAllByRole('button', { name: 'Cerrar día' })[0]!);
+
+    const closeDialog = await screen.findByRole('dialog', { name: 'Cerrar día' });
+    expect(within(closeDialog).getByLabelText('Actividad')).toHaveValue('Todas las actividades');
+    expect(within(closeDialog).queryByLabelText('Aplica a')).toBeNull();
+    expect(within(closeDialog).getByLabelText('Desde')).toHaveValue(WEEK_START);
+    expect(within(closeDialog).getByLabelText('Hasta')).toHaveValue(WEEK_START);
+    expect(await within(closeDialog).findByText(/Se suspenderá/, {}, WAIT)).toBeInTheDocument();
+
+    await user.type(within(closeDialog).getByLabelText('Motivo (opcional)'), 'Navidad');
+    await user.click(within(closeDialog).getByRole('button', { name: 'Suspender clases' }));
+
+    expect(await screen.findByText(/suspendidas\./, {}, WAIT)).toBeInTheDocument();
+
+    const suspendCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith('/sessions/suspend') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(JSON.parse(String(suspendCall?.[1]?.body))).toEqual({
+      from: WEEK_START,
+      to: WEEK_START,
+      reason: 'Navidad',
+    });
+  });
+
   it('suspends every class of an activity over the prefilled date range', async () => {
     const second = makeSession({
       id: 'session-3',

@@ -115,6 +115,8 @@ export function SchedulePage() {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<Session | null>(null);
+  // Day closure: the same dialog without a session, always for the whole gym.
+  const [suspendAllOpen, setSuspendAllOpen] = useState(false);
   const [suspendFrom, setSuspendFrom] = useState('');
   const [suspendTo, setSuspendTo] = useState('');
   const [suspendScope, setSuspendScope] = useState<'activity' | 'all'>('activity');
@@ -132,10 +134,11 @@ export function SchedulePage() {
   // The suspension dialog previews the affected occurrences for one activity.
   // An empty or inverted range keeps the query idle until both dates are valid.
   const suspendRangeValid = Boolean(suspendFrom && suspendTo && suspendFrom <= suspendTo);
+  const suspendOpen = suspendTarget !== null || suspendAllOpen;
   const suspendRangeInvalid = Boolean(suspendFrom && suspendTo && suspendTo < suspendFrom);
   const suspendPreviewQuery = useAgenda(suspendFrom, suspendTo, {
     activityId: suspendScope === 'activity' ? (suspendTarget?.activityId ?? null) : null,
-    enabled: suspendTarget !== null && suspendRangeValid,
+    enabled: suspendOpen && suspendRangeValid,
   });
   const activitiesQuery = useActivities(true);
   const coachesQuery = useUsers({ roles: ['coach'], limit: 50 });
@@ -403,9 +406,9 @@ export function SchedulePage() {
    * local day, its Monday-to-Sunday week, or the week after.
    */
   const applySuspendPreset = (preset: 'day' | 'week' | 'next-week') => {
-    if (!suspendTarget) return;
-
-    const sessionDay = toDateKey(suspendTarget.startAt, suspendTarget.timezone);
+    const sessionDay = suspendTarget
+      ? toDateKey(suspendTarget.startAt, suspendTarget.timezone)
+      : suspendFrom;
     if (preset === 'day') {
       setSuspendFrom(sessionDay);
       setSuspendTo(sessionDay);
@@ -418,23 +421,35 @@ export function SchedulePage() {
     setSuspendTo(addDaysToKey(start, 6));
   };
 
+  const openCloseDay = (dayKey: string) => {
+    setSuspendFrom(dayKey);
+    setSuspendTo(dayKey);
+    setSuspendScope('all');
+    setSuspendReason('');
+    setSuspendError(null);
+    setSuspendAllOpen(true);
+  };
+
   const closeSuspend = () => {
     setSuspendTarget(null);
+    setSuspendAllOpen(false);
     setSuspendError(null);
   };
 
   const submitSuspend = async () => {
-    if (!suspendTarget || !suspendRangeValid) return;
+    if (!suspendOpen || !suspendRangeValid) return;
 
     setSuspendError(null);
     try {
       const result = await suspendMutation.mutateAsync({
-        activityId: suspendScope === 'activity' ? suspendTarget.activityId : undefined,
+        activityId:
+          suspendScope === 'activity' && suspendTarget ? suspendTarget.activityId : undefined,
         from: suspendFrom,
         to: suspendTo,
         reason: suspendReason,
       });
       setSuspendTarget(null);
+      setSuspendAllOpen(false);
       setRosterSession(null);
       setToast({
         message:
@@ -594,6 +609,7 @@ export function SchedulePage() {
                 nextUpcomingId={nextUpcomingId}
                 onOpenRoster={setRosterSession}
                 onEdit={openEdit}
+                onCloseDay={openCloseDay}
                 onCancel={(session) => {
                   setCancelReason('');
                   setCancelError(null);
@@ -1027,8 +1043,8 @@ export function SchedulePage() {
       </FormDialog>
 
       <FormDialog
-        open={suspendTarget !== null}
-        title="Suspender clase"
+        open={suspendOpen}
+        title={suspendTarget ? 'Suspender clase' : 'Cerrar día'}
         submitLabel="Suspender clases"
         isSubmitting={suspendMutation.isPending}
         submitDisabled={
@@ -1086,31 +1102,33 @@ export function SchedulePage() {
               </Button>
             </Stack>
           </Box>
-          <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: 'block', mb: 0.75 }}
-            >
-              Aplica a
-            </Typography>
-            <ToggleButtonGroup
-              exclusive
-              value={suspendScope}
-              aria-label="Aplica a"
-              onChange={(_event, next: 'activity' | 'all' | null) => {
-                if (next) setSuspendScope(next);
-              }}
-              sx={{ flexWrap: 'wrap' }}
-            >
-              <ToggleButton value="activity" sx={{ minHeight: 44 }}>
-                Solo esta actividad
-              </ToggleButton>
-              <ToggleButton value="all" sx={{ minHeight: 44 }}>
-                Todas las actividades
-              </ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
+          {suspendTarget ? (
+            <Box>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mb: 0.75 }}
+              >
+                Aplica a
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                value={suspendScope}
+                aria-label="Aplica a"
+                onChange={(_event, next: 'activity' | 'all' | null) => {
+                  if (next) setSuspendScope(next);
+                }}
+                sx={{ flexWrap: 'wrap' }}
+              >
+                <ToggleButton value="activity" sx={{ minHeight: 44 }}>
+                  Solo esta actividad
+                </ToggleButton>
+                <ToggleButton value="all" sx={{ minHeight: 44 }}>
+                  Todas las actividades
+                </ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
+          ) : null}
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
             <TextField
               label="Desde"

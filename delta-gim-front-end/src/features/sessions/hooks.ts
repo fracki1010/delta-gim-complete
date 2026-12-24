@@ -13,7 +13,9 @@ import {
   generateSessions,
   getAgenda,
   getSession,
+  listCancelledSessions,
   listSessionRules,
+  restoreSession,
   suspendSessions,
   updateSession,
   type AgendaFilters,
@@ -169,6 +171,30 @@ export function useDeleteSessionRule() {
     onSuccess: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.rules() });
+    },
+  });
+}
+
+/** Upcoming cancelled classes. Always fresh: restores must not show stale rows. */
+export function useCancelledSessions(options: { readonly enabled?: boolean } = {}) {
+  const { enabled = true } = options;
+  return useQuery({
+    queryKey: queryKeys.sessions.cancelled(),
+    queryFn: listCancelledSessions,
+    staleTime: 0,
+    enabled,
+  });
+}
+
+/** Reopening a class changes the agenda, the rosters and the cancelled list. */
+export function useRestoreSession() {
+  const invalidate = useSessionInvalidation();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: restoreSession,
+    onSuccess: () => {
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.cancelled() });
     },
   });
 }

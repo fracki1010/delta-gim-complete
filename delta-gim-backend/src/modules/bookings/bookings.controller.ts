@@ -14,6 +14,8 @@ export interface BookingController {
   bookOnBehalf: RequestHandler;
   cancel: RequestHandler;
   removeFromSession: RequestHandler;
+  listCancelledSessions: RequestHandler;
+  restoreSession: RequestHandler;
   listMine: RequestHandler;
   roster: RequestHandler;
   attendance: RequestHandler;
@@ -62,6 +64,19 @@ export function createBookingController(service: BookingService, bus: EventBus):
       // Cancelling can promote a waiter, which writes an in-app notification.
       bus.publish(tenantId, ['agenda', 'bookings', 'notifications']);
       res.status(204).end();
+    },
+
+    listCancelledSessions: async (req, res) => {
+      const sessions = await service.listCancelledSessions(tenantOf(req));
+      res.status(200).json({ sessions });
+    },
+
+    restoreSession: async (req, res) => {
+      const { sessionId } = req.validated.params as { sessionId: string };
+      const tenantId = tenantOf(req);
+      const result = await service.restoreSession(tenantId, sessionId);
+      bus.publish(tenantId, ['agenda', 'sessions', 'bookings']);
+      res.status(200).json(result);
     },
 
     removeFromSession: async (req, res) => {

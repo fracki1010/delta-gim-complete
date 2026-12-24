@@ -149,3 +149,39 @@ export async function updateSessionRule(
     body: JSON.stringify(input),
   });
 }
+
+/** An upcoming cancelled class, as listed for admin recovery. */
+export interface CancelledSessionItem {
+  id: string;
+  activityName: string;
+  startAt: string;
+  endAt: string;
+  cancelledAt: string | null;
+  /** Member bookings the cancellation removed and that a restore can try to put back. */
+  restorableBookings: number;
+}
+
+export interface RestoreSessionFailure {
+  bookingId: string;
+  userId: string;
+  code: string;
+}
+
+export interface RestoreSessionResult {
+  sessionId: string;
+  restored: number;
+  failed: RestoreSessionFailure[];
+}
+
+/** Upcoming classes currently cancelled. Admin only. */
+export async function listCancelledSessions(): Promise<CancelledSessionItem[]> {
+  const { sessions } = await apiFetch<{ sessions: CancelledSessionItem[] }>(
+    '/bookings/cancelled-sessions',
+  );
+  return sessions;
+}
+
+/** Reopen a cancelled class and charge its members again where they can pay. Admin only. */
+export async function restoreSession(id: string): Promise<RestoreSessionResult> {
+  return apiFetch<RestoreSessionResult>(`/sessions/${id}/restore`, { method: 'POST' });
+}

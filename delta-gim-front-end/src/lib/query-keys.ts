@@ -48,6 +48,8 @@ export const queryKeys = {
     detail: (id: string) => [...root, 'sessions', 'detail', id] as const,
     /** Active recurrence rules of the tenant (admin console). */
     rules: () => [...root, 'sessions', 'rules'] as const,
+    /** Upcoming cancelled classes that an admin can reopen. */
+    cancelled: () => [...root, 'sessions', 'cancelled'] as const,
   },
   bookings: {
     all: () => [...root, 'bookings'] as const,

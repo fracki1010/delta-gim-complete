@@ -690,6 +690,14 @@ export function SchedulePage() {
           >
             Recurrencias activas
           </Button>
+          <Button
+            variant="outlined"
+            startIcon={<MaterialSymbol name="restore" size={18} />}
+            onClick={() => navigate('/staff/schedule/cancelled')}
+            sx={{ minHeight: 44 }}
+          >
+            Clases canceladas
+          </Button>
         </Box>
       ) : null}
 

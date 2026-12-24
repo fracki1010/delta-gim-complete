@@ -15,6 +15,12 @@ import { chargeActivity } from './credit-charge.js';
 import { resolveActivityPricing } from './credit-cost.js';
 import { refundBookingCredit } from './credit.js';
 import {
+  listCancelledUpcomingSessions,
+  restoreCancelledSession,
+  type CancelledSessionItem,
+  type RestoreResult,
+} from './session-restore.js';
+import {
   toBookingView,
   type BookingView,
   type BookingsPage,
@@ -69,6 +75,10 @@ export interface BookingService {
     bookingId: string,
     status: 'attended' | 'no_show',
   ): Promise<BookingView>;
+  /** Upcoming cancelled classes that staff can reopen. Admin only (route gate). */
+  listCancelledSessions(tenantId: string): Promise<CancelledSessionItem[]>;
+  /** Reopen a cancelled class and put back its members. Admin only (route gate). */
+  restoreSession(tenantId: string, sessionId: string): Promise<RestoreResult>;
 }
 
 const STAFF_ROLES: ReadonlySet<Role> = new Set(['reception', 'admin', 'super_admin']);
@@ -570,6 +580,14 @@ export function createBookingService(deps: BookingServiceDeps = {}): BookingServ
           'Member removal notification failed',
         );
       }
+    },
+
+    async listCancelledSessions(tenantId) {
+      return listCancelledUpcomingSessions(tenantId, new Date());
+    },
+
+    async restoreSession(tenantId, sessionId) {
+      return restoreCancelledSession({ tenantId, sessionId, passService, now: new Date() });
     },
 
     async listMine(tenantId, actorId, query) {

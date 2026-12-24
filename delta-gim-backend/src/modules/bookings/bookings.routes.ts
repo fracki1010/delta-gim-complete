@@ -60,6 +60,20 @@ export function createBookingRouter(
     validate({ params: attendanceParams, body: attendanceBody }),
     controller.attendance,
   );
+  // Admin recovery: list upcoming cancelled classes and reopen one of them.
+  router.get(
+    '/bookings/cancelled-sessions',
+    ...guard,
+    requireRole('admin'),
+    controller.listCancelledSessions,
+  );
+  router.post(
+    '/sessions/:sessionId/restore',
+    ...guard,
+    requireRole('admin'),
+    validate({ params: bookingSessionParams }),
+    controller.restoreSession,
+  );
   // Staff remove one member from a session. Coaches are narrowed to their own
   // sessions in the service; the route gate keeps members out.
   router.delete(

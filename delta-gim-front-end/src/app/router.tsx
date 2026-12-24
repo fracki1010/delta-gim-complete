@@ -86,6 +86,11 @@ const RecurrencesPage = lazy(() =>
     default: module.RecurrencesPage,
   })),
 );
+const CancelledSessionsPage = lazy(() =>
+  import('../features/staff/pages/CancelledSessionsPage').then((module) => ({
+    default: module.CancelledSessionsPage,
+  })),
+);
 const MySessionsPage = lazy(() =>
   import('../features/staff/pages/MySessionsPage').then((module) => ({
     default: module.MySessionsPage,
@@ -291,6 +296,14 @@ export const routes: RouteObject[] = [
             element: (
               <StaffRoute allow={['admin']}>
                 <RecurrencesPage />
+              </StaffRoute>
+            ),
+          },
+          {
+            path: 'schedule/cancelled',
+            element: (
+              <StaffRoute allow={['admin']}>
+                <CancelledSessionsPage />
               </StaffRoute>
             ),
           },
